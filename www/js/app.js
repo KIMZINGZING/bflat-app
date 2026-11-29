@@ -2444,7 +2444,7 @@ const TYPE_LIST = [['single', '오선', '한 줄 악보 · 멜로디·리드시�
 function scoreTypeDialog(startup, edit) {
   const cur = edit ? curType(S()) : null;
   const btns = startup
-    ? `<button class="btn" id="tOpen">열기…</button><button class="btn" id="tLib">내 악보함</button>${App.saved ? '<button class="btn" id="tCont">이전 작업 이어서</button>' : ''}<span class="grow"></span>`
+    ? `<button class="btn" id="tOpen">열기…</button><button class="btn" id="tLib">내 악보함</button><button class="btn" id="tPhoto">${LG('사진 → PDF', 'Photo → PDF', '写真 → PDF')}</button>${App.saved ? '<button class="btn" id="tCont">이전 작업 이어서</button>' : ''}<span class="grow"></span>`
     : `<span class="grow"></span>${edit ? `<button class="btn primary" id="tKeep">이 종류 그대로 →</button>` : ''}<button class="btn" data-close>취소</button>`;
   modal(`<h2>${edit ? '곡 정보 · 악보 종류' : '어떤 악보를 만들까요?'}</h2>
   ${edit ? '<p class="muted small">지금 종류(파란 테두리)를 그대로 고르거나, 다른 종류로 바꿀 수 있어요. 써 둔 음표는 맞는 줄로 옮겨져요.</p>' : ''}
@@ -2456,6 +2456,7 @@ function scoreTypeDialog(startup, edit) {
     if (startup) {
       $('#tOpen', md).addEventListener('click', () => openDialog());
       $('#tLib', md).addEventListener('click', () => libraryDialog());   // 닫으면 다시 이 창으로 (closeModal)
+      $('#tPhoto', md).addEventListener('click', () => photoPdfDialog());
       const cont = $('#tCont', md);
       if (cont) cont.addEventListener('click', () => {
         App.s = App.saved; App.saved = null; leaveBlank(); closeModal();
@@ -2723,9 +2724,14 @@ function settingsDialog(tab) {
   const winPct = Math.round((st.winAlpha || 1) * 100);
   const opt = (name, v, label, swatch) => `<button class="opt${st[name] === v ? ' on' : ''}" data-opt="${name}" data-v="${v}">${swatch}<span>${label}</span></button>`;
   modal(`<h2>설정</h2>
-  <div class="tabs"><button data-tab="screen">화면 · 언어</button><button data-tab="general">소리 · 글꼴</button><button data-tab="phone">휴대폰 앱</button>${typeof Auth !== 'undefined' && Auth.on() ? `<button data-tab="account">${LG('계정', 'Account', 'アカウント')}</button>` : ''}</div>
+  <div class="tabs"><button data-tab="screen">화면 · 언어</button><button data-tab="general">소리 · 글꼴</button><button data-tab="photo">${LG('사진 → PDF', 'Photo → PDF', '写真 → PDF')}</button><button data-tab="phone">휴대폰 앱</button>${typeof Auth !== 'undefined' && Auth.on() ? `<button data-tab="account">${LG('계정', 'Account', 'アカウント')}</button>` : ''}</div>
   <div class="tab-pane" data-pane="phone" id="phonePane"></div>
   <div class="tab-pane" data-pane="account" id="accountPane"></div>
+  <div class="tab-pane" data-pane="photo">
+    <p class="muted small" style="margin-top:0">${LG('악보 사진(JPG · PNG · HEIC …)을 올리면 PDF로 바꿔요 (휴대폰 · 태블릿 · PC 모두). 바꾼 PDF는 바로 <b>PDF 저장</b> · <b>계이름 넣기</b> · <b>자동 인식 → 악보로</b>에 써요.', 'Score photos (JPG · PNG · HEIC …) are turned into a PDF (phone · tablet · PC). Use it right away for <b>Save PDF</b> · <b>Add solfège</b> · <b>Recognize → score</b>.', '楽譜の写真(JPG · PNG · HEIC …)をPDFに変換します (スマホ · タブレット · PC)。変換したPDFはすぐ <b>PDF保存</b> · <b>階名を入れる</b> · <b>自動認識 → 楽譜へ</b> に使えます。')}</p>
+    ${photoPdfOptsHtml()}
+    <button class="btn" id="sPhotoGo" style="margin-top:4px">${LG('사진 골라서 PDF 만들기…', 'Choose photos and make a PDF…', '写真を選んでPDFを作る…')}</button>
+  </div>
   <div class="tab-pane" data-pane="general">
     <label class="chk"><input type="checkbox" id="sAcc"${st.chordAccomp ? ' checked' : ''}> 코드 반주 — 재생할 때 코드 이름으로 화음·베이스도 울려요</label>
     <div class="row2"><label class="fld">음색<select class="inp" id="sTim"><option value="piano">피아노</option><option value="organ">오르간</option><option value="sine">부드러운 소리</option></select></label>
@@ -2759,6 +2765,8 @@ function settingsDialog(tab) {
     const show = name => { $$('[data-tab]', md).forEach(b => b.classList.toggle('on', b.dataset.tab === name)); $$('[data-pane]', md).forEach(p => p.hidden = p.dataset.pane !== name); if (name === 'phone') phonePane($('#phonePane', md)); if (name === 'account') Auth.pane($('#accountPane', md)); };
     $$('[data-tab]', md).forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
     show(tab || 'screen');
+    bindPhotoPdfOpts(md);              // 사진 → PDF: 고르면 바로 저장돼요 (취소와 상관없이)
+    $('#sPhotoGo', md).addEventListener('click', () => { md.querySelector('[data-ok]').click(); photoPdfDialog(); });
     // 고르면 바로 미리 보기
     $$('[data-opt]', md).forEach(b => b.addEventListener('click', () => {
       st[b.dataset.opt] = b.dataset.v;
@@ -3271,36 +3279,159 @@ const Pdf = { file: null, url: null, name: '' };
 async function pdfDialog() {
   const api = Native();
   if (!api) { $('#filePdf').click(); return; }
+  // 사진은 여러 장을 한꺼번에 골라도 돼요 → 한 장에 한 쪽인 PDF 하나 (예전 PC 프로그램엔 open_files 가 없어요)
+  if (api.open_files) { const res = await api.open_files('pdf'); if (res && res.length) openScoreSource(res.map(b64ToFile)); return; }
   const res = await api.open_file('pdf');
   if (res) openScoreSource(b64ToFile(res));
 }
-/**
- * 악보 그림 파일 열기: PDF는 그대로, 사진(JPG·PNG …)·한글(HWP·HWPX)은 PDF로 바꿔서 옆에 띄워요
- * → 그다음은 PDF와 똑같이 "자동 인식 → 악보로" · "계이름 넣기"
- */
-async function openScoreSource(file) {
-  file = await withProperName(file);
-  if (/\.pdf$/i.test(file.name)) { showPdf(file); return; }
-  toast(LG('악보 그림을 준비하는 중…', 'Preparing the score image…', '楽譜の画像を準備中…'), 8000);
-  let r;
-  try { r = await scoreSourceToPdf(file); } catch (e) { console.error(e); r = { error: 'image' }; }
-  if (r.error) {
-    const msg = {
-      hwpRead: LG('한글 파일을 읽지 못했어요. 한글 프로그램에서 PDF로 저장(인쇄 → PDF)한 다음 열어 주세요.', 'Could not read the HWP file. Save it as PDF in Hangul (Print → PDF) and open that.', 'HWPファイルを読めませんでした。ハングルでPDFに保存(印刷 → PDF)してから開いてください。'),
-      hwpNoImage: LG('이 한글 파일에서 악보 그림을 찾지 못했어요. 악보가 그림이 아니라 글·표로 그려져 있으면 한글에서 PDF로 저장한 다음 열어 주세요.', 'No score image was found in this HWP file. If the score is drawn with text/tables, save it as PDF in Hangul and open that.', 'このHWPファイルに楽譜の画像が見つかりません。楽譜が文字・表で描かれている場合は、ハングルでPDFに保存してから開いてください。'),
-      image: LG('그림을 읽지 못했어요 (너무 작거나 지원하지 않는 형식이에요).', 'Could not read the image (too small or unsupported format).', '画像を読めませんでした (小さすぎるか対応していない形式です)。'),
-      type: LG('PDF · 사진(JPG·PNG) · 한글(HWP) 파일만 열 수 있어요.', 'Only PDF, photos (JPG·PNG) and HWP files can be opened.', 'PDF · 写真(JPG・PNG) · HWPファイルだけ開けます。'),
-    }[r.error] || LG('열 수 없어요', 'Cannot open', '開けません');
-    toast(msg, 5200); return;
+/** 사진 → PDF: 사진(여러 장 가능)을 골라 PDF로 → PDF 저장 · 계이름 넣기 · 자동 인식 */
+async function photoPdfDialog(add) {
+  const api = Native();
+  if (api && api.open_files) {
+    const res = await api.open_files('photo');
+    if (res && res.length) { const fs = res.map(b64ToFile); if (add) photoPdfAdd(fs); else openScoreSource(fs); }
+    return;
   }
+  const inp = $('#filePhoto'); inp.dataset.add = add ? '1' : ''; inp.click();
+}
+const SRC_ERR = () => ({
+  hwpRead: LG('한글 파일을 읽지 못했어요. 한글 프로그램에서 PDF로 저장(인쇄 → PDF)한 다음 열어 주세요.', 'Could not read the HWP file. Save it as PDF in Hangul (Print → PDF) and open that.', 'HWPファイルを読めませんでした。ハングルでPDFに保存(印刷 → PDF)してから開いてください。'),
+  hwpNoImage: LG('이 한글 파일에서 악보 그림을 찾지 못했어요. 악보가 그림이 아니라 글·표로 그려져 있으면 한글에서 PDF로 저장한 다음 열어 주세요.', 'No score image was found in this HWP file. If the score is drawn with text/tables, save it as PDF in Hangul and open that.', 'このHWPファイルに楽譜の画像が見つかりません。楽譜が文字・表で描かれている場合は、ハングルでPDFに保存してから開いてください。'),
+  image: LG('그림을 읽지 못했어요 (너무 작거나 지원하지 않는 형식이에요).', 'Could not read the image (too small or unsupported format).', '画像を読めませんでした (小さすぎるか対応していない形式です)。'),
+  heic: LG('HEIC(고효율) 사진을 읽지 못했어요. 휴대폰 카메라 설정에서 "고효율 사진"을 끄거나, JPG로 바꿔서 올려 주세요.', 'Could not read the HEIC (high-efficiency) photo. Turn off "High efficiency pictures" in the camera settings, or convert it to JPG.', 'HEIC(高効率)写真を読めませんでした。カメラ設定で「高効率」をオフにするか、JPGに変換してから開いてください。'),
+  type: LG('PDF · 사진(JPG·PNG·HEIC) · 한글(HWP) 파일만 열 수 있어요.', 'Only PDF, photos (JPG·PNG·HEIC) and HWP files can be opened.', 'PDF · 写真(JPG・PNG・HEIC) · HWPファイルだけ開けます。'),
+});
+/** "사진.jpg" · 여러 장이면 "사진.jpg 외 2장" */
+function srcLabel(files) {
+  const n = files.length, nm = files[0].name || '';
+  return n > 1 ? LG(`${nm} 외 ${n - 1}장`, `${nm} + ${n - 1} more`, `${nm} ほか${n - 1}枚`) : nm;
+}
+/**
+ * 악보 그림 파일 열기: PDF는 그대로, 사진(JPG·PNG·HEIC …)·한글(HWP·HWPX)은 PDF로 바꿔서 옆에 띄워요
+ *  사진을 여러 장 고르면 → 한 장에 한 쪽인 PDF 하나
+ *  사진은 설정(사진 → PDF)대로 종이처럼 깔끔하게 다듬어서 보여 줘요 → PDF 저장 · 계이름 넣기 · 자동 인식 → 악보로
+ */
+async function openScoreSource(files) {
+  files = await Promise.all((Array.isArray(files) ? files : [files]).map(withProperName));
+  const pdf = files.find(f => /\.pdf$/i.test(f.name));
+  if (pdf) {
+    if (files.length > 1) toast(LG('PDF는 한 번에 하나만 열 수 있어요 · 첫 PDF를 열어요', 'Only one PDF can be opened at a time · opening the first one', 'PDFは一度に1つだけ開けます · 最初のPDFを開きます'), 3600);
+    showPdf(pdf); return;
+  }
+  const opt = PhotoPdf.get();
+  toast(LG('악보 그림을 PDF로 바꾸는 중…', 'Converting the score image to PDF…', '楽譜の画像をPDFに変換中…'), 15000);
+  let r;
+  try { r = await scoreSourceToPdf(files, opt.clean); } catch (e) { console.error(e); r = { error: 'image' }; }
+  if (r.error) { toast(SRC_ERR()[r.error] || LG('열 수 없어요', 'Cannot open', '開けません'), 5200); return; }
   showPdf(r.file);
-  Pdf.srcName = r.srcName;
+  Pdf.omrFile = r.omrFile;                                    // 자동 인식에는 다듬지 않은 원래 사진
+  Pdf.photo = { data: r.data, base: r.base, kind: r.kind, clean: opt.clean, files: files.length };
+  Pdf.srcName = srcLabel(files);
   Pdf.space = r.space || null; Pdf.srcW = r.srcW || 0;      // 그림의 오선 간격 (너무 작으면 인식 전에 알려요)
-  $('#pdfName').textContent = r.srcName;
+  $('#pdfName').textContent = Pdf.srcName;
+  updatePhotoBtns();
   if (Pdf.space && Pdf.space < OMR_MIN_SPACE) { toast(lowResText(), 7000); return; }
+  const skip = r.skipped ? LG(` · ${r.skipped}장은 읽지 못했어요`, ` · ${r.skipped} could not be read`, ` · ${r.skipped}枚は読めませんでした`) : '';
+  const noOmr = document.body.classList.contains('no-omr');     // 휴대폰에서 PC 연결 · 클라우드 인식이 없으면 계이름 · 인식 버튼이 숨어 있어요
   toast(r.kind === 'hwp'
     ? LG(`한글 파일에서 악보 그림 ${r.pages}장을 찾았어요 · "자동 인식 → 악보로"를 눌러요`, `Found ${r.pages} score image(s) in the HWP file · press "Recognize → score"`, `HWPファイルから楽譜の画像を${r.pages}枚見つけました · 「自動認識 → 楽譜へ」を押してください`)
-    : LG('사진을 열었어요 · "자동 인식 → 악보로"를 눌러요 (반듯하고 밝게 찍은 사진일수록 잘 읽어요)', 'Photo opened · press "Recognize → score" (straight, well-lit photos work best)', '写真を開きました · 「自動認識 → 楽譜へ」を押してください (まっすぐ明るく撮った写真ほどよく読めます)'), 5200);
+    : noOmr ? LG(`사진 ${r.pages}장을 PDF(${r.pages}쪽)로 바꿨어요${skip} · "PDF 저장" = 파일로 · 계이름 넣기 · 자동 인식은 설정 → 휴대폰 앱에서 PC 연결이나 클라우드 인식을 켜면 돼요`,
+      `Converted ${r.pages} photo(s) to a ${r.pages}-page PDF${skip} · "Save PDF" = save as a file · for solfège / recognition, set up the PC link or cloud recognition in Settings → Phone app`,
+      `写真${r.pages}枚をPDF(${r.pages}ページ)に変換しました${skip} · 「PDF保存」= ファイルに · 階名・自動認識は 設定 → スマホアプリ でPC接続かクラウド認識をオンに`)
+    : LG(`사진 ${r.pages}장을 PDF(${r.pages}쪽)로 바꿨어요${skip} · "PDF 저장" = 파일로 · "계이름 넣기" = PDF 위에 계이름 · "자동 인식 → 악보로" = 고칠 수 있는 악보로`,
+      `Converted ${r.pages} photo(s) to a ${r.pages}-page PDF${skip} · "Save PDF" = save as a file · "Add solfège" = solfège on the PDF · "Recognize → score" = editable score`,
+      `写真${r.pages}枚をPDF(${r.pages}ページ)に変換しました${skip} · 「PDF保存」= ファイルに · 「階名を入れる」= PDFに階名 · 「自動認識 → 楽譜へ」= 編集できる楽譜に`), 6500);
+}
+/** 사진으로 만든 PDF일 때만 "＋ 사진" · "PDF 저장" 버튼 */
+function updatePhotoBtns() {
+  const on = !!(Pdf.file && Pdf.photo);
+  $$('[data-photo-only]').forEach(b => b.hidden = !on);
+}
+/** 지금 사진 목록으로 PDF를 다시 만들어 띄워요 (사진 추가 · 다듬기 설정 바꿈) — 인식 결과는 새로 */
+function photoPdfRefresh() {
+  const P = Pdf.photo; if (!P) return;
+  const f = photoPdfFiles(P.data, P.base), name = Pdf.srcName, sp = Pdf.space, sw = Pdf.srcW;
+  showPdf(f.file, true);                                      // "열었어요" 알림은 빼요
+  Pdf.omrFile = f.omrFile; Pdf.photo = P; Pdf.srcName = name; Pdf.space = sp; Pdf.srcW = sw;
+  $('#pdfName').textContent = name;
+  updatePhotoBtns();
+}
+/** ＋ 사진: 지금 PDF 뒤에 쪽 더하기 */
+async function photoPdfAdd(files) {
+  const P = Pdf.photo; if (!P) return photoPdfDialog();
+  files = await Promise.all(files.map(withProperName));
+  toast(LG('사진을 PDF에 더하는 중…', 'Adding photos to the PDF…', '写真をPDFに追加中…'), 15000);
+  let added = 0, skipped = 0;
+  for (const f of files) {
+    if (!SCORE_IMG_EXT.test(f.name)) { skipped++; continue; }
+    let p = null; try { p = await imageToPage(f, P.clean); } catch (e) { console.error(e); }
+    if (!p) { skipped++; continue; }
+    if (p.space && (!Pdf.space || p.space < Pdf.space)) { Pdf.space = p.space; Pdf.srcW = p.srcW; }
+    P.data.push(p); added++;
+  }
+  if (!added) { toast(SRC_ERR()[files.some(f => /\.(heic|heif|avif)$/i.test(f.name)) ? 'heic' : 'image'], 5200); return; }
+  P.files += added;
+  Pdf.srcName = LG(`사진 ${P.data.length}장`, `${P.data.length} photos`, `写真${P.data.length}枚`);
+  photoPdfRefresh();
+  toast(LG(`${added}쪽을 더했어요 · 지금 ${P.data.length}쪽${skipped ? ` (${skipped}장은 읽지 못했어요)` : ''}`, `Added ${added} page(s) · now ${P.data.length} pages${skipped ? ` (${skipped} could not be read)` : ''}`, `${added}ページ追加しました · 今${P.data.length}ページ${skipped ? ` (${skipped}枚は読めませんでした)` : ''}`), 4200);
+}
+/** 다듬기 설정이 바뀌면 열어 둔 사진 PDF도 바로 다시 다듬어요 */
+function photoPdfReclean(mode) {
+  const P = Pdf.photo; if (!P) return Promise.resolve();
+  const run = async () => {
+    if (P.clean === mode) return;
+    toast(LG('사진을 다시 다듬는 중…', 'Re-processing the photos…', '写真を整え直しています…'), 15000);
+    try { const d = []; for (const p of P.data) d.push(await recleanPage(p, mode)); P.data = d; P.clean = mode; }
+    catch (e) { console.error(e); toast(SRC_ERR().image, 4000); return; }
+    if (Pdf.photo === P) { photoPdfRefresh(); toast(LG('다시 다듬었어요', 'Done', '整え直しました'), 2000); }
+  };
+  P.pending = (P.pending || Promise.resolve()).then(run);      // 여러 번 눌러도 차례대로
+  return P.pending;
+}
+/** 사진 → PDF 설정 칸 (설정 창 · PDF 저장 창이 같이 써요) */
+function photoPdfOptsHtml() {
+  const o = PhotoPdf.get();
+  const b = (k, v, t, d) => `<button type="button" class="clef-opt ppdf${o[k] === v ? ' on' : ''}" data-ppdf="${k}" data-v="${v}"><b>${t}</b><span class="muted small">${d}</span></button>`;
+  return `<div class="fld">${LG('사진 다듬기', 'Photo clean-up', '写真の補正')}</div>
+  <div class="clef-row">${b('clean', 'clean', LG('깔끔하게', 'Clean', 'すっきり'), LG('그림자·누런 빛을 걷어 종이처럼 하얗게 · 색은 남겨요', 'Removes shadows and yellow light so the paper looks white · keeps colour', '影や黄ばみを取り紙のように白く · 色は残します'))}
+  ${b('clean', 'bw', LG('흑백 스캔처럼', 'Black & white scan', '白黒スキャン風'), LG('회색조로 더 또렷하게', 'Greyscale, crisper', 'グレースケールでくっきり'))}
+  ${b('clean', 'off', LG('사진 그대로', 'As photographed', '写真のまま'), LG('다듬지 않아요', 'No changes', '補正しません'))}</div>
+  <div class="fld" style="margin-top:12px">${LG('PDF 쪽 크기 (PDF로 저장할 때)', 'PDF page size (when saving)', 'PDFのページサイズ (保存するとき)')}</div>
+  <div class="clef-row">${b('paper', 'a4', 'A4', LG('여백을 두고 맞춰요 · 가로 사진은 가로로', 'Fitted with margins · landscape photos stay landscape', '余白を取って合わせます · 横長の写真は横向き'))}
+  ${b('paper', 'letter', 'Letter', LG('미국 편지 크기', 'US Letter', 'USレター'))}
+  ${b('paper', 'orig', LG('사진 크기 그대로', 'Photo size', '写真のサイズ'), LG('여백 없이 사진만', 'No margins, photo only', '余白なし'))}</div>
+  <p class="muted small">${LG('사진 방향은 찍은 대로 바로 세워요. 여러 장을 고르면 한 장에 한 쪽인 PDF가 돼요. 자동 인식에는 다듬지 않은 원래 사진을 보내요.', 'Photos are turned upright automatically. Choosing several photos makes one PDF with a page per photo. Recognition always uses the original, unprocessed photo.', '写真の向きは自動で直します。複数選ぶと1枚1ページのPDFになります。自動認識には補正前の元の写真を送ります。')}</p>`;
+}
+function bindPhotoPdfOpts(md, onChange) {
+  $$('[data-ppdf]', md).forEach(btn => btn.addEventListener('click', () => {
+    const k = btn.dataset.ppdf;
+    $$(`[data-ppdf="${k}"]`, md).forEach(x => x.classList.toggle('on', x === btn));
+    PhotoPdf.set({ [k]: btn.dataset.v });
+    if (k === 'clean') photoPdfReclean(btn.dataset.v);
+    if (onChange) onChange(k, btn.dataset.v);
+  }));
+}
+/** PDF 저장: 사진으로 만든 PDF를 파일로 (쪽 크기·다듬기를 고르고) */
+function photoPdfSave() {
+  const P = Pdf.photo;
+  if (!P) return toast(LG('사진으로 만든 PDF가 없어요 · 도구 → 사진 → PDF', 'No PDF made from photos · Tools → Photo → PDF', '写真から作ったPDFがありません · ツール → 写真 → PDF'));
+  modal(`<h2>${LG('PDF로 저장', 'Save as PDF', 'PDFとして保存')}</h2>
+  <p class="muted small" data-notr>${esc(Pdf.srcName || '')} · ${LG(`${P.data.length}쪽`, `${P.data.length} page(s)`, `${P.data.length}ページ`)}</p>
+  ${photoPdfOptsHtml()}
+  <div class="modal-btns"><button class="btn" data-close>${LG('취소', 'Cancel', 'キャンセル')}</button><button class="btn primary" id="ppSave">${LG('PDF 저장', 'Save PDF', 'PDF保存')}</button></div>`, md => {
+    bindPhotoPdfOpts(md);
+    $('#ppSave', md).addEventListener('click', async () => {
+      const o = PhotoPdf.get();
+      closeModal();
+      await photoPdfReclean(o.clean);              // 다듬는 중이면 끝난 다음
+      if (!Pdf.photo) return;
+      const blob = pagesToPdf(Pdf.photo.data, 'clean', o.paper);
+      const name = (Pdf.photo.base || LG('악보', 'Score', '楽譜')).replace(/[\\/:*?"<>|]/g, '_') + '.pdf';
+      const res = await downloadBlob(blob, name, 'pdfout');
+      if (!Native() && !window.AndroidBridge) toast(LG(`저장했어요 — ${name} (다운로드 폴더)`, `Saved — ${name} (Downloads)`, `保存しました — ${name} (ダウンロード)`), 3600);
+      return res;
+    });
+  });
 }
 /**
  * 브라우저에 PDF 보기 기능이 없으면(휴대폰 크롬·안드로이드 앱·아이폰 Safari는 iframe에 PDF를 제대로 못 띄워요)
@@ -3353,9 +3484,10 @@ function lowResText() {
     `⚠ This image is too small (${w}px wide · staff spacing about ${sp}px). Recognition will get many notes, rhythms and lyrics wrong. A photo where the score fills the frame (staff spacing 9px+) or the original PDF works much better.`,
     `⚠ 画像が小さすぎます (幅${w}px · 五線の間隔 約${sp}px)。このまま自動認識すると音符・拍・歌詞を多く間違えます。楽譜が画面いっぱいになるよう撮り直した写真(五線間隔9px以上)か元のPDFを使うとずっと良くなります。`);
 }
-function showPdf(file) {
+function showPdf(file, quiet) {
   if (Pdf.url) URL.revokeObjectURL(Pdf.url);
-  Pdf.space = null; Pdf.srcW = 0;
+  Pdf.space = null; Pdf.srcW = 0; Pdf.photo = null; Pdf.omrFile = null;
+  updatePhotoBtns();
   Pdf.file = file; Pdf.name = file.name; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.doc = null; Pdf.lay = null; Pdf.solOn = false; Pdf.canvases = null; Pdf.warned = false;
   Pdf.url = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }));
   $('#pdfName').textContent = file.name;
@@ -3372,9 +3504,9 @@ function showPdf(file) {
     // 첫 화면에서 연 PDF: "어떤 악보를 만들까요?" 창은 닫고 PDF만 크게 보여요
     App.pdfOnly = true; document.body.classList.add('pdf-only');
     App.onModalClose = null; $('#modalRoot').innerHTML = '';
-    toast(noOmr ? LG('PDF 악보를 열었어요 · 자동 인식(악보로 바꾸기)은 PC 프로그램에서 돼요', 'PDF opened · recognition into a score works in the PC program', 'PDF楽譜を開きました · 自動認識はPCのプログラムで使えます')
+    if (!quiet) toast(noOmr ? LG('PDF 악보를 열었어요 · 자동 인식(악보로 바꾸기)은 PC 프로그램에서 돼요', 'PDF opened · recognition into a score works in the PC program', 'PDF楽譜を開きました · 自動認識はPCのプログラムで使えます')
       : 'PDF 악보를 열었어요 · "계이름 넣기" = PDF 위에 계이름 · "자동 인식 → 악보로" = 고칠 수 있는 악보로', 4200);
-  } else toast(noOmr ? LG('PDF를 띄웠어요 · 보면서 악보를 쓸 수 있어요 (✕ = 닫기)', 'PDF shown · copy it into your score (✕ = close)', 'PDFを表示しました · 見ながら楽譜を書けます (✕ = 閉じる)')
+  } else if (!quiet) toast(noOmr ? LG('PDF를 띄웠어요 · 보면서 악보를 쓸 수 있어요 (✕ = 닫기)', 'PDF shown · copy it into your score (✕ = close)', 'PDFを表示しました · 見ながら楽譜を書けます (✕ = 閉じる)')
     : 'PDF를 옆에 띄웠어요 · 보면서 쓰거나, "계이름 넣기" / "자동 인식 → 악보로"를 눌러요', 3600);
   // 패널이 보인 다음에 그려야 폭이 맞아요
   showPdfBase();
@@ -3412,8 +3544,9 @@ function closePdf() {
   $('#pdfPanel').hidden = true; $('#pdfFrame').src = 'about:blank';
   $('#pdfView').innerHTML = ''; $('#pdfView').dataset.for = ''; $('#pdfView').hidden = true;
   if (Pdf.url) URL.revokeObjectURL(Pdf.url);
-  Pdf.file = null; Pdf.url = null; Pdf.doc = null; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.solOn = false;
+  Pdf.file = null; Pdf.url = null; Pdf.doc = null; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.solOn = false; Pdf.photo = null; Pdf.omrFile = null;
   $('#pdfSolView').innerHTML = ''; $('#pdfSolBar').hidden = true;
+  updatePhotoBtns();
   if (App.pdfOnly) { leavePdfOnly(); if (App.blank) scoreTypeDialog(true); }
   updatePdfShow();
 }
@@ -3467,7 +3600,7 @@ async function getOmrXml(want) {
   busy.hidden = false;
   try {
     if (want.engine && !remote) { busy.querySelector('b').textContent = LG('새 엔진으로 악보 인식 중…', 'Recognizing with the new engine…', '新しいエンジンで認識中…'); busy.querySelector('span').textContent = LG('제목·가사·코드까지 읽어요 · 한 쪽에 30초~1분쯤 걸려요', 'Reads title, lyrics and chords too · about 30 s–1 min per page', 'タイトル・歌詞・コードも読みます · 1ページ30秒〜1分'); }
-    const res = await api.omr_pdf(await blobToB64(Pdf.file), Pdf.name, want.lyrics || false, !!want.engine, !!want.small);
+    const res = await api.omr_pdf(await blobToB64(Pdf.omrFile || Pdf.file), Pdf.name, want.lyrics || false, !!want.engine, !!want.small);
     if (remote && res && (['net', 'timeout', 'http', 'lost', 'code', 'blocked'].includes(res.error) || /^cloud/.test(res.error || ''))) {
       if (res.error !== 'timeout') PcLink.okAt = 0;
       const cloud = /^cloud/.test(res.error);
@@ -3640,7 +3773,7 @@ async function pdfRecognize() {
     xml = await getOmrXml({ lyrics, small }); if (!xml) return;
   }
   try { xml = omrForImport(raw, { lyrics }); } catch (e) { console.error(e); }
-  const swing = await detectSwing(Pdf.file);
+  const swing = await detectSwing(Pdf.omrFile || Pdf.file);
   leavePdfOnly();
   if (Pdf.solOn) pdfSolOff();
   await openFile(new File([xml], Pdf.name.replace(/\.pdf$/i, '') + '.musicxml'));
@@ -3717,7 +3850,7 @@ async function omrSaveSongs(songs, lyrics) {
   const busy = $('#pdfBusy');
   if (busy) { busy.hidden = false; busy.querySelector('b').textContent = LG('1곡씩 나눠서 변환하는 중…', 'Converting each song…', '1曲ずつ変換中…'); }
   let swing = false;
-  try { swing = await detectSwing(Pdf.file); } catch (e) { }
+  try { swing = await detectSwing(Pdf.omrFile || Pdf.file); } catch (e) { }
   const done = [];
   for (let k = 0; k < songs.length; k++) {
     const sg = songs[k], name = omrSongName(sg, k);
@@ -4951,7 +5084,7 @@ function setZoom(z) { App.zoom = Math.max(.4, Math.min(2.5, Math.round(z * 10) /
 /* ---------- 상단 메뉴 (파일 · 도구 · 도움말) ---------- */
 const TOP_MENUS = {
   menuFile: [['new', '새 악보…', ''], ['open', '열기…', 'Ctrl+O'], ['save', '저장', 'Ctrl+S'], '-', ['library', '내 악보함…', ''], ['libSave', '내 악보함에 저장', ''], '-', ['export', '내보내기…', ''], ['print', '인쇄 · PDF', 'Ctrl+P']],
-  menuTools: [['info', '곡 정보 · 악보 종류', ''], ['transpose', '조옮김', ''], ['solfa', '계이름', ''], '-', ['pdf', '악보 인식 (PDF · 사진 · 한글)…', ''], ['pdfShow', '원본 악보 보기 (PDF · 사진)', ''], ['merge', '악보 합치기 · 순서 바꾸기…', ''], ['midiIn', 'MIDI 넣기', '']],
+  menuTools: [['info', '곡 정보 · 악보 종류', ''], ['transpose', '조옮김', ''], ['solfa', '계이름', ''], '-', ['pdf', '악보 인식 (PDF · 사진 · 한글)…', ''], ['photoPdf', '사진 → PDF 만들기…', ''], ['pdfShow', '원본 악보 보기 (PDF · 사진)', ''], ['merge', '악보 합치기 · 순서 바꾸기…', ''], ['midiIn', 'MIDI 넣기', '']],
   menuHelp: [['help', '사용법', ''], ['shortcuts', '단축키', '']],
 };
 function topMenu(act, btn) {
@@ -4975,6 +5108,9 @@ function onAction(act, btn, e) {
     case 'transpose': return transposeDialog();
     case 'midiIn': return midiDialog();
     case 'pdf': return pdfDialog();
+    case 'photoPdf': return photoPdfDialog();
+    case 'pdfAddPhoto': return photoPdfDialog(true);
+    case 'pdfSave': return photoPdfSave();
     case 'solfa': return solfaDialog();
     case 'pdfClose': return closePdf();
     case 'pdfHide': return hidePdf();
@@ -5128,7 +5264,8 @@ function init() {
   document.addEventListener('mousedown', e => { if (!e.__bflat && !e.target.closest('.pop')) closePop(); });
   $('#scroller').addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); setZoom(App.zoom + (e.deltaY < 0 ? .1 : -.1)); } }, { passive: false });
   $('#fileOpen').addEventListener('change', e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
-  $('#filePdf').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openScoreSource(f); });
+  $('#filePdf').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) openScoreSource(fs); });
+  $('#filePhoto').addEventListener('change', e => { const fs = [...e.target.files], add = e.target.dataset.add === '1'; e.target.value = ''; if (fs.length) { if (add && Pdf.photo) photoPdfAdd(fs); else openScoreSource(fs); } });
   initPdfResizer();
   $('#fileMidi').addEventListener('change', e => {
     const f = e.target.files[0]; e.target.value = '';
@@ -5141,6 +5278,8 @@ function init() {
   $('#scroller').addEventListener('drop', e => {
     e.preventDefault(); hideOverlays();
     const f = e.dataTransfer.files[0]; if (!f) return;
+    const imgs = [...e.dataTransfer.files].filter(x => SCORE_IMG_EXT.test(x.name));
+    if (imgs.length > 1) return openScoreSource(imgs);          // 사진 여러 장 → PDF 한 개
     const nm = f.name.toLowerCase();
     if (/\.midi?$/.test(nm)) { const p = pagePoint(e); const h = p ? hit(p) : null; if (h && h.g) { const t = Math.round(h.t / 12) * 12; loadMidiFile(f, h.mi, Math.min(t, App.ctxs[h.mi].cap - 12)); } else loadMidiFile(f, 0, 0); }
     else openFile(f);
