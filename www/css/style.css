@@ -411,7 +411,10 @@ body.blank .modal-btns .grow { flex: 1; }
   @page { size: A4; margin: 8mm; }
   body { display: block; overflow: visible; background: var(--card); height: auto; }
   #topbar, #subbar, #status, #toast, #popRoot, #modalRoot, .editor, .count-btn, .play-cursor, .ovl, #pdfPanel { display: none !important; }
-  #workArea { display: block; }
+  /* 악보만: 휴대폰·태블릿의 떠 있는 상자(음표 패드 · ▲▼ 패드 · 📄 원본 · 이음줄 막대 등)는 PDF 모든 쪽에 찍혀서 숨겨요 */
+  body > *:not(#workArea), #touchPad, #touchPadShow, #pdfShow, .slur-bar, .pop, .modal-back { display: none !important; }
+  #workArea { display: block !important; position: static !important; width: auto !important; height: auto !important; overflow: visible !important; }
+  body.print-pdfsol #workArea > #pdfPanel { position: static !important; inset: auto !important; z-index: auto !important; }
   /* PDF + 계이름 인쇄 */
   body.print-pdfsol #scroller { display: none !important; }
   body.print-pdfsol #workArea > #pdfPanel { display: block !important; width: 100% !important; max-width: none !important; border: 0; background: #fff; }
