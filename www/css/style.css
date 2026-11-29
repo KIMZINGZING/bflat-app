@@ -407,6 +407,15 @@ body.blank .modal-btns .grow { flex: 1; }
 #toast { position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%) translateY(20px); background: #1f2937; color: #fff; padding: 9px 16px; border-radius: 9px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 200; }
 #toast.show { opacity: 1; transform: translateX(-50%); }
 
+/* 인쇄 창: 매수 · 양면 */
+.print-modal { width: min(400px, calc(100vw - 24px)); }
+.pr-copies { display: flex; align-items: center; gap: 6px; }
+.pr-copies .btn { min-width: 40px; font-size: 18px; padding: 4px 0; justify-content: center; }
+.pr-copies .inp { width: 72px; text-align: center; font-size: 16px; -moz-appearance: textfield; appearance: textfield; }
+.pr-copies .inp::-webkit-inner-spin-button, .pr-copies .inp::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.print-modal #prSum { color: var(--ink2); }
+.print-blank { display: none; }
+
 @media print {
   @page { size: A4; margin: 8mm; }
   body { display: block; overflow: visible; background: var(--card); height: auto; }
@@ -426,6 +435,8 @@ body.blank .modal-btns .grow { flex: 1; }
   .page svg { filter: none !important; }
   .page { background: #fff !important; box-shadow: none; width: 100% !important; height: auto !important; page-break-after: always; break-after: page; margin: 0; }
   .page:last-child { page-break-after: auto; break-after: auto; }
+  /* 여러 부 · 양면: 쪽수가 홀수면 부 사이에 빈 쪽 (다음 부가 새 종이 앞면에서) */
+  .print-blank { display: block !important; height: 20mm; visibility: hidden; page-break-after: always; break-after: page; }
   .page svg { width: 100%; height: auto; }
 }
 
