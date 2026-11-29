@@ -301,7 +301,7 @@ const Auth = {
     const email = (this.pending && this.pending.email) || a.email || '';
     this.frame(LG('이메일 인증', 'Verify your email', 'メール認証'), `
       <div class="auth-mail">✉️</div>
-      <p class="auth-sub">${LG(`<b data-notr>${esc(email)}</b> 로 인증 메일을 보냈어요.<br>메일을 열고 <b>링크를 누르면 가입이 끝나요.</b> 이 화면은 저절로 넘어가요.`, `We sent a verification email to <b data-notr>${esc(email)}</b>.<br><b>Open it and tap the link</b> to finish. This screen continues by itself.`, `<b data-notr>${esc(email)}</b> に認証メールを送りました。<br>メールを開いて<b>リンクを押すと登録完了</b>です。この画面は自動で進みます。`)}</p>
+      <p class="auth-sub">${LG(`<b data-notr>${esc(email)}</b> 로 인증 메일을 보냈어요.<br>메일의 <b>링크를 누르고</b>, 열린 페이지에서 <b>"인증 완료" 버튼</b>까지 누르면 가입이 끝나요. 이 화면은 저절로 넘어가요.`, `We sent a verification email to <b data-notr>${esc(email)}</b>.<br><b>Tap the link</b> in it, then press the <b>"Verify" button</b> on the page that opens. This screen continues by itself.`, `<b data-notr>${esc(email)}</b> に認証メールを送りました。<br>メールの<b>リンクを押し</b>、開いたページの<b>「確認」ボタン</b>まで押すと登録完了です。この画面は自動で進みます。`)}</p>
       <p class="auth-hint">${LG('메일이 안 보이면 <b>스팸함·프로모션함</b>도 확인해 주세요. 보낸 곳: noreply@…firebaseapp.com', 'No email? Check your <b>spam / promotions</b> folder. Sender: noreply@…firebaseapp.com', 'メールが見当たらない場合は<b>迷惑メール</b>も確認してください。送信元: noreply@…firebaseapp.com')}</p>
       <p class="auth-msg"></p>
       <button class="btn primary auth-go" data-go>${LG('인증했어요 · 확인하기', 'I verified · check now', '認証しました · 確認する')}</button>
@@ -315,7 +315,7 @@ const Auth = {
         this.set(Object.assign({}, this.get(), { verified: true, verifiedAt: Date.now() }));
         this.pending = null;
         this.welcome(LG('가입이 끝났어요 🎉 환영해요!', 'You are all set 🎉 Welcome!', '登録完了 🎉 ようこそ!'));
-      } else if (!quiet) this.msg(LG('아직 인증 전이에요 · 메일의 링크를 누른 다음 다시 눌러 주세요', 'Not verified yet · tap the link in the email, then try again', 'まだ認証されていません · メールのリンクを押してからもう一度'), true);
+      } else if (!quiet) this.msg(LG('아직 인증 전이에요 · 메일의 링크를 열고 "인증 완료" 버튼까지 누른 다음 다시 눌러 주세요', 'Not verified yet · open the link in the email and press its "Verify" button, then try again', 'まだ認証されていません · メールのリンクを開いて「確認」ボタンまで押してからもう一度'), true);
     };
     this.root.querySelector('[data-go]').addEventListener('click', () => check(false));
     this.root.querySelector('[data-resend]').addEventListener('click', async () => {
