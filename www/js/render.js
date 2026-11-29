@@ -1136,9 +1136,15 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
   });
   // ── 두 성부 (멜로디 + 화음 성부) ──
   // 화음 성부 음이 멜로디 음과 같은 박·같은 길이면 한 기둥 화음으로 합쳐 그려요
-  notesGeo.filter(o => o.ov && !o.rest).forEach(o => {
-    const mg = notesGeo.find(q => !q.ov && !q.rest && q.t === o.t && noteTicks(q.n, c.cap) === noteTicks(o.n, c.cap) && !q.n.ph && !o.n.ph);
-    if (!mg) return;
+  //  단, 멜로디와 같은 음(1도)이거나 2도로 붙어 있으면 합치지 않아요 → 멜로디 기둥 위 · 화음 기둥 아래로 따로
+  //  (합치면 같은 음은 머리 하나로 사라지고 2도는 한 기둥에 붙어서, 화음 부르는 사람이 자기 음을 못 찾아요)
+  //  한 음이라도 따로 그려야 하면 그 마디(그 줄)의 화음 음은 모두 따로 (찬송가처럼 화음 기둥은 모두 아래로 · 섞이지 않게)
+  const near = (o, q) => o.heads.some(a => q.heads.some(b => Math.abs(a.pos - b.pos) <= 1));
+  const mateOf = o => notesGeo.find(q => !q.ov && !q.rest && q.t === o.t && noteTicks(q.n, c.cap) === noteTicks(o.n, c.cap) && !q.n.ph && !o.n.ph);
+  const ovGeos = notesGeo.filter(o => o.ov);
+  const allMerge = ovGeos.every(o => { if (o.rest) return false; const mg = mateOf(o); return mg && !near(o, mg); });
+  if (allMerge) ovGeos.forEach(o => {
+    const mg = mateOf(o);
     o.merged = true; o.mainGeo = mg; o.x = mg.x;
     o.heads.forEach(h => mg.heads.push(Object.assign({}, h, { ovId: o.id })));
     mg.heads.sort((p, q) => p.pos - q.pos);
@@ -1151,9 +1157,14 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
   if (sep.length || notesGeo.some(o => o.ov && o.rest)) {
     notesGeo.forEach(q => { if (!q.rest) q.forceUp = !q.ov; });
     // 같은 박에서 머리가 붙으면(2도·같은 음) 화음 성부를 옆으로
+    //  같은 음 · 같은 길이 = 머리 하나를 같이 쓰고 기둥만 위(멜로디)·아래(화음) 둘 (찬송가처럼)
     sep.forEach(o => {
       const mg = notesGeo.find(q => !q.ov && !q.rest && q.t === o.t);
-      if (mg && mg.heads.some(h => o.heads.some(q => Math.abs(h.pos - q.pos) <= 1))) o.x += 11;
+      if (!mg) return;
+      const second = mg.heads.some(h => o.heads.some(q => Math.abs(h.pos - q.pos) === 1));
+      const unison = mg.heads.some(h => o.heads.some(q => h.pos === q.pos));
+      const sameHead = noteTicks(mg.n, c.cap) === noteTicks(o.n, c.cap) && !!mg.n.dots === !!o.n.dots;
+      if (second || (unison && !sameHead)) o.x += 11;
     });
   }
   // 빔 묶기 (성부마다 따로: 멜로디끼리, 화음 성부끼리)
