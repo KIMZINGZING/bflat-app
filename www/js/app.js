@@ -4655,11 +4655,13 @@ function exportMenu(x, y) {
   }, '내보내기');
 }
 function printScore() {
-  const prevSel = App.sel, prevM = App.selMeasures, prevMode = App.mode;
-  App.sel = []; App.selMeasures = []; App.hoverMeasure = null;
+  // 악보만 찍히게: 고른 음표·마디·이음줄·마디선·코드 칸·재생 시작점 같은 파란 표시도 잠깐 끄기
+  const keys = ['sel', 'selMeasures', 'hoverMeasure', 'selSlur', 'selHp', 'selBar', 'widthEdit', 'chordEdit', 'playStart', 'hc', 'mode'];
+  const prev = {}; keys.forEach(k => { prev[k] = App[k]; });
+  App.sel = []; App.selMeasures = []; App.hoverMeasure = null; App.selSlur = null; App.selHp = null; App.selBar = null; App.widthEdit = false; App.chordEdit = null; App.playStart = { m: 0, t: 0 }; App.hc = null;
   document.body.classList.add('printing');
   App.mode = 'print'; render();
-  setTimeout(() => printNow(() => { App.sel = prevSel; App.selMeasures = prevM; App.mode = prevMode; document.body.classList.remove('printing'); render(); }), 50);
+  setTimeout(() => printNow(() => { keys.forEach(k => { App[k] = prev[k]; }); document.body.classList.remove('printing'); render(); }), 50);
 }
 function placeMidi(arr, mi, t0) {
   if (!arr.length) { toast('MIDI에 음표가 없어요'); return; }
