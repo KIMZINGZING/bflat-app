@@ -346,6 +346,12 @@ function importMusicXML(text) {
       return durT;
     }
     if (isChord) { const last = st.last[si]; if (last && pitch && last.p) (last.ps = last.ps || []).push(pitch); return 0; }
+    // 빈 자리(<forward>) → 쉼표로 채워요. 자동 인식(Audiveris)은 못 본 쉼표·음표 자리를 forward 로 건너뛰는데,
+    //  그냥 넘기면 뒤 음표가 마디 앞으로 당겨져서 박자가 밀려요 (왕벌의 비행 45마디: 4분쉼표 + 8분음표 둘 → 8분음표 둘만)
+    st.pos = st.pos || {};
+    const at0 = st.pos[si] || 0, gap = Math.round(tNow || 0) - at0;
+    if (st.fwd && gap >= 12) restsFor(at0, gap).forEach(d => { const r = newNote(d.dur, null, true); r.dots = d.dots; r.edited = true; SN(m, si).push(r); });
+    st.pos[si] = Math.max(at0, Math.round(tNow || 0)) + durT;
     const n = newNote('q');
     n.edited = true;
     const ty = txt(el, 'type', '');
@@ -464,8 +470,8 @@ function importMusicXML(text) {
         const bs = txt(el, 'bass-step', null); if (bs) name += '/' + bs + accStr(+txt(el, 'bass-alter', 0));
         const off = Math.round(+txt(el, 'offset', 0) * TPQ / div);
         m.chords.push({ t: Math.max(0, t + off), name });
-      } else if (tag === 'backup') { t -= Math.round(+txt(el, 'duration', 0) * TPQ / div); }
-      else if (tag === 'forward') { t += Math.round(+txt(el, 'duration', 0) * TPQ / div); }
+      } else if (tag === 'backup') { t -= Math.round(+txt(el, 'duration', 0) * TPQ / div); st.fwd = false; }
+      else if (tag === 'forward') { t += Math.round(+txt(el, 'duration', 0) * TPQ / div); st.fwd = true; }
       else if (tag === 'barline') {
         const loc = el.getAttribute('location') || 'right';
         const rep = q(el, 'repeat');
@@ -478,6 +484,7 @@ function importMusicXML(text) {
       } else if (tag === 'note') {
         const si = base[0] + Math.max(0, (+txt(el, 'staff', '1') || 1) - 1);
         t += handleNote(el, m, si, div, st, t);
+        st.fwd = false;
       }
     });
     // 가사 → 마디 글자
@@ -521,9 +528,9 @@ function importMusicXML(text) {
           else { const dw = dynFromWords(txt(el, 'words', '')); if (dw) m._pendingDyn = dw; }
           readWedges(el, m, dirStaff(el, pi), pt2 + dirOffset(el, pdiv));
         }
-        else if (el.tagName === 'backup') pt2 -= Math.round(+txt(el, 'duration', 0) * TPQ / pdiv);
-        else if (el.tagName === 'forward') pt2 += Math.round(+txt(el, 'duration', 0) * TPQ / pdiv);
-        else if (el.tagName === 'note') pt2 += handleNote(el, m, base[pi] + Math.max(0, (+txt(el, 'staff', '1') || 1) - 1), pdiv, st, pt2);
+        else if (el.tagName === 'backup') { pt2 -= Math.round(+txt(el, 'duration', 0) * TPQ / pdiv); st.fwd = false; }
+        else if (el.tagName === 'forward') { pt2 += Math.round(+txt(el, 'duration', 0) * TPQ / pdiv); st.fwd = true; }
+        else if (el.tagName === 'note') { pt2 += handleNote(el, m, base[pi] + Math.max(0, (+txt(el, 'staff', '1') || 1) - 1), pdiv, st, pt2); st.fwd = false; }
       });
       delete m._pendingDyn;
     });
@@ -981,10 +988,45 @@ function omrForImport(text, opts) {
   const parts = kids(doc.documentElement, 'part');
   if (!parts.length) return text;
   if (opts.lyrics) omrTidyLyrics(doc, parts, kids);
+  omrArcMisreads(doc, parts, kids);
   omrDropEmptyMeasures(doc, parts, kids);
+  omrFakeTuplets(doc, parts, kids);
   omrRepairRhythm(doc, parts, kids);
   if (opts.lyrics) omrFillLyricsFromRepeats(doc, parts, kids);
   return new XMLSerializer().serializeToString(doc);
+}
+/**
+ * 이음줄·붙임줄(곡선)을 다른 기호로 잘못 읽은 것 빼기
+ *  - 붙임줄로 이어진 음의 스타카토: 이어서 길게 끄는 음이라 스타카토일 수 없어요 → 곡선 끝을 점으로 읽은 것
+ *    (더쇼: 붙임줄 끝 음마다 스타카토가 붙었어요)
+ *  - 이음줄·붙임줄 끝과 같은 자리(가로 위치)의 페르마타: 곡선 끝을 늘임표로 읽은 것
+ *    (더쇼 34마디: 이음줄 끝 바로 아래 음에 거꾸로 페르마타)
+ */
+function omrArcMisreads(doc, parts, kids) {
+  let n = 0;
+  parts.forEach(p => kids(p, 'measure').forEach(me => {
+    const notes = kids(me, 'note');
+    const staffOf = nt => (kids(nt, 'staff')[0] || {}).textContent || '1';
+    const xOf = nt => nt.hasAttribute('default-x') ? +nt.getAttribute('default-x') : null;
+    // 이음줄 끝점 (음표 가로 위치 + 끝점의 높이) · 높이가 없는 이음줄은 비교할 수 없어서 빼요
+    const ends = [];
+    notes.forEach(nt => nt.querySelectorAll('notations > slur[default-y]').forEach(sl => {
+      if (xOf(nt) !== null) ends.push({ st: staffOf(nt), x: xOf(nt) + (+sl.getAttribute('default-x') || 0), y: +sl.getAttribute('default-y') });
+    }));
+    notes.forEach(nt => {
+      if (nt.querySelector('notations > tied, tie')) nt.querySelectorAll('notations > articulations > staccato, notations > articulations > staccatissimo').forEach(e => { e.remove(); n++; });
+      const x = xOf(nt), st = staffOf(nt);
+      if (x === null) return;
+      // 진짜 늘임표는 이음줄 끝과 같은 높이에 겹쳐 있지 않아요 (찬송가: 이음줄이 끝나는 음 위의 늘임표는 그대로)
+      nt.querySelectorAll('notations > fermata[default-y]').forEach(fe => {
+        const y = +fe.getAttribute('default-y');
+        if (ends.some(a => a.st === st && Math.abs(a.x - x) <= 20 && Math.abs(a.y - y) <= 12)) { fe.remove(); n++; }
+      });
+    });
+    me.querySelectorAll('articulations').forEach(a => { if (!a.children.length) a.remove(); });
+    me.querySelectorAll('notations').forEach(e => { if (!e.children.length) e.remove(); });
+  }));
+  return n;
 }
 /**
  * 글자 인식으로 읽은 가사 다듬기
@@ -1254,6 +1296,97 @@ function omrDropEmptyMeasures(doc, parts, kids) {
     });
     meas.forEach(ms => ms.splice(i, 1));
   }
+}
+/**
+ * 가짜 셋잇단음표 풀기: 악보 위 글자·얼룩의 "3"을 셋잇단으로 읽으면 그 오선 박자가 모자라요
+ * (더쇼 33마디 낮은음: 4분음표 넷 → 4분 + 셋잇단 4분 둘 + 넷째 음은 다른 성부로 갈라짐)
+ * 한 오선의 음(같은 가로 위치 = 한 박)을 차례로 이었을 때
+ *   셋잇단 길이로는 마디가 안 맞고, 셋잇단을 풀면 딱 맞을 때만 → 셋잇단 표시를 빼고
+ *   그 오선 성부들의 시작 자리를 가로 위치대로 다시 맞춰요 (갈라진 음은 다음 단계 omrRepairRhythm 이 합쳐요)
+ */
+function omrFakeTuplets(doc, parts, kids) {
+  const num = (el, tag) => { const e = kids(el, tag)[0]; return e ? parseFloat(e.textContent) : NaN; };
+  const TY = { 4: 'whole', 2: 'half', 1: 'quarter', 0.5: 'eighth', 0.25: '16th' };
+  let fixed = 0;
+  parts.forEach(p => {
+    let dv = 1, beats = 4, bt = 4;
+    kids(p, 'measure').forEach(me => {
+      kids(me, 'attributes').forEach(a => {
+        if (num(a, 'divisions') > 0) dv = num(a, 'divisions');
+        const tm = kids(a, 'time')[0]; if (tm && parseInt(num(tm, 'beats')) > 0) { beats = parseInt(num(tm, 'beats')); bt = num(tm, 'beat-type') || 4; }
+      });
+      if (!me.querySelector('note > time-modification')) return;
+      const expected = Math.round(beats * 4 / bt * dv);
+      // 성부 조각 모으기 (시작 자리 · 음표들)
+      const segs = []; let pos = 0, cur = null;
+      [...me.children].forEach(el => {
+        const t = el.tagName;
+        if (t === 'note') {
+          if (kids(el, 'grace').length || kids(el, 'cue').length) return;
+          if (kids(el, 'chord').length) { if (cur) cur.mates.push(el); return; }
+          const voice = (kids(el, 'voice')[0] || {}).textContent || '1', staff = (kids(el, 'staff')[0] || {}).textContent || '1';
+          if (!cur || cur.voice !== voice || cur.staff !== staff || cur.end !== pos) { cur = { voice, staff, start: pos, end: pos, notes: [], mates: [] }; segs.push(cur); }
+          const tmEl = kids(el, 'time-modification')[0];
+          const du = num(el, 'duration') || 0;
+          const plain = tmEl ? du * (num(tmEl, 'actual-notes') || 1) / (num(tmEl, 'normal-notes') || 1) : du;
+          cur.notes.push({ el, du, plain, tm: !!tmEl, x: parseFloat(el.getAttribute('default-x')) });
+          pos += du; cur.end = pos;
+        } else if (t === 'backup') pos -= num(el, 'duration') || 0;
+        else if (t === 'forward') pos += num(el, 'duration') || 0;
+      });
+      const staves = [...new Set(segs.map(s => s.staff))];
+      let here = 0;
+      staves.forEach(st => {
+        const ss = segs.filter(s => s.staff === st), notes = ss.flatMap(s => s.notes);
+        if (!notes.some(n => n.tm) || notes.some(n => isNaN(n.x) || !Number.isInteger(n.plain))) return;
+        // 같은 가로 위치(±6) = 같은 박 · 같은 박에 길이가 다른 음이 있으면(진짜 두 성부) 건드리지 않아요
+        const groups = [];
+        notes.slice().sort((a, b) => a.x - b.x).forEach(n => {
+          const g = groups[groups.length - 1];
+          if (g && Math.abs(n.x - g.x) <= 6) g.ns.push(n); else groups.push({ x: n.x, ns: [n] });
+        });
+        if (groups.some(g => g.ns.some(n => n.plain !== g.ns[0].plain || n.du !== g.ns[0].du))) return;
+        const total = f => groups.reduce((a, g) => a + f(g.ns[0]), 0);
+        if (total(n => n.du) === expected || total(n => n.plain) !== expected) return;
+        let on = 0; groups.forEach(g => { g.on = on; on += g.ns[0].plain; });
+        const onOf = n => groups.find(g => g.ns.includes(n)).on;
+        // 성부마다: 음들이 박 순서대로 빈틈없이 이어질 때만 (아니면 그대로)
+        if (ss.some(s => s.notes.some((n, k) => k > 0 && onOf(n) !== onOf(s.notes[k - 1]) + s.notes[k - 1].plain))) return;
+        notes.forEach(n => {
+          if (!n.tm) return;
+          const els = [n.el];
+          for (let e = n.el.nextElementSibling; e && e.tagName === 'note' && kids(e, 'chord').length; e = e.nextElementSibling) els.push(e);
+          els.forEach(el => {
+            kids(el, 'time-modification').forEach(e => e.remove());
+            el.querySelectorAll('notations > tuplet').forEach(e => e.remove());
+            const du = kids(el, 'duration')[0]; if (du) du.textContent = n.plain;
+            const ty = kids(el, 'type')[0], name = TY[n.plain / dv]; if (ty && name) ty.textContent = name;
+          });
+          n.du = n.plain;
+        });
+        ss.forEach(s => { s.start = onOf(s.notes[0]); });
+        here++; fixed++;
+      });
+      // 성부 시작 자리 다시 맞추기: 조각 사이의 backup/forward 를 새로 계산해서 하나로
+      if (!here) return;
+      let at = 0;
+      segs.forEach(s => {
+        const first = s.notes[0].el;
+        let e = first.previousElementSibling;
+        const between = [];
+        while (e && !(e.tagName === 'note')) { if (e.tagName === 'backup' || e.tagName === 'forward') between.push(e); e = e.previousElementSibling; }
+        between.forEach(b => b.remove());
+        const delta = s.start - at;
+        if (delta) {
+          const mv = doc.createElement(delta < 0 ? 'backup' : 'forward'), d = doc.createElement('duration'); d.textContent = Math.abs(delta); mv.appendChild(d);
+          if (delta > 0) { const v = doc.createElement('voice'); v.textContent = s.voice; mv.appendChild(v); const stf = doc.createElement('staff'); stf.textContent = s.staff; mv.appendChild(stf); }
+          me.insertBefore(mv, first);
+        }
+        at = s.start + s.notes.reduce((a, n) => a + n.du, 0);
+      });
+    });
+  });
+  return fixed;
 }
 /** 박자가 안 맞는 성부를 음표 가로 위치로 고치기 */
 function omrRepairRhythm(doc, parts, kids) {
