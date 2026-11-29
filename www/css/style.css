@@ -88,6 +88,8 @@ body:not(.touch) .touch-only { display: none !important; }
 .pdf-resizer { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 5; }
 .pdf-resizer:hover, .pdf-resizer.drag { background: rgba(37,99,235,.25); }
 .pdf-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--bar); }
+.pdf-head .btn[hidden] { display: none; }
+@media (max-width: 760px) { .pdf-head { flex-wrap: wrap; } }
 .pdf-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
 .pdf-body { flex: 1; position: relative; min-height: 0; }
 .pdf-body iframe { width: 100%; height: 100%; border: 0; background: #fff; }
@@ -380,6 +382,10 @@ body.touch .lc-idx span { height: 24px; }
 .clef-row { display: flex; gap: 8px; margin: 2px 0 10px; }
 .clef-opt { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 6px; border: 1.5px solid var(--line2); border-radius: 10px; background: var(--card); color: var(--ink); cursor: pointer; font-size: 14px; }
 .clef-opt .mus { font-size: 26px; line-height: 1; }
+/* 사진 → PDF 설정: 이름 위 · 설명 아래 */
+.clef-opt.ppdf { flex-direction: column; justify-content: flex-start; gap: 3px; text-align: center; min-width: 0; }
+.clef-opt.ppdf b { font-size: 14.5px; white-space: nowrap; }
+.clef-opt.ppdf span { font-weight: 400; line-height: 1.35; }
 .clef-opt.on { border-color: var(--blue); color: var(--blue); font-weight: 700; box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
 .cline-row { margin: -2px 0 12px; display: flex; flex-direction: column; gap: 6px; }
 .cline-row[hidden] { display: none; }
