@@ -8,6 +8,12 @@
 const LANGS = [['ko', '한국어'], ['en', 'English'], ['ja', '日本語']];
 // '한국어': ['English', '日本語']
 const I18N_DICT = {
+  // 사진 → PDF
+  '사진 → PDF 만들기…': ['Photos → PDF…', '写真 → PDF作成…'],
+  '＋ 사진': ['＋ Photos', '＋ 写真'],
+  'PDF 저장': ['Save PDF', 'PDF保存'],
+  '이 PDF 뒤에 사진을 더 넣어 쪽 늘리기': ['Add more photos as extra pages of this PDF', 'このPDFの後ろに写真を追加してページを増やす'],
+  '사진으로 만든 PDF를 파일로 저장 (A4 · 깔끔하게)': ['Save the PDF made from photos as a file (A4 · cleaned up)', '写真から作ったPDFをファイルに保存 (A4 · すっきり)'],
   '이음줄 (S) — 고른 음표에 달기 · 악보의 이음줄을 누르면 여기서 고치기': ['Slur (S) — add to selected notes · tap a slur in the score to edit it here', 'スラー (S) — 選んだ音符に付ける · 楽譜のスラーを押すとここで編集'],
   '(16분음표) ·': ['(16th note) ·', '(16分音符) ·'],
   '(2분음표) ·': ['(half note) ·', '(2分音符) ·'],
