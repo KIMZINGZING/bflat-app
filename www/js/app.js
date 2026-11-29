@@ -24,7 +24,7 @@ const App = {
   selMeasures: [], mAnchor: null, curDur: 'q', zoom: 1, verse: 0, playStart: { m: 0, t: 0 },
   selSlur: null, selBar: null, widthEdit: false, chordEdit: null, hoverMeasure: null, clipboard: null,
   fileHandle: null, drag: null, lyrUnit: 'measure',
-  settings: { chordAccomp: false, timbre: 'piano', volume: .8, scoreFont: 'main', theme: 'dark', paper: 'cream', paperAlpha: 1, winAlpha: 1, lang: 'ko', zoomPinch: true, zoomBox: true }
+  settings: { chordAccomp: false, timbre: 'piano', volume: .8, scoreFont: 'main', theme: 'dark', paper: 'cream', paperAlpha: 1, winAlpha: 1, lang: 'ko' }
 };
 
 /* ---------- 기본 ---------- */
@@ -42,7 +42,7 @@ function commit(fn, keepRender) {
 let _saveT = 0;
 function changed(noRender) {
   clearTimeout(_saveT);
-  _saveT = setTimeout(() => { if (App.blank) return; markAutoOrig(); try { localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); $('#stSave').textContent = '자동 저장됨 (이 브라우저)'; } catch (e) { $('#stSave').textContent = '자동 저장 안 됨'; } }, 300);
+  _saveT = setTimeout(() => { if (App.blank) return; try { localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); $('#stSave').textContent = '자동 저장됨 (이 브라우저)'; } catch (e) { $('#stSave').textContent = '자동 저장 안 됨'; } }, 300);
   if (!noRender) render();
 }
 function saveSettings() { try { localStorage.setItem('bflat.settings', JSON.stringify(App.settings)); } catch (e) { } }
@@ -129,7 +129,6 @@ function updateStatus() {
   $$('.chk-beats').forEach(b => { b.className = 'btn chk-beats ' + (bad ? 'warn' : 'good'); b.textContent = bad ? LG(`박자 안 맞는 마디 ${bad}개 →`, `${bad} measures with wrong beats →`, `拍が合わない小節 ${bad}個 →`) : LG('박자 모두 맞음 ✓', 'All beats OK ✓', '拍はすべてOK ✓'); });
   $$('.chk-empty').forEach(b => { b.style.display = empty ? '' : 'none'; b.textContent = LG(`작업하지 않은 마디 ${empty}개 →`, `${empty} measures not worked on →`, `作業していない小節 ${empty}個 →`); });
   $('#zoomLbl').textContent = Math.round(App.zoom * 100) + '%';
-  const zbl = $('#zbScore .zb-lbl'); if (zbl) zbl.textContent = Math.round(App.zoom * 100) + '%';
   $('#btnPlay').innerHTML = Player.playing ? '■ 정지' : '▶ 재생';
   // 음표 모드 버튼 상태
   const has = App.sel.length > 0;
@@ -2462,9 +2461,6 @@ function scoreTypeDialog(startup, edit) {
         App.s = App.saved; App.saved = null; leaveBlank(); closeModal();
         if (Native()) Native().set_title(App.s.title);
         buildSubbar(); render();
-        // 앱을 끄기 전에 띄워 두었던 원본(PDF·사진·한글)도 다시
-        const k = autoOrigKey();
-        if (k && !Pdf.file) Orig.file(k).then(rec => { if (rec && !Pdf.file && openOrigRec(rec)) toast(LG(`원본 「${origLabel()}」도 다시 열었어요`, `Reopened the original "${origLabel()}" too`, `原本「${origLabel()}」も開き直しました`), 3200); }).catch(e => console.error(e));
       });
     }
   }, 'type-modal', startup);
@@ -2757,9 +2753,6 @@ function settingsDialog(tab) {
     <div class="fld">화면(창) 투명도 <span class="muted small">프로그램 창 전체가 뒤 화면에 살짝 비쳐 보여요${Native() ? '' : ' · 바탕화면 프로그램에서만 적용돼요'}</span></div>
     <div class="range-row"><span class="muted small">투명하게</span><input type="range" id="sWin" min="50" max="100" step="5" value="${winPct}"${Native() ? '' : ' disabled'}><span class="muted small">불투명하게</span><output id="sWinOut">${winPct}%</output></div>
     <p class="muted small">인쇄·PDF는 항상 흰 종이로 나와요.</p>
-    <div class="fld">확대 · 축소 <span class="muted small">휴대폰·태블릿 — 악보 화면과 원본(PDF) 화면을 각각 따로</span></div>
-    <label class="chk"><input type="checkbox" id="sPinch"${st.zoomPinch !== false ? ' checked' : ''}> 두 손가락으로 확대·축소 (벌리면 확대 · 오므리면 축소)</label>
-    <label class="chk"><input type="checkbox" id="sZbox"${st.zoomBox !== false ? ' checked' : ''}> − ＋ 확대 버튼 상자 보이기 (펜·손가락으로 눌러서 · 가운데 % = 화면 폭에 맞추기)</label>
   </div>
   <div class="modal-btns"><button class="btn" data-close>취소</button><button class="btn primary" data-ok>저장</button></div>`, md => {
     $('#sTim', md).value = st.timbre; $('#sFont', md).value = st.scoreFont;
@@ -2778,8 +2771,7 @@ function settingsDialog(tab) {
     md.querySelector('[data-ok]').addEventListener('click', () => {
       App.onModalClose = null;
       st.chordAccomp = $('#sAcc', md).checked; st.timbre = $('#sTim', md).value; st.volume = +$('#sVol', md).value; st.scoreFont = $('#sFont', md).value;
-      st.zoomPinch = $('#sPinch', md).checked; st.zoomBox = $('#sZbox', md).checked;
-      saveSettings(); closeModal(); render(); applyZoomPrefs();
+      saveSettings(); closeModal(); render();
     });
   });
 }
@@ -2864,7 +2856,7 @@ const HELP_HTML = {
   <h3>5. 코드 (F3) · 가사 (F4) · 송폼 (F6)</h3><p>코드: 마디 위 점을 클릭해 입력, Space로 반 박씩 이동. 가사: 마디를 클릭해 한 마디씩 입력 (한글은 한 글자 = 한 음). 송폼: 마디 위쪽 클릭.</p>
   <h3>6. 마디 편집 (F7)</h3><p>마디를 골라 복사·붙여넣기·지우기·옮기기, 줄 넣기, 마디 폭 조절.</p>
   <h3>7. 도구 ▾</h3><p>곡 정보 · 조옮김 · 계이름 · <b>악보 인식</b>(PDF · 사진 JPG/PNG · 한글 HWP 파일을 읽어 고칠 수 있는 악보로) · MIDI 넣기.</p>
-  <h3>8. 저장 · 내 악보함</h3><p><b>Ctrl+S</b>로 .bflat 파일로 저장하거나, <b>파일 ▾ → 내 악보함에 저장</b>으로 프로그램 안에 모아 둬요 (작게 줄여서 보관). MusicXML로 내보내면 MuseScore·Sibelius에서 이어서 작업할 수 있어요. 인쇄·PDF는 Ctrl+P. 옆에 띄워 둔 원본(PDF·사진·한글)도 내 악보함에 함께 저장돼서, 다시 열면 원본도 같이 떠요 (🗑 원본 닫기를 하고 저장하면 빠져요). 내보내기 때 <b>원본 파일도 함께 보내기</b>를 체크하면 원본도 같이 (따로 또는 ZIP 하나로) 내보내요. 내 악보함에서 ⋯ → <b>파일 복사하기</b>를 누르면 제목 뒤에 번호를 붙여 통째로 복사해요 (생일 축하합니다1, 2, 3 …).</p>
+  <h3>8. 저장 · 내 악보함</h3><p><b>Ctrl+S</b>로 .bflat 파일로 저장하거나, <b>파일 ▾ → 내 악보함에 저장</b>으로 프로그램 안에 모아 둬요 (작게 줄여서 보관). MusicXML로 내보내면 MuseScore·Sibelius에서 이어서 작업할 수 있어요. 인쇄·PDF는 Ctrl+P.</p>
   <h3>9. 설정 ⚙</h3><p>화면(어둡게·밝게) · 악보 종이 · 언어(한국어 · English · 日本語) · 소리 · 글꼴.</p></div>`,
   en: `<h2>How to use BFlat Studio</h2><div class="sc help">
   <h3>1. New score</h3><p>Open <b>File ▾ → New score</b> at the top left, choose a score type (single staff · grand staff · piano+voice · piano+instrument · ensemble of 2–5) and set the title, time, key and number of lines. Measures you have not worked on yet are <span class="pill blue">blue</span>.</p>
@@ -2897,8 +2889,6 @@ function helpDialog() {
 
 /* ---------- 파일 ---------- */
 async function saveFile(saveAs) {
-  // 내 악보함에서 연 악보면 내 악보함의 그 악보도 (띄워 둔 원본까지) 같이 새로 저장해요 · 파일 저장 창을 막지 않게 기다리지 않아요
-  if (!saveAs && App.libId && !App.blank) libSave(false, true);
   const data = JSON.stringify(App.s, null, 1);
   const name = safeName(S()) + '.bflat';
   const api = Native();
@@ -3013,7 +3003,7 @@ const Trash = {
     const cut = Date.now() - TRASH_DAYS * DAY_MS;
     const all = await this.idb('readonly', st => st.getAll()) || [];
     const old = all.filter(it => it.deleted < cut);
-    if (old.length) { await this.idb('readwrite', st => old.forEach(it => st.delete(it.tid))); await Orig.dropUnused(old.map(it => it.id)); }
+    if (old.length) await this.idb('readwrite', st => old.forEach(it => st.delete(it.tid)));
     return old.length;
   },
   async list() {
@@ -3030,125 +3020,13 @@ const Trash = {
     const taken = cur.items.some(x => x.id === it.id);
     const r = await Lib.saveRaw({ name: it.name, measures: it.measures, composer: it.composer || '' }, it.data, taken ? null : it.id);
     if (!r || r.error) return r;
-    if (r.id !== it.id) { try { await Orig.copy(it.id, r.id); } catch (e) { console.error(e); } }   // 원본도 같이 되살려요
     await this.remove(tid);
     if (typeof Cloud !== 'undefined') { try { const m = Cloud.mem(); delete m.tomb[it.id]; Cloud.saveMem(m); } catch (e) { } Cloud.soon(); }
     return r;
   },
-  async remove(tid) {
-    const it = await this.idb('readonly', st => st.get(tid));
-    await this.idb('readwrite', st => st.delete(tid));
-    if (it) await Orig.dropUnused([it.id]);
-  },
-  async clear() {
-    const all = await this.idb('readonly', st => st.getAll()) || [];
-    await this.idb('readwrite', st => st.clear());
-    await Orig.dropUnused(all.map(it => it.id));
-  },
+  async remove(tid) { await this.idb('readwrite', st => st.delete(tid)); },
+  async clear() { await this.idb('readwrite', st => st.clear()); },
 };
-/* ---------- 원본(PDF · 사진 · 한글) 보관 ----------
- * 악보를 내 악보함에 저장할 때 옆에 띄워 둔 원본도 같이 넣어 둬요 → 내 악보함에서 열면 원본도 다시 옆에 떠요
- *  - 이 기기 저장공간(IndexedDB 'bflat-orig') · files = 원본 파일 · links = 내 악보함 악보 id → 원본
- *  - 같은 원본으로 여러 곡을 저장해도(찬송가 책을 1곡씩 나눠 변환 등) 파일은 한 벌만 보관해요
- *  - 🗑 원본 닫기를 한 뒤에 저장하면 그 악보에서 원본이 빠져요 · ✕ 숨기기는 그대로 같이 저장해요
- *  - 휴지통에 있는 동안은 원본도 남아요 (되살리면 원본도 같이) · 완전히 지우면 원본도 지워요
- *  - 원본은 크기가 커서 계정 연동(다른 기기)으로는 보내지 않아요 — 이 기기에만
- *  - 'bflat.autoorig' = 자동 저장된 악보의 원본 → "이전 작업 이어서"에서도 원본을 다시 띄워요
- */
-const Orig = {
-  _db: null,
-  db() {
-    if (this._db) return this._db;
-    this._db = new Promise((res, rej) => {
-      const r = indexedDB.open('bflat-orig', 1);
-      r.onupgradeneeded = () => { r.result.createObjectStore('files', { keyPath: 'key' }); r.result.createObjectStore('links', { keyPath: 'id' }); };
-      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-    });
-    return this._db;
-  },
-  async idb(store, mode, fn) { const db = await this.db(); return new Promise((res, rej) => { const tx = db.transaction(store, mode); const st = tx.objectStore(store); const r = fn(st); tx.oncomplete = () => res(r && 'result' in r ? r.result : undefined); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); },
-  newKey() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); },
-  /** 지금 띄운 원본을 저장공간에 (원본 하나에 한 번만) → key */
-  keep() {
-    const P = Pdf;
-    if (!P.file || !P.key) return Promise.resolve(null);
-    if (P.keepP) return P.keepP;
-    const file = P.file, src = P.src, key = P.key;
-    const p = (async () => {
-      const pdf = await file.arrayBuffer();
-      const s = src ? await src.arrayBuffer() : null;
-      const rec = { key, pdf, pdfName: file.name, src: s, srcName: src ? src.name : '', srcType: src ? (src.type || '') : '', space: P.space || null, srcW: P.srcW || 0, size: pdf.byteLength + (s ? s.byteLength : 0), at: Date.now() };
-      await this.idb('files', 'readwrite', st => st.put(rec));
-      return key;
-    })();
-    P.keepP = p;
-    p.catch(e => { console.error('원본을 보관하지 못했어요', e); if (P.keepP === p) P.keepP = null; });
-    return p;
-  },
-  /** 내 악보함의 악보(id)에 지금 원본을 붙여요 */
-  async attach(id) {
-    const key = await this.keep(); if (!key) return false;
-    const old = await this.idb('links', 'readonly', st => st.get(id));
-    await this.idb('links', 'readwrite', st => st.put({ id, key }));
-    if (old && old.key !== key) this.gc();
-    return true;
-  },
-  /** 악보(id)에서 원본을 떼요 */
-  async detach(id) {
-    const old = await this.idb('links', 'readonly', st => st.get(id));
-    if (!old) return false;
-    await this.idb('links', 'readwrite', st => st.delete(id));
-    this.gc();
-    return true;
-  },
-  async copy(from, to) { const l = await this.idb('links', 'readonly', st => st.get(from)); if (l) await this.idb('links', 'readwrite', st => st.put({ id: to, key: l.key })); },
-  async file(key) { return key ? await this.idb('files', 'readonly', st => st.get(key)) : null; },
-  async get(id) { const l = await this.idb('links', 'readonly', st => st.get(id)); return l ? await this.file(l.key) : null; },
-  /** 원본이 붙은 악보 id 들 */
-  async ids() { try { return new Set(await this.idb('links', 'readonly', st => st.getAllKeys()) || []); } catch (e) { return new Set(); } },
-  /** 내 악보함에도 휴지통에도 없는 악보의 원본은 떼요 */
-  async dropUnused(ids) {
-    try {
-      if (!ids.length) return;
-      const lib = new Set((await Lib.list()).items.map(it => it.id));
-      const tr = new Set(((await Trash.idb('readonly', st => st.getAll())) || []).map(it => it.id));
-      const gone = ids.filter(id => !lib.has(id) && !tr.has(id));
-      if (gone.length) { await this.idb('links', 'readwrite', st => gone.forEach(id => st.delete(id))); this.gc(); }
-    } catch (e) { console.error(e); }
-  },
-  /** 아무 악보에도 붙지 않은 원본 파일 지우기 (지금 띄운 원본 · 자동 저장된 원본은 남겨요) */
-  async gc() {
-    try {
-      const links = await this.idb('links', 'readonly', st => st.getAll()) || [];
-      const used = new Set(links.map(l => l.key));
-      if (Pdf.file && Pdf.key) used.add(Pdf.key);
-      const auto = autoOrigKey(); if (auto) used.add(auto);
-      const keys = await this.idb('files', 'readonly', st => st.getAllKeys()) || [];
-      const drop = keys.filter(k => !used.has(k));
-      if (drop.length) await this.idb('files', 'readwrite', st => drop.forEach(k => st.delete(k)));
-    } catch (e) { console.error(e); }
-  },
-};
-function autoOrigKey() { try { return localStorage.getItem('bflat.autoorig') || ''; } catch (e) { return ''; } }
-/** 자동 저장(이전 작업 이어서)에 지금 띄운 원본도 기억 */
-function markAutoOrig() { try { if (App.blank) return; localStorage.setItem('bflat.autoorig', Pdf.file && Pdf.key ? Pdf.key : ''); } catch (e) { } }
-/** 원본 이름 (사진·한글이면 처음 연 파일 이름) */
-function origLabel() { return Pdf.src ? Pdf.src.name : Pdf.name; }
-/** 보관해 둔 원본(rec)을 다시 옆에 띄워요 · 휴대폰·태블릿 세로면 숨겨 두고 📄 원본 버튼으로 */
-function openOrigRec(rec) {
-  if (!rec || !rec.pdf) return false;
-  const pdf = new File([rec.pdf], rec.pdfName || 'score.pdf', { type: 'application/pdf' });
-  const src = rec.src ? new File([rec.src], rec.srcName || 'score', { type: rec.srcType || '' }) : null;
-  showPdf(pdf, { key: rec.key, src, space: rec.space, srcW: rec.srcW, quiet: true });
-  if (isTouchUI() && innerWidth <= innerHeight) hidePdf(true);
-  return true;
-}
-/** 내 악보함에 저장한 악보(id)에 지금 원본을 붙이거나(띄워 둔 게 있으면) 떼요(🗑 닫았으면) → 붙였으면 true */
-async function origSaveFor(id) {
-  if (Pdf.file) { const ok = await Orig.attach(id); if (ok) Pdf.linked = true; return ok; }
-  await Orig.detach(id);
-  return false;
-}
 async function trashDialog() {
   let data;
   try { data = await Trash.list(); } catch (e) { console.error(e); toast(LG('휴지통을 열 수 없어요', 'Cannot open the trash', 'ゴミ箱を開けません')); return; }
@@ -3184,53 +3062,14 @@ async function trashDialog() {
   }, 'lib-modal trash-modal');
 }
 const fmtSize = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
-/**
- * 내 악보함 ⋯ → 파일 복사하기: 악보 전체(음표·가사·설정 · 같이 저장한 원본까지)를 새 악보로 복사해요
- * 이름 = 제목 뒤에 번호 · 생일 축하합니다 → 생일 축하합니다1 → 생일 축하합니다2 …
- * 복사본(생일 축하합니다1)을 또 복사해도 생일 축하합니다11 이 아니라 다음 번호(생일 축하합니다3)로
- */
-function libCopyName(name, items) {
-  const names = new Set(items.map(x => x.name));
-  // "제목+숫자" 인데 "제목"이 내 악보함에 있으면 그 복사본 → 원래 제목에 번호를 이어서
-  const m = /^(.*?)(\d+)$/.exec(name);
-  const base = m && m[1] && names.has(m[1]) ? m[1] : name;
-  const esc_ = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp('^' + esc_ + '(\\d+)$');
-  let n = 0;
-  items.forEach(x => { const r = re.exec(x.name); if (r) n = Math.max(n, +r[1]); });
-  let k = n + 1;
-  while (names.has(base + k)) k++;
-  return base + k;
-}
-async function libCopy(it, items) {
-  try {
-    const s = await Lib.load(it.id);
-    const name = libCopyName(it.name, items);
-    s.title = name;
-    const r = await Lib.save(s, null);
-    if (!r || r.error) { toast(r && r.error === 'full' ? LG('내 악보함이 꽉 찼어요 · 안 쓰는 악보를 지운 뒤 복사해 주세요', 'My scores is full · delete something first', 'マイ楽譜がいっぱいです') : LG('복사하지 못했어요', 'Could not duplicate', '複製できませんでした'), 4200); return; }
-    let orig = false;
-    try { if (await Orig.get(it.id)) { await Orig.copy(it.id, r.id); orig = true; } } catch (e) { console.error(e); }   // 같이 저장한 원본도 (파일은 한 벌만)
-    App.libFlash = r.id;
-    await libraryDialog();
-    toast(LG(`복사했어요 — ${name}`, `Duplicated — ${name}`, `複製しました — ${name}`) + (orig ? LG(' (원본 포함)', ' (with original)', ' (原本付き)') : ''), 3000);
-  } catch (e) { console.error(e); toast(LG('복사하지 못했어요: ', 'Could not duplicate: ', '複製できませんでした: ') + e.message, 4000); }
-}
 /** 지금 악보를 내 악보함에 (내 악보함에서 연 악보면 그 자리에 덮어써요 · asNew = 새로 하나 더) */
-async function libSave(asNew, quiet) {
-  if (App.blank) { if (!quiet) toast(LG('먼저 악보를 만들거나 여세요', 'Create or open a score first', '先に楽譜を作るか開いてください')); return; }
+async function libSave(asNew) {
+  if (App.blank) { toast(LG('먼저 악보를 만들거나 여세요', 'Create or open a score first', '先に楽譜を作るか開いてください')); return; }
   try {
     const r = await Lib.save(S(), asNew ? null : App.libId);
     if (!r || r.error) { toast(r && r.error === 'full' ? LG(`내 악보함이 꽉 찼어요 (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · 안 쓰는 악보를 지워 주세요`, `My scores is full (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · delete unused scores`, `マイ楽譜がいっぱいです (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · 使わない楽譜を削除してください`) : LG('저장하지 못했어요', 'Could not save', '保存できませんでした'), 4200); return; }
     App.libId = r.id;
-    // 옆에 띄워 둔(숨긴 것도) 원본 PDF·사진·한글도 같이 → 내 악보함에서 다시 열면 원본도 같이 떠요
-    let orig = false, origErr = false;
-    try { orig = await origSaveFor(r.id); } catch (e) { console.error(e); origErr = true; }
-    if (quiet) return r;
-    toast(LG(`내 악보함에 저장했어요 — ${r.name} (${fmtSize(r.size)})`, `Saved to My scores — ${r.name} (${fmtSize(r.size)})`, `マイ楽譜に保存しました — ${r.name} (${fmtSize(r.size)})`)
-      + (orig ? LG(` · 원본 「${origLabel()}」도 함께`, ` · with the original "${origLabel()}"`, ` · 原本「${origLabel()}」も一緒に`) : '')
-      + (origErr ? LG(' · ⚠ 원본은 저장공간이 모자라 함께 넣지 못했어요', ' · ⚠ the original could not be stored (not enough space)', ' · ⚠ 原本は容量不足で保存できませんでした') : ''), origErr ? 5200 : 3400);
-    return r;
+    toast(LG(`내 악보함에 저장했어요 — ${r.name} (${fmtSize(r.size)})`, `Saved to My scores — ${r.name} (${fmtSize(r.size)})`, `マイ楽譜に保存しました — ${r.name} (${fmtSize(r.size)})`));
   } catch (e) { console.error(e); toast(LG('저장하지 못했어요: ', 'Could not save: ', '保存できませんでした: ') + e.message, 4000); }
 }
 /* ---------- 내 악보함 목록 (가나다 묶음) ----------
@@ -3293,13 +3132,11 @@ async function libraryDialog(fromSync) {
   await libFillComposers(data.items);
   const pct = Math.min(100, data.used / data.limit * 100);
   const trashN = await Trash.count();
-  const origIds = await Orig.ids();      // 원본(PDF·사진·한글)도 같이 저장된 악보
-  const items = data.items.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko', { numeric: true }));
+  const items = data.items.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
   const other = it => typeof Cloud !== 'undefined' && it.owner && Cloud.uid() && it.owner !== Cloud.uid();
   let q = App.libQuery || '';
-  const rowHtml = it => `<div class="lc-row${it.id === App.libId ? ' cur' : ''}${it.id === App.libFlash ? ' flash' : ''}" data-id="${esc(it.id)}" title="${LG('눌러서 열기', 'Click to open', 'クリックで開く')}">
+  const rowHtml = it => `<div class="lc-row${it.id === App.libId ? ' cur' : ''}" data-id="${esc(it.id)}" title="${LG('눌러서 열기', 'Click to open', 'クリックで開く')}">
       <b data-notr>${esc(it.name)}</b>
-      ${origIds.has(it.id) ? `<span class="orig" title="${LG('원본(PDF·사진·한글)도 함께 저장돼 있어요 · 열면 옆에 같이 떠요', 'The original (PDF/photo/HWP) is saved with it · opens beside the score', '原本(PDF・写真・HWP)も一緒に保存されています')}">📄</span>` : ''}
       ${it.composer ? `<span class="who" data-notr>${esc(it.composer)}</span>` : ''}
       <span class="n" data-notr>${LG(`${it.measures}마디`, `${it.measures} m.`, `${it.measures}小節`)}</span>
       <span class="d" data-notr title="${esc(new Date(it.updated).toLocaleString())}">${esc(libDate(it.updated))}</span>
@@ -3360,14 +3197,8 @@ async function libraryDialog(fromSync) {
         App.s = s; App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.nativePath = null; App.libId = it.id;
         leavePdfOnly(); if (App.blank) leaveBlank(); closeModal();
         if (Native()) Native().set_title(s.title || it.name);
-        // 같이 저장해 둔 원본(PDF·사진·한글)도 다시 옆에 · 없으면 다른 악보에 붙어 있던 원본은 닫아요 (방금 새로 연 원본은 그대로)
-        let rec = null;
-        try { rec = await Orig.get(it.id); } catch (e) { console.error(e); }
-        if (rec) { if (Pdf.key !== rec.key || !Pdf.file) openOrigRec(rec); }
-        else if (Pdf.file && Pdf.linked) closePdf();
         buildSubbar(); changed();
-        toast(LG(`열었어요 — ${it.name}`, `Opened — ${it.name}`, `開きました — ${it.name}`)
-          + (rec ? (Pdf.file && !$('#pdfPanel').hidden ? LG(' · 원본도 옆에 띄웠어요', ' · the original is shown beside it', ' · 原本も横に表示しました') : LG(' · 원본은 왼쪽 아래 "📄 원본"으로 봐요', ' · see the original with "📄 Original" at the bottom left', ' · 原本は左下の「📄 原本」で見られます')) : ''), 3600);
+        toast(LG(`열었어요 — ${it.name}`, `Opened — ${it.name}`, `開きました — ${it.name}`));
       } catch (e) { console.error(e); toast(LG('열 수 없어요: ', 'Cannot open: ', '開けません: ') + e.message, 4000); }
     };
     // ⋯ 작은 메뉴 (창 안에 띄워요)
@@ -3375,7 +3206,7 @@ async function libraryDialog(fromSync) {
     const menu = (btn, it) => {
       closeMenu();
       const m = document.createElement('div'); m.className = 'lc-menu';
-      m.innerHTML = `<button data-a="open">📂 ${LG('열기', 'Open', '開く')}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="copy">⧉ ${LG('파일 복사하기', 'Duplicate', '複製')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
+      m.innerHTML = `<button data-a="open">📂 ${LG('열기', 'Open', '開く')}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
       md.appendChild(m);
       const r = btn.getBoundingClientRect(), mr = md.getBoundingClientRect();
       m.style.top = (r.bottom - mr.top + md.scrollTop + 2) + 'px'; m.style.right = (mr.right - r.right) + 'px';
@@ -3384,7 +3215,6 @@ async function libraryDialog(fromSync) {
         const a = e.target.closest('[data-a]'); if (!a) return;
         closeMenu();
         if (a.dataset.a === 'open') return open(it);
-        if (a.dataset.a === 'copy') return libCopy(it, items);
         if (a.dataset.a === 'ren') return askText(LG('악보 이름', 'Score name', '楽譜の名前'), '', it.name, async v => { v = v.trim(); if (!v) return; await Lib.rename(it.id, v); libraryDialog(); });
         // 바로 사라지지 않고 휴지통으로 (30일 동안 되살리기)
         await Lib.del(it.id); if (App.libId === it.id) App.libId = null;
@@ -3401,8 +3231,7 @@ async function libraryDialog(fromSync) {
     });
     draw();
     // 지금 연 악보가 보이게
-    const cur = $('.lc-row.flash', list) || $('.lc-row.cur', list); if (cur && !q) list.scrollTop = Math.max(0, cur.offsetTop - list.offsetTop - 60);
-    App.libFlash = null;
+    const cur = $('.lc-row.cur', list); if (cur && !q) list.scrollTop = Math.max(0, cur.offsetTop - list.offsetTop - 60);
     markIdx();
     // 휴대폰·탭: 검색 칸에 바로 커서를 두면 자판이 올라와 목록을 가려요
     if (isTouchUI()) setTimeout(() => { const i = $('#lQ', md); if (i && document.activeElement === i) i.blur(); }, 0);
@@ -3438,7 +3267,7 @@ function solfaDialog() {
   });
 }
 /* ---------- PDF 악보: 옆 창에 띄워 보면서 쓰기 · 자동 인식 ---------- */
-const Pdf = { file: null, url: null, name: '', z: 1, key: '', src: null, keepP: null, linked: false };
+const Pdf = { file: null, url: null, name: '' };
 async function pdfDialog() {
   const api = Native();
   if (!api) { $('#filePdf').click(); return; }
@@ -3464,8 +3293,10 @@ async function openScoreSource(file) {
     }[r.error] || LG('열 수 없어요', 'Cannot open', '開けません');
     toast(msg, 5200); return;
   }
-  // src = 처음 연 사진·한글 파일 (내 악보함에 같이 보관 · 내보내기 때 "원본"으로 보내요)
-  showPdf(r.file, { src: file, space: r.space, srcW: r.srcW });      // space = 그림의 오선 간격 (너무 작으면 인식 전에 알려요)
+  showPdf(r.file);
+  Pdf.srcName = r.srcName;
+  Pdf.space = r.space || null; Pdf.srcW = r.srcW || 0;      // 그림의 오선 간격 (너무 작으면 인식 전에 알려요)
+  $('#pdfName').textContent = r.srcName;
   if (Pdf.space && Pdf.space < OMR_MIN_SPACE) { toast(lowResText(), 7000); return; }
   toast(r.kind === 'hwp'
     ? LG(`한글 파일에서 악보 그림 ${r.pages}장을 찾았어요 · "자동 인식 → 악보로"를 눌러요`, `Found ${r.pages} score image(s) in the HWP file · press "Recognize → score"`, `HWPファイルから楽譜の画像を${r.pages}枚見つけました · 「自動認識 → 楽譜へ」を押してください`)
@@ -3483,7 +3314,6 @@ function showPdfBase() {
   const own = ownPdfViewer();
   $('#pdfFrame').hidden = own; $('#pdfView').hidden = !own;
   if (own) renderPdfView();
-  updateZoomBoxes();
 }
 async function renderPdfView() {
   const view = $('#pdfView'), file = Pdf.file;
@@ -3496,7 +3326,6 @@ async function renderPdfView() {
     if (Pdf.file !== file) return;                 // 그 사이 다른 파일을 열었으면 그만
     Pdf.doc = doc;
     view.innerHTML = '';
-    applyPdfZoom();
     const cssW = Math.min(1100, Math.max(280, view.clientWidth - 16));
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
@@ -3504,12 +3333,11 @@ async function renderPdfView() {
       // 화면 폭 × 화면 배율만큼 선명하게 (휴대폰 메모리를 생각해 가로 2000px까지)
       const scale = Math.min(2000 / vp1.width, cssW * Math.min(3, window.devicePixelRatio || 1) / vp1.width);
       const vp = page.getViewport({ scale });
-      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height); cv.dataset.n = n;
+      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
       view.appendChild(cv);
       await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
       if (Pdf.file !== file) return;
     }
-    if ((Pdf.z || 1) > 1) schedulePdfSharp();       // 확대해 둔 상태면 그 배율에 맞게 선명하게
   } catch (e) {
     console.error(e);
     view.dataset.for = '';
@@ -3525,16 +3353,12 @@ function lowResText() {
     `⚠ This image is too small (${w}px wide · staff spacing about ${sp}px). Recognition will get many notes, rhythms and lyrics wrong. A photo where the score fills the frame (staff spacing 9px+) or the original PDF works much better.`,
     `⚠ 画像が小さすぎます (幅${w}px · 五線の間隔 約${sp}px)。このまま自動認識すると音符・拍・歌詞を多く間違えます。楽譜が画面いっぱいになるよう撮り直した写真(五線間隔9px以上)か元のPDFを使うとずっと良くなります。`);
 }
-/** opt.key = 내 악보함에 보관해 둔 원본을 다시 띄울 때 · opt.src = 사진·한글 원본 파일 · opt.quiet = 안내 없이 */
-function showPdf(file, opt) {
-  opt = opt || {};
+function showPdf(file) {
   if (Pdf.url) URL.revokeObjectURL(Pdf.url);
-  Pdf.space = opt.space || null; Pdf.srcW = opt.srcW || 0;
-  Pdf.src = opt.src || null; Pdf.srcName = Pdf.src ? Pdf.src.name : '';
-  Pdf.key = opt.key || Orig.newKey(); Pdf.keepP = opt.key ? Promise.resolve(opt.key) : null; Pdf.linked = !!opt.key;
+  Pdf.space = null; Pdf.srcW = 0;
   Pdf.file = file; Pdf.name = file.name; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.doc = null; Pdf.lay = null; Pdf.solOn = false; Pdf.canvases = null; Pdf.warned = false;
   Pdf.url = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }));
-  $('#pdfName').textContent = origLabel();
+  $('#pdfName').textContent = file.name;
   // 휴대폰처럼 자동 인식이 안 되는 곳에서는 "자동 인식 · 계이름 넣기" 버튼을 숨겨요
   document.body.classList.toggle('no-omr', !OmrApi() && ownPdfViewer());
   if (ownPdfViewer()) { $('#pdfFrame').src = 'about:blank'; } else $('#pdfFrame').src = Pdf.url + '#view=FitH';
@@ -3544,10 +3368,6 @@ function showPdf(file, opt) {
   $('#pdfPanel').hidden = false;
   try { const w = localStorage.getItem('bflat.pdfw'); if (w) $('#pdfPanel').style.setProperty('--pdfw', w); } catch (e) { }
   const noOmr = document.body.classList.contains('no-omr');
-  // 원본을 이 기기에 보관해 둬요 (악보를 내 악보함에 저장하면 같이 · 앱을 껐다 켜서 "이전 작업 이어서"도)
-  if (!opt.key) Orig.keep().then(() => Orig.gc()).catch(() => { });
-  markAutoOrig();
-  if (opt.quiet) { showPdfBase(); updatePdfShow(); return; }
   if (App.blank) {
     // 첫 화면에서 연 PDF: "어떤 악보를 만들까요?" 창은 닫고 PDF만 크게 보여요
     App.pdfOnly = true; document.body.classList.add('pdf-only');
@@ -3578,8 +3398,6 @@ function showPdfPanel() {
 function updatePdfShow() {
   const b = $('#pdfShow'); if (b) b.hidden = !(Pdf.file && $('#pdfPanel').hidden);
   document.body.classList.toggle('pdf-open', !!Pdf.file && !$('#pdfPanel').hidden);
-  document.body.classList.toggle('pdf-hidden', !!Pdf.file && $('#pdfPanel').hidden);
-  updateZoomBoxes();
 }
 /** 휴대폰·태블릿 화면 방향: 가로 = 원본 반 · 악보 반 (PC 처럼) · 세로 = 원본은 숨겨 두고 📄 원본으로 보기 */
 function updateOrient() {
@@ -3594,22 +3412,10 @@ function closePdf() {
   $('#pdfPanel').hidden = true; $('#pdfFrame').src = 'about:blank';
   $('#pdfView').innerHTML = ''; $('#pdfView').dataset.for = ''; $('#pdfView').hidden = true;
   if (Pdf.url) URL.revokeObjectURL(Pdf.url);
-  const had = !!Pdf.file;
   Pdf.file = null; Pdf.url = null; Pdf.doc = null; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.solOn = false;
-  Pdf.src = null; Pdf.srcName = ''; Pdf.key = ''; Pdf.keepP = null; Pdf.linked = false;
   $('#pdfSolView').innerHTML = ''; $('#pdfSolBar').hidden = true;
   if (App.pdfOnly) { leavePdfOnly(); if (App.blank) scoreTypeDialog(true); }
   updatePdfShow();
-  markAutoOrig();
-  if (had) Orig.gc();       // 아무 악보에도 붙지 않은 원본 파일은 바로 정리
-  return had;
-}
-/** 🗑 원본 닫기 (사용자가 직접) → 이 악보를 저장하면 내 악보함에서도 원본이 빠진다고 알려요 */
-function closePdfByUser() {
-  if (!closePdf()) return;
-  toast(App.libId
-    ? LG('원본을 닫았어요 · 이대로 저장하면 내 악보함의 이 악보에서도 원본이 빠져요 (✕ 숨기기는 원본이 그대로 남아요)', 'Original closed · saving now also removes it from this score in My scores (✕ Hide keeps it)', '原本を閉じました · このまま保存するとマイ楽譜のこの楽譜からも原本が外れます (✕ 隠すは残ります)')
-    : LG('원본을 닫았어요', 'Original closed', '原本を閉じました'), 4600);
 }
 /** 자동 인식 실패 → 진짜 이유 (omrcore.py 가 Audiveris 기록을 읽어서 reason · pages 로 알려 줘요) */
 function omrFailText(res) {
@@ -3924,7 +3730,6 @@ async function omrSaveSongs(songs, lyrics) {
       try { refitLines(s); } catch (e) { console.error(e); }
       if (swing) s.swing = true;
       const r = await Lib.save(s, null);
-      if (r && !r.error) { try { await origSaveFor(r.id); } catch (e) { console.error(e); } }   // 원본 PDF도 곡마다 같이 (파일은 한 벌만)
       if (!r || r.error) done.push({ name, ok: false, why: r && r.error === 'full' ? LG('내 악보함이 꽉 찼어요', 'My scores is full', 'マイ楽譜がいっぱいです') : LG('저장하지 못했어요', 'Could not save', '保存できませんでした') });
       else done.push({ name, ok: true, id: r.id, s, measures: s.measures.length, lyr: s.measures.some(m => Object.values(m.lyrics || {}).some(Boolean)) });
     } catch (e) {
@@ -3965,7 +3770,6 @@ async function pdfSolfa() {
   $('#btnPdfSol').textContent = '원래 PDF 보기';
   $('#pdfFrame').hidden = true; $('#pdfView').hidden = true;
   $('#pdfSolView').hidden = false;
-  updateZoomBoxes();
   buildPdfSolBar();
   await renderPdfPages();
   drawPdfSol();
@@ -4002,7 +3806,7 @@ async function renderPdfPages() {
       const vp1 = page.getViewport({ scale: 1 });
       const scale = cw / vp1.width * (window.devicePixelRatio || 1) * 1.5;
       const vp = page.getViewport({ scale });
-      const box = document.createElement('div'); box.className = 'sol-page'; box.dataset.cw = cw; box.style.width = (cw * (Pdf.z || 1)) + 'px';
+      const box = document.createElement('div'); box.className = 'sol-page'; box.style.width = cw + 'px';
       const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
       box.appendChild(cv); view.appendChild(box);
       await page.render({ canvasContext: cv.getContext('2d', { willReadFrequently: true }), viewport: vp }).promise;
@@ -4840,70 +4644,15 @@ function mergeDialog(initial) {
     });
   }, 'merge-modal');
 }
-/* ---------- 내보내기 ----------
- * 형식 고르기 + "원본 파일도 함께 보내시겠습니까?" (옆에 띄워 둔 · 숨긴 원본 PDF·사진·한글)
- * 함께 보내면: 따로따로(파일 2개) 또는 ZIP 한 파일로 묶어서 (인쇄 · PDF는 인쇄 창이라 원본만 따로 저장)
- */
-const EXPORT_KINDS = () => [
-  { v: 'xml', t: 'MusicXML', d: LG('MuseScore·Sibelius 등에서 이어서', 'continue in MuseScore, Sibelius …', 'MuseScore・Sibeliusなどで続きを') },
-  { v: 'mid', t: 'MIDI', d: LG('도돌이표를 펼친 연주 순서', 'repeats unrolled in playing order', '反復を展開した演奏順') },
-  { v: 'wav', t: LG('오디오 WAV', 'Audio WAV', 'オーディオ WAV'), d: '' },
-  { v: 'pdf', t: 'PDF', d: LG('인쇄 창에서 "PDF로 저장"', 'choose "Save as PDF" in the print window', '印刷画面で「PDFに保存」') },
-  { v: 'json', t: LG('BFlat 파일', 'BFlat file', 'BFlatファイル'), d: '.bflat' },
-];
-function exportMenu() {
-  const orig = Pdf.file ? (Pdf.src || Pdf.file) : null;
-  const st = App.settings;
-  const on = !!orig && !!st.expOrig, zip = st.expOrigZip === true;
-  modal(`<h2>${LG('내보내기', 'Export', '書き出し')}</h2>
-    <div class="exp-list">${EXPORT_KINDS().map(k => `<button class="exp-item" data-exp="${k.v}"><b>${esc(k.t)}</b>${k.d ? `<span class="muted">${esc(k.d)}</span>` : ''}</button>`).join('')}</div>
-    <div class="exp-orig${orig ? '' : ' off'}">
-      <label class="exp-q"><input type="checkbox" id="eOrig"${on ? ' checked' : ''}${orig ? '' : ' disabled'}> <b>${LG('원본 파일도 함께 보내시겠습니까?', 'Also send the original file?', '原本ファイルも一緒に送りますか?')}</b></label>
-      ${orig ? `<p class="exp-desc">${LG(`체크하면 고친 악보 파일과 함께 처음 열었던 원본 <b data-notr>「${esc(orig.name)}」</b>(${fmtSize(orig.size)})도 같이 내보내요. 받는 사람이 원본 악보와 고친 악보를 나란히 비교해 볼 수 있어요.`, `When checked, the original <b data-notr>"${esc(orig.name)}"</b> (${fmtSize(orig.size)}) is exported together with the edited score, so the receiver can compare them side by side.`, `チェックすると、編集した楽譜と一緒に最初に開いた原本 <b data-notr>「${esc(orig.name)}」</b>(${fmtSize(orig.size)})も書き出します。受け取った人が原本と見比べられます。`)}</p>
-      <div class="exp-how"${on ? '' : ' hidden'}>
-        <label><input type="radio" name="eHow" value="sep"${zip ? '' : ' checked'}> ${LG('따로따로 (파일 2개)', 'Separately (2 files)', '別々に (ファイル2つ)')}</label>
-        <label><input type="radio" name="eHow" value="zip"${zip ? ' checked' : ''}> ${LG('한 파일로 묶어서 (ZIP)', 'Together in one file (ZIP)', '1つにまとめて (ZIP)')}</label>
-        <span class="muted small">${LG('PDF(인쇄)는 인쇄 창으로 저장하고, 원본은 따로 저장해요', 'PDF (print) goes through the print window; the original is saved separately', 'PDF(印刷)は印刷画面で保存し、原本は別に保存します')}</span>
-      </div>`
-      : `<p class="exp-desc muted">${LG('지금 열어 둔 원본(PDF·사진·한글)이 없어요. 도구 → 악보 인식으로 원본을 열어 두거나, 원본과 함께 저장한 악보를 내 악보함에서 열면 함께 보낼 수 있어요.', 'No original (PDF/photo/HWP) is open. Open one with Tools → Score recognition, or open a score saved with its original from My scores.', '開いている原本(PDF・写真・HWP)がありません。ツール → 楽譜認識で開くか、原本と一緒に保存した楽譜をマイ楽譜から開いてください。')}</p>`}
-    </div>
-    <div class="modal-btns"><button class="btn" data-close>${LG('취소', 'Cancel', 'キャンセル')}</button></div>`, md => {
-    const cb = $('#eOrig', md), how = $('.exp-how', md);
-    if (cb && how) cb.addEventListener('change', () => { how.hidden = !cb.checked; });
-    $$('[data-exp]', md).forEach(b => b.addEventListener('click', () => {
-      const zipOn = !!md.querySelector('input[name="eHow"][value="zip"]:checked');
-      const withOrig = !!(orig && cb && cb.checked);
-      if (orig) { st.expOrig = withOrig; st.expOrigZip = zipOn; saveSettings(); }
-      closeModal();
-      exportAs(b.dataset.exp, withOrig ? orig : null, withOrig && zipOn).catch(e => { console.error(e); toast(LG('내보내지 못했어요: ', 'Could not export: ', '書き出せませんでした: ') + e.message, 4000); });
-    }));
-  }, 'exp-modal');
-}
-/** orig = 함께 보낼 원본 파일 (없으면 악보만) · zip = 한 파일로 묶기 */
-async function exportAs(v, orig, zip) {
-  const nm = safeName(S());
-  const plain = () => !Native() && !window.AndroidBridge;      // 브라우저 다운로드는 따로 알려 줘요 (앱은 저장 창이 알려 줘요)
-  const sendOrig = async () => { const r = await downloadBlob(orig, orig.name, 'any'); if (plain()) toast(LG(`원본도 저장했어요 — ${orig.name}`, `Original saved too — ${orig.name}`, `原本も保存しました — ${orig.name}`)); return r; };
-  if (v === 'pdf') { if (orig) await sendOrig(); printScore(); return; }
-  let main;
-  if (v === 'xml') main = { blob: new Blob([exportMusicXML(S())], { type: 'application/vnd.recordare.musicxml+xml' }), name: nm + '.musicxml', kind: 'musicxml' };
-  else if (v === 'mid') main = { blob: exportMidi(S(), App.settings), name: nm + '.mid', kind: 'mid' };
-  else if (v === 'wav') { toast(LG('오디오 만드는 중…', 'Rendering audio…', 'オーディオを作成中…'), 6000); main = { blob: await renderWav(S(), App.ctxs, App.settings), name: nm + '.wav', kind: 'wav' }; }
-  else if (v === 'json') {
-    if (!orig || !zip) { await saveFile(true); if (orig) await sendOrig(); return; }
-    main = { blob: new Blob([JSON.stringify(App.s, null, 1)], { type: 'application/json' }), name: nm + '.bflat', kind: 'score' };
-  } else return;
-  if (orig && zip) {
-    // 같은 이름이면 원본 앞에 "원본_"
-    const oName = orig.name === main.name ? LG('원본_', 'original_', '原本_') + orig.name : orig.name;
-    const z = await makeZip([{ name: main.name, blob: main.blob }, { name: oName, blob: orig }]);
-    await downloadBlob(z, nm + LG(' (원본 포함)', ' (with original)', ' (原本付き)') + '.zip', 'any');
-    if (plain()) toast(LG('저장했어요 — 고친 악보 + 원본 (ZIP)', 'Saved — edited score + original (ZIP)', '保存しました — 楽譜 + 原本 (ZIP)'));
-    return;
-  }
-  await downloadBlob(main.blob, main.name, main.kind);
-  if (v === 'wav' && !Native() && !orig) toast(LG('WAV 저장했어요', 'WAV saved', 'WAVを保存しました'));
-  if (orig) await sendOrig();
+function exportMenu(x, y) {
+  popMenu(x, y, [{ v: 'xml', html: '<b>MusicXML</b> <span class="muted">MuseScore·Sibelius 등에서 이어서</span>' }, { v: 'mid', html: '<b>MIDI</b> <span class="muted">도돌이표를 펼친 연주 순서</span>' }, { v: 'wav', html: '<b>오디오 WAV</b>' }, { v: 'pdf', html: '<b>PDF</b> <span class="muted">인쇄 창에서 "PDF로 저장"</span>' }, { v: 'json', html: '<b>BFlat 파일</b> (.bflat)' }], async v => {
+    const nm = safeName(S());
+    if (v === 'xml') downloadBlob(new Blob([exportMusicXML(S())], { type: 'application/vnd.recordare.musicxml+xml' }), nm + '.musicxml', 'musicxml');
+    else if (v === 'mid') downloadBlob(exportMidi(S(), App.settings), nm + '.mid', 'mid');
+    else if (v === 'wav') { toast('오디오 만드는 중…', 6000); const r = await downloadBlob(await renderWav(S(), App.ctxs, App.settings), nm + '.wav', 'wav'); if (!Native()) toast('WAV 저장했어요'); void r; }
+    else if (v === 'pdf') printScore();
+    else if (v === 'json') saveFile(true);
+  }, '내보내기');
 }
 function printScore() {
   const prevSel = App.sel, prevM = App.selMeasures, prevMode = App.mode;
@@ -5079,195 +4828,7 @@ function toggleTieType() {
 }
 function undo() { const p = History.undo(App.s); if (!p) return; App.s = fixIds(p); App.sel = App.sel.filter(id => findNote(id)); changed(); buildSubbar(); }
 function redo() { const p = History.redo(App.s); if (!p) return; App.s = fixIds(p); App.sel = App.sel.filter(id => findNote(id)); changed(); buildSubbar(); }
-/* ---------- 확대 · 축소 (악보 · 원본 PDF 따로) ----------
- *  - 두 손가락으로 벌리면 확대 · 오므리면 축소 (휴대폰·갤럭시 탭) — 악보 화면 · PDF 화면 각각
- *  - ＋ − 버튼 상자 (펜·손가락으로 눌러서) — 가운데 % 를 누르면 화면 폭에 맞춰요
- *  - 설정 → 화면 에서 둘 다 켜고 끌 수 있어요 */
-const ZMIN = .25, ZMAX = 3, PDF_ZMIN = .5, PDF_ZMAX = 4;
-/** 화면의 한 점(clientX·Y) 아래에 있는 악보 자리 (악보 단위) — 확대한 뒤에도 그 자리가 손가락 밑에 있게 */
-function scoreAnchorAt(cx, cy) {
-  const pgs = $$('#pages .page'); if (!pgs.length) return null;
-  let best = null, bd = Infinity;
-  pgs.forEach(pg => {
-    const r = pg.getBoundingClientRect();
-    const d = cy < r.top ? r.top - cy : cy > r.bottom ? cy - r.bottom : 0;
-    if (d < bd) { bd = d; best = { pg, r }; }
-  });
-  const z = App.zoom;
-  return { page: best.pg.dataset.page, x: (cx - best.r.left) / z, y: (cy - best.r.top) / z };
-}
-/** 악보 배율 바꾸기 · at = { x, y } 그 점을 기준으로 (없으면 악보 화면 가운데) · to = 그 자리가 갈 화면 점 */
-function setZoom(z, at, to) {
-  const nz = Math.max(ZMIN, Math.min(ZMAX, Math.round(z * 20) / 20));
-  const sc = $('#scroller'), r = sc.getBoundingClientRect();
-  const p = at || { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 300) };
-  const a = App.blank ? null : scoreAnchorAt(p.x, p.y);
-  App.zoom = nz;
-  try { localStorage.setItem('bflat.zoom', App.zoom); } catch (e) { }
-  render();
-  if (a) {
-    const pg = $(`#pages .page[data-page="${a.page}"]`);
-    if (pg) {
-      const r2 = pg.getBoundingClientRect(), t = to || p;
-      sc.scrollLeft += r2.left + a.x * nz - t.x;
-      sc.scrollTop += r2.top + a.y * nz - t.y;
-    }
-  }
-  updateZoomBoxes();
-}
-/** 악보를 악보 화면 폭에 꼭 맞게 */
-function fitScoreZoom() {
-  const w = $('#scroller').clientWidth - 40;
-  setZoom(Math.max(ZMIN, Math.min(ZMAX, Math.floor(w / L.PW * 20) / 20)));
-}
-/** 지금 보이는 PDF 화면 (계이름 보기 또는 PDF 그림) · iframe(PC 브라우저)이면 null */
-function pdfZoomView() {
-  if (!Pdf.file || $('#pdfPanel').hidden) return null;
-  if (!$('#pdfSolView').hidden) return $('#pdfSolView');
-  if (!$('#pdfView').hidden) return $('#pdfView');
-  return null;
-}
-/** PDF 배율 바꾸기 (악보와 따로) · at = 기준 화면 점 · to = 그 자리가 갈 화면 점 */
-function setPdfZoom(z, at, to) {
-  const nz = Math.max(PDF_ZMIN, Math.min(PDF_ZMAX, Math.round(z * 100) / 100));
-  const view = pdfZoomView();
-  let a = null;
-  if (view) {
-    const vr = view.getBoundingClientRect();
-    const p = at || { x: vr.left + vr.width / 2, y: vr.top + Math.min(vr.height / 2, 300) };
-    // 그 점 아래의 쪽(그림)과 그 안에서의 자리(비율)
-    const kids = [...view.children].filter(el => el.tagName === 'CANVAS' || el.classList.contains('sol-page'));
-    let best = null, bd = Infinity;
-    kids.forEach(el => {
-      const r = el.getBoundingClientRect();
-      const d = p.y < r.top ? r.top - p.y : p.y > r.bottom ? p.y - r.bottom : 0;
-      if (d < bd) { bd = d; best = { el, r }; }
-    });
-    if (best && best.r.width) a = { el: best.el, fx: (p.x - best.r.left) / best.r.width, fy: (p.y - best.r.top) / best.r.height, t: to || p };
-  }
-  Pdf.z = nz;
-  try { localStorage.setItem('bflat.pdfz', nz); } catch (e) { }
-  applyPdfZoom();
-  if (a && view) {
-    const r2 = a.el.getBoundingClientRect();
-    view.scrollLeft += r2.left + a.fx * r2.width - a.t.x;
-    view.scrollTop += r2.top + a.fy * r2.height - a.t.y;
-  }
-  updateZoomBoxes();
-}
-/** PDF 배율을 화면에 (그림은 다시 그리지 않고 크기만 · 손을 떼면 선명하게 다시 그려요) */
-function applyPdfZoom() {
-  const z = Pdf.z || 1;
-  $('#pdfView').style.setProperty('--pvz', z);
-  $$('#pdfSolView .sol-page').forEach(b => { if (b.dataset.cw) b.style.width = (+b.dataset.cw * z) + 'px'; });
-}
-/** 확대한 PDF가 흐려 보이면 그 배율에 맞게 선명하게 다시 그리기 (휴대폰 메모리를 생각해 가로 2600px까지) */
-let pdfSharpT = 0;
-function schedulePdfSharp() { clearTimeout(pdfSharpT); pdfSharpT = setTimeout(sharpenPdfView, 450); }
-async function sharpenPdfView() {
-  const view = $('#pdfView'), doc = Pdf.doc, file = Pdf.file;
-  if (view.hidden || !doc || !file) return;
-  const dpr = Math.min(3, window.devicePixelRatio || 1);
-  for (const cv of $$('canvas', view)) {
-    if (!cv.dataset.n) continue;
-    const want = Math.min(2600, Math.round(cv.getBoundingClientRect().width * dpr));
-    if (want <= cv.width * 1.15) continue;
-    try {
-      const page = await doc.getPage(+cv.dataset.n);
-      if (Pdf.file !== file || Pdf.doc !== doc) return;
-      const vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: want / vp1.width });
-      const nc = document.createElement('canvas'); nc.width = Math.round(vp.width); nc.height = Math.round(vp.height); nc.dataset.n = cv.dataset.n;
-      await page.render({ canvasContext: nc.getContext('2d'), viewport: vp }).promise;
-      if (Pdf.file !== file || !cv.isConnected) return;
-      cv.replaceWith(nc);
-    } catch (e) { console.error(e); return; }
-  }
-}
-/** ＋ − 상자의 % 글자 · PDF 상자 보이기 */
-function updateZoomBoxes() {
-  const s = $('#zbScore .zb-lbl'); if (s) s.textContent = Math.round(App.zoom * 100) + '%';
-  const p = $('#zbPdf .zb-lbl'); if (p) p.textContent = Math.round((Pdf.z || 1) * 100) + '%';
-  const zp = $('#zbPdf'); if (zp) zp.hidden = !pdfZoomView();
-}
-/** 설정 (두 손가락 확대 · ＋ − 상자) 을 화면에 */
-function applyZoomPrefs() {
-  document.body.classList.toggle('zb-off', App.settings.zoomBox === false);
-  document.body.classList.toggle('pinch-off', App.settings.zoomPinch === false);
-  updateZoomBoxes();
-}
-/** 두 손가락 확대·축소 — 악보 화면과 PDF 화면이 각각 따로 */
-function initPinchZoom() {
-  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  const mid = t => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
-  const pinchOn = () => App.settings.zoomPinch !== false;
-  // 악보: 움직이는 동안은 그림만 늘리고(빠르게) · 손을 떼면 그 배율로 다시 그려요 (선명하게)
-  const sc = $('#scroller'), pages = $('#pages');
-  let P = null;
-  const scoreEnd = e => {
-    if (!P || (e.touches && e.touches.length >= 2)) return;
-    const p = P; P = null;
-    pages.style.transform = ''; pages.style.transformOrigin = ''; pages.style.willChange = '';
-    if (Math.abs(p.z - p.z0) < .01) { updateZoomBoxes(); return; }
-    setZoom(p.z, p.m0, p.m);
-  };
-  sc.addEventListener('touchstart', e => {
-    if (e.touches.length !== 2 || !pinchOn() || App.blank || App.drag) return;
-    const m = mid(e.touches), pr = pages.getBoundingClientRect();
-    P = { d0: Math.max(10, dist(e.touches)), z0: App.zoom, z: App.zoom, m0: m, m };
-    pages.style.transformOrigin = `${m.x - pr.left}px ${m.y - pr.top}px`;
-    pages.style.willChange = 'transform';
-    App.tap0 = null; App.lastTap = null;
-  }, { passive: true });
-  sc.addEventListener('touchmove', e => {
-    if (!P || e.touches.length < 2) return;
-    e.preventDefault();
-    P.z = Math.max(ZMIN, Math.min(ZMAX, P.z0 * dist(e.touches) / P.d0));
-    P.m = mid(e.touches);
-    pages.style.transform = `translate(${P.m.x - P.m0.x}px, ${P.m.y - P.m0.y}px) scale(${P.z / P.z0})`;
-    const l = $('#zbScore .zb-lbl'); if (l) l.textContent = Math.round(P.z * 100) + '%';
-  }, { passive: false });
-  sc.addEventListener('touchend', scoreEnd);
-  sc.addEventListener('touchcancel', scoreEnd);
-  // PDF: 쪽 그림 크기만 바로바로 바꿔요 (다시 그리지 않아 빨라요) · 손을 떼면 선명하게
-  const body = $('#pdfPanel .pdf-body');
-  let Q = null, raf = 0;
-  body.addEventListener('touchstart', e => {
-    if (e.touches.length !== 2 || !pinchOn() || !pdfZoomView()) return;
-    Q = { d0: Math.max(10, dist(e.touches)), z0: Pdf.z || 1, m: mid(e.touches), pending: null };
-  }, { passive: true });
-  body.addEventListener('touchmove', e => {
-    if (!Q || e.touches.length < 2) return;
-    e.preventDefault();
-    Q.pending = { z: Q.z0 * dist(e.touches) / Q.d0, m: mid(e.touches) };
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0; if (!Q || !Q.pending) return;
-      const { z, m } = Q.pending; Q.pending = null;
-      setPdfZoom(z, Q.m, m); Q.m = m;
-    });
-  }, { passive: false });
-  const pdfEnd = e => {
-    if (!Q || (e.touches && e.touches.length >= 2)) return;
-    Q = null; schedulePdfSharp();
-  };
-  body.addEventListener('touchend', pdfEnd);
-  body.addEventListener('touchcancel', pdfEnd);
-  // ＋ − 상자 (펜·손가락)
-  $('#zbScore').addEventListener('click', e => {
-    const b = e.target.closest('[data-zb]'); if (!b) return;
-    if (b.dataset.zb === 'in') setZoom(App.zoom + .1);
-    else if (b.dataset.zb === 'out') setZoom(App.zoom - .1);
-    else fitScoreZoom();
-  });
-  $('#zbPdf').addEventListener('click', e => {
-    const b = e.target.closest('[data-zb]'); if (!b) return;
-    const z = Pdf.z || 1;
-    if (b.dataset.zb === 'in') setPdfZoom(z + .25);
-    else if (b.dataset.zb === 'out') setPdfZoom(z - .25);
-    else setPdfZoom(1);
-    schedulePdfSharp();
-  });
-}
+function setZoom(z) { App.zoom = Math.max(.4, Math.min(2.5, Math.round(z * 10) / 10)); try { localStorage.setItem('bflat.zoom', App.zoom); } catch (e) { } render(); }
 
 /* ---------- 상단 메뉴 (파일 · 도구 · 도움말) ---------- */
 const TOP_MENUS = {
@@ -5290,14 +4851,14 @@ function onAction(act, btn, e) {
     case 'new': return scoreTypeDialog();
     case 'open': return openDialog();
     case 'save': return saveFile(false);
-    case 'export': return exportMenu();
+    case 'export': { const r = btn.getBoundingClientRect(); return exportMenu(r.left, r.bottom + 4); }
     case 'print': return printScore();
     case 'info': return infoDialog();
     case 'transpose': return transposeDialog();
     case 'midiIn': return midiDialog();
     case 'pdf': return pdfDialog();
     case 'solfa': return solfaDialog();
-    case 'pdfClose': return closePdfByUser();
+    case 'pdfClose': return closePdf();
     case 'pdfHide': return hidePdf();
     case 'merge': return mergeDialog();
     case 'pdfShow': if (!Pdf.file) return toast(LG('열어 둔 원본(PDF·사진)이 없어요 · 도구 → 악보 인식으로 열어요', 'No original (PDF/photo) is open · use Tools → Score recognition', '開いている原本がありません · ツール → 楽譜認識で開いてください')); return showPdfPanel();
@@ -5368,7 +4929,6 @@ function init() {
   // 화면 언어: 지금 화면과 앞으로 생기는 창·알림 글자를 바꿔요
   I18N.start(); I18N.set(App.settings.lang || 'ko');
   try { const z = +localStorage.getItem('bflat.zoom'); if (z) App.zoom = z; } catch (e) { }
-  try { const z = +localStorage.getItem('bflat.pdfz'); if (z) Pdf.z = z; } catch (e) { }
   try { if (localStorage.getItem('bflat.lyrUnit') === 'line') App.lyrUnit = 'line'; } catch (e) { }
   applyTheme();
   let s = null;
@@ -5411,7 +4971,7 @@ function init() {
     modal(`<h2>${LG('새 버전을 받았어요', 'A new version is ready', '新しいバージョンを受け取りました')}</h2>
       <p>${LG(`PC에서 업데이트한 최신 버전(${esc(built)})으로 바꿀 준비가 됐어요. 지금 다시 열까요? (쓰던 악보는 자동 저장돼 있어요)`, `The latest version from your PC (${esc(built)}) is ready. Reload now? (your score is autosaved)`, `PCで更新した最新版(${esc(built)})の準備ができました。今すぐ開き直しますか? (作業中の楽譜は自動保存されています)`)}</p>
       <div class="modal-btns"><button class="btn" data-close>${LG('나중에 (다음에 켤 때)', 'Later (next launch)', 'あとで (次回起動時)')}</button><button class="btn primary" id="uNow">${LG('지금 바꾸기', 'Reload now', '今すぐ切り替える')}</button></div>`, md => {
-      $('#uNow', md).addEventListener('click', () => { try { if (!App.blank) { localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); markAutoOrig(); } } catch (e) { } location.reload(); });
+      $('#uNow', md).addEventListener('click', () => { try { if (!App.blank) localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); } catch (e) { } location.reload(); });
     });
   };
   window.__bflatApkUpdate = (url, name) => {
@@ -5448,11 +5008,10 @@ function init() {
   window.addEventListener('resize', () => updateOrient());
   window.addEventListener('orientationchange', () => setTimeout(updateOrient, 150));
   document.addEventListener('mousedown', e => { if (!e.__bflat && !e.target.closest('.pop')) closePop(); });
-  $('#scroller').addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); setZoom(App.zoom + (e.deltaY < 0 ? .1 : -.1), { x: e.clientX, y: e.clientY }); } }, { passive: false });
+  $('#scroller').addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); setZoom(App.zoom + (e.deltaY < 0 ? .1 : -.1)); } }, { passive: false });
   $('#fileOpen').addEventListener('change', e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
   $('#filePdf').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openScoreSource(f); });
   initPdfResizer();
-  initPinchZoom(); applyZoomPrefs();
   $('#fileMidi').addEventListener('change', e => {
     const f = e.target.files[0]; e.target.value = '';
     if (f) placeMidiFromFile(f);
@@ -5468,13 +5027,12 @@ function init() {
     if (/\.midi?$/.test(nm)) { const p = pagePoint(e); const h = p ? hit(p) : null; if (h && h.g) { const t = Math.round(h.t / 12) * 12; loadMidiFile(f, h.mi, Math.min(t, App.ctxs[h.mi].cap - 12)); } else loadMidiFile(f, 0, 0); }
     else openFile(f);
   });
-  window.addEventListener('beforeunload', () => { if (App.blank) return; try { localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); markAutoOrig(); } catch (e) { } });
+  window.addEventListener('beforeunload', () => { if (App.blank) return; try { localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); } catch (e) { } });
   buildSubbar();
   render();
   // 첫 화면: (처음이면 회원 가입·로그인 → ) 백지 + 새 악보 창 (지난 작업은 "이전 작업 이어서"로)
   if (typeof Auth !== 'undefined') Auth.gate(() => scoreTypeDialog(true)); else scoreTypeDialog(true);
   if (typeof Cloud !== 'undefined') Cloud.start();      // 내 악보함 계정 연동 (로그인돼 있을 때만)
-  setTimeout(() => Orig.gc(), 6000);   // 아무 악보에도 붙지 않은 원본 파일 정리
   // 글꼴이 늦게 로드되면 다시 그리기
   if (document.fonts) document.fonts.ready.then(() => render());
 }
