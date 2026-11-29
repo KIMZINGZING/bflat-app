@@ -1,6 +1,6 @@
 {
- "version": "bc87690a2d61",
- "built": "2026-11-29 22:50",
+ "version": "b81d65ea4ed5",
+ "built": "2026-11-29 22:58",
  "files": {
   "assets/apple-touch-icon.png": {
    "sha256": "e9aca0c2fe30a5f6300661decbd1d578c00c7c0cead84b40374e696224d6712f",
@@ -67,8 +67,8 @@
    "size": 89538
   },
   "js/io.js": {
-   "sha256": "6dd0a8de8f7b0ac5aea795eea4ed65f5d42168d72826202a314ac4508b110433",
-   "size": 117147
+   "sha256": "2a3bd373d3506aa81cbc672b4e5be33c7a797a2d756e53fa0cb50b42b7a9fd8f",
+   "size": 118864
   },
   "js/model.js": {
    "sha256": "56e3e4eb9a7eaec2220c85c448253c21d1987eb578977bd7ce89b61e444c9fde",
@@ -96,10 +96,10 @@
   }
  },
  "apk": {
-  "versionCode": 5,
-  "versionName": "1.4",
+  "versionCode": 3,
+  "versionName": "1.2",
   "path": "BFlatStudio.apk",
-  "sha256": "682876383177e5c67bb3ece422dc944d4336b369a9809d8a6e6528733db833a1",
-  "size": 1992929
+  "sha256": "fb4f61a4d6e63a70deb151dd5d1d9b2c54665889a77d88d2b2832d73b4fc64fc",
+  "size": 1919133
  }
 }
