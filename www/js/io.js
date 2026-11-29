@@ -600,28 +600,46 @@ function omrLayout(text) {
     parts.forEach((pt, pi) => {
       const me = meas[pi][i]; if (!me) return;
       const groups = [];
+      // 박 위치(onset): 화음(<chord/>)은 앞 음과 같은 자리, backup/forward 로 성부 이동
+      let pos = 0, lastStart = 0;
+      const durOf = el => { const d = el.querySelector(':scope > duration'); return d ? (parseFloat(d.textContent) || 0) : 0; };
       [...me.children].forEach(el => {
+        if (el.tagName === 'backup') { pos -= durOf(el); return; }
+        if (el.tagName === 'forward') { pos += durOf(el); return; }
         if (el.tagName === 'attributes') {
           el.querySelectorAll('clef').forEach(c => {
             const k = +(c.getAttribute('number') || 1), sign = (q(c, 'sign') || {}).textContent;
             clefs[base[pi] + k - 1] = sign === 'F' ? 'bass' : sign === 'C' ? 'c' + Math.max(1, Math.min(5, +((q(c, 'line') || {}).textContent) || 3)) : 'treble';
           });
         } else if (el.tagName === 'note') {
-          if (q(el, 'rest') || q(el, 'grace')) return;
+          const isChord = !!el.querySelector(':scope > chord'), grace = !!el.querySelector(':scope > grace');
+          const at = isChord ? lastStart : pos;
+          if (!isChord && !grace) { lastStart = pos; pos += durOf(el); }
+          if (q(el, 'rest') || grace) return;
           const p = q(el, 'pitch'); if (!p) return;
           const dx = parseFloat(el.getAttribute('default-x')); if (isNaN(dx)) return;
           const g = base[pi] + Math.max(0, (+((q(el, 'staff') || {}).textContent) || 1) - 1);
           const pitch = { d: +((q(p, 'octave') || {}).textContent || 4) * 7 + STEPS.indexOf((q(p, 'step') || {}).textContent || 'C'), a: Math.round(+((q(p, 'alter') || {}).textContent || 0)) };
           const type = (q(el, 'type') || {}).textContent || '';
-          let gp = groups.find(z => z.g === g && Math.abs(z.dx - dx) < 6);
-          if (!gp) { gp = { g, dx, pitches: [], whole: type === 'whole' }; groups.push(gp); }
+          // 같은 오선에서 같은 x, 또는 같은 박에 가까이 있는 음(2도 화음으로 옆으로 비킨 머리·다른 성부)은 한 덩어리
+          // → 계이름을 한 줄로 위에서 아래로 쌓아요 (따로 적으면 서로 겹쳐요)
+          let gp = groups.find(z => z.g === g && (Math.abs(z.dx - dx) < 6 || (z.ats.includes(at) && Math.abs(z.dx - dx) < 30)));
+          // 음자리표는 음이 나온 그 순간의 것 (마디 중간에 바뀌면 앞 음은 앞 음자리표로)
+          if (!gp) { gp = { g, dx, dxs: [], ats: [], pitches: [], whole: type === 'whole', clef: clefs[g] }; groups.push(gp); }
+          gp.dxs.push(dx); if (!gp.ats.includes(at)) gp.ats.push(at);
           gp.pitches.push(pitch);
           if (q(el, 'notations articulations')) gp.art = true;
         }
       });
       groups.forEach(gp => {
+        // x: 가장 많은 머리가 놓인 자리 (비킨 머리 말고 기둥 쪽 줄) · 같으면 가운데
+        const cnt = new Map(); gp.dxs.forEach(v => { const k = Math.round(v / 3); cnt.set(k, (cnt.get(k) || []).concat(v)); });
+        const cols = [...cnt.values()].sort((a, b) => b.length - a.length);
+        gp.dx = cols.length > 1 && cols[0].length === cols[1].length ? (Math.min(...gp.dxs) + Math.max(...gp.dxs)) / 2 : cols[0].reduce((a, b) => a + b, 0) / cols[0].length;
+      });
+      groups.forEach(gp => {
         const top = staffTops[gp.g]; if (top === undefined) return;
-        const clef = clefs[gp.g];
+        const clef = gp.clef;
         const ps = gp.pitches.map(pt2 => pt2.d - bottomD(clef));
         const lo = Math.min(...ps), hi = Math.max(...ps);
         const yLow = top + (8 - lo) * 5;
