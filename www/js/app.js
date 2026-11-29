@@ -2864,7 +2864,7 @@ const HELP_HTML = {
   <h3>5. 코드 (F3) · 가사 (F4) · 송폼 (F6)</h3><p>코드: 마디 위 점을 클릭해 입력, Space로 반 박씩 이동. 가사: 마디를 클릭해 한 마디씩 입력 (한글은 한 글자 = 한 음). 송폼: 마디 위쪽 클릭.</p>
   <h3>6. 마디 편집 (F7)</h3><p>마디를 골라 복사·붙여넣기·지우기·옮기기, 줄 넣기, 마디 폭 조절.</p>
   <h3>7. 도구 ▾</h3><p>곡 정보 · 조옮김 · 계이름 · <b>악보 인식</b>(PDF · 사진 JPG/PNG · 한글 HWP 파일을 읽어 고칠 수 있는 악보로) · MIDI 넣기.</p>
-  <h3>8. 저장 · 내 악보함</h3><p><b>Ctrl+S</b>로 .bflat 파일로 저장하거나, <b>파일 ▾ → 내 악보함에 저장</b>으로 프로그램 안에 모아 둬요 (작게 줄여서 보관). MusicXML로 내보내면 MuseScore·Sibelius에서 이어서 작업할 수 있어요. 인쇄·PDF는 Ctrl+P. 옆에 띄워 둔 원본(PDF·사진·한글)도 내 악보함에 함께 저장돼서, 다시 열면 원본도 같이 떠요 (🗑 원본 닫기를 하고 저장하면 빠져요). 내보내기 때 <b>원본 파일도 함께 보내기</b>를 체크하면 원본도 같이 (따로 또는 ZIP 하나로) 내보내요.</p>
+  <h3>8. 저장 · 내 악보함</h3><p><b>Ctrl+S</b>로 .bflat 파일로 저장하거나, <b>파일 ▾ → 내 악보함에 저장</b>으로 프로그램 안에 모아 둬요 (작게 줄여서 보관). MusicXML로 내보내면 MuseScore·Sibelius에서 이어서 작업할 수 있어요. 인쇄·PDF는 Ctrl+P. 옆에 띄워 둔 원본(PDF·사진·한글)도 내 악보함에 함께 저장돼서, 다시 열면 원본도 같이 떠요 (🗑 원본 닫기를 하고 저장하면 빠져요). 내보내기 때 <b>원본 파일도 함께 보내기</b>를 체크하면 원본도 같이 (따로 또는 ZIP 하나로) 내보내요. 내 악보함에서 ⋯ → <b>파일 복사하기</b>를 누르면 제목 뒤에 번호를 붙여 통째로 복사해요 (생일 축하합니다1, 2, 3 …).</p>
   <h3>9. 설정 ⚙</h3><p>화면(어둡게·밝게) · 악보 종이 · 언어(한국어 · English · 日本語) · 소리 · 글꼴.</p></div>`,
   en: `<h2>How to use BFlat Studio</h2><div class="sc help">
   <h3>1. New score</h3><p>Open <b>File ▾ → New score</b> at the top left, choose a score type (single staff · grand staff · piano+voice · piano+instrument · ensemble of 2–5) and set the title, time, key and number of lines. Measures you have not worked on yet are <span class="pill blue">blue</span>.</p>
@@ -3184,6 +3184,38 @@ async function trashDialog() {
   }, 'lib-modal trash-modal');
 }
 const fmtSize = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+/**
+ * 내 악보함 ⋯ → 파일 복사하기: 악보 전체(음표·가사·설정 · 같이 저장한 원본까지)를 새 악보로 복사해요
+ * 이름 = 제목 뒤에 번호 · 생일 축하합니다 → 생일 축하합니다1 → 생일 축하합니다2 …
+ * 복사본(생일 축하합니다1)을 또 복사해도 생일 축하합니다11 이 아니라 다음 번호(생일 축하합니다3)로
+ */
+function libCopyName(name, items) {
+  const names = new Set(items.map(x => x.name));
+  // "제목+숫자" 인데 "제목"이 내 악보함에 있으면 그 복사본 → 원래 제목에 번호를 이어서
+  const m = /^(.*?)(\d+)$/.exec(name);
+  const base = m && m[1] && names.has(m[1]) ? m[1] : name;
+  const esc_ = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp('^' + esc_ + '(\\d+)$');
+  let n = 0;
+  items.forEach(x => { const r = re.exec(x.name); if (r) n = Math.max(n, +r[1]); });
+  let k = n + 1;
+  while (names.has(base + k)) k++;
+  return base + k;
+}
+async function libCopy(it, items) {
+  try {
+    const s = await Lib.load(it.id);
+    const name = libCopyName(it.name, items);
+    s.title = name;
+    const r = await Lib.save(s, null);
+    if (!r || r.error) { toast(r && r.error === 'full' ? LG('내 악보함이 꽉 찼어요 · 안 쓰는 악보를 지운 뒤 복사해 주세요', 'My scores is full · delete something first', 'マイ楽譜がいっぱいです') : LG('복사하지 못했어요', 'Could not duplicate', '複製できませんでした'), 4200); return; }
+    let orig = false;
+    try { if (await Orig.get(it.id)) { await Orig.copy(it.id, r.id); orig = true; } } catch (e) { console.error(e); }   // 같이 저장한 원본도 (파일은 한 벌만)
+    App.libFlash = r.id;
+    await libraryDialog();
+    toast(LG(`복사했어요 — ${name}`, `Duplicated — ${name}`, `複製しました — ${name}`) + (orig ? LG(' (원본 포함)', ' (with original)', ' (原本付き)') : ''), 3000);
+  } catch (e) { console.error(e); toast(LG('복사하지 못했어요: ', 'Could not duplicate: ', '複製できませんでした: ') + e.message, 4000); }
+}
 /** 지금 악보를 내 악보함에 (내 악보함에서 연 악보면 그 자리에 덮어써요 · asNew = 새로 하나 더) */
 async function libSave(asNew, quiet) {
   if (App.blank) { if (!quiet) toast(LG('먼저 악보를 만들거나 여세요', 'Create or open a score first', '先に楽譜を作るか開いてください')); return; }
@@ -3262,10 +3294,10 @@ async function libraryDialog(fromSync) {
   const pct = Math.min(100, data.used / data.limit * 100);
   const trashN = await Trash.count();
   const origIds = await Orig.ids();      // 원본(PDF·사진·한글)도 같이 저장된 악보
-  const items = data.items.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
+  const items = data.items.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko', { numeric: true }));
   const other = it => typeof Cloud !== 'undefined' && it.owner && Cloud.uid() && it.owner !== Cloud.uid();
   let q = App.libQuery || '';
-  const rowHtml = it => `<div class="lc-row${it.id === App.libId ? ' cur' : ''}" data-id="${esc(it.id)}" title="${LG('눌러서 열기', 'Click to open', 'クリックで開く')}">
+  const rowHtml = it => `<div class="lc-row${it.id === App.libId ? ' cur' : ''}${it.id === App.libFlash ? ' flash' : ''}" data-id="${esc(it.id)}" title="${LG('눌러서 열기', 'Click to open', 'クリックで開く')}">
       <b data-notr>${esc(it.name)}</b>
       ${origIds.has(it.id) ? `<span class="orig" title="${LG('원본(PDF·사진·한글)도 함께 저장돼 있어요 · 열면 옆에 같이 떠요', 'The original (PDF/photo/HWP) is saved with it · opens beside the score', '原本(PDF・写真・HWP)も一緒に保存されています')}">📄</span>` : ''}
       ${it.composer ? `<span class="who" data-notr>${esc(it.composer)}</span>` : ''}
@@ -3343,7 +3375,7 @@ async function libraryDialog(fromSync) {
     const menu = (btn, it) => {
       closeMenu();
       const m = document.createElement('div'); m.className = 'lc-menu';
-      m.innerHTML = `<button data-a="open">📂 ${LG('열기', 'Open', '開く')}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
+      m.innerHTML = `<button data-a="open">📂 ${LG('열기', 'Open', '開く')}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="copy">⧉ ${LG('파일 복사하기', 'Duplicate', '複製')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
       md.appendChild(m);
       const r = btn.getBoundingClientRect(), mr = md.getBoundingClientRect();
       m.style.top = (r.bottom - mr.top + md.scrollTop + 2) + 'px'; m.style.right = (mr.right - r.right) + 'px';
@@ -3352,6 +3384,7 @@ async function libraryDialog(fromSync) {
         const a = e.target.closest('[data-a]'); if (!a) return;
         closeMenu();
         if (a.dataset.a === 'open') return open(it);
+        if (a.dataset.a === 'copy') return libCopy(it, items);
         if (a.dataset.a === 'ren') return askText(LG('악보 이름', 'Score name', '楽譜の名前'), '', it.name, async v => { v = v.trim(); if (!v) return; await Lib.rename(it.id, v); libraryDialog(); });
         // 바로 사라지지 않고 휴지통으로 (30일 동안 되살리기)
         await Lib.del(it.id); if (App.libId === it.id) App.libId = null;
@@ -3368,7 +3401,8 @@ async function libraryDialog(fromSync) {
     });
     draw();
     // 지금 연 악보가 보이게
-    const cur = $('.lc-row.cur', list); if (cur && !q) list.scrollTop = Math.max(0, cur.offsetTop - list.offsetTop - 60);
+    const cur = $('.lc-row.flash', list) || $('.lc-row.cur', list); if (cur && !q) list.scrollTop = Math.max(0, cur.offsetTop - list.offsetTop - 60);
+    App.libFlash = null;
     markIdx();
     // 휴대폰·탭: 검색 칸에 바로 커서를 두면 자판이 올라와 목록을 가려요
     if (isTouchUI()) setTimeout(() => { const i = $('#lQ', md); if (i && document.activeElement === i) i.blur(); }, 0);
