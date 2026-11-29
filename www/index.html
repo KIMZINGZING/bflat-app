@@ -34,8 +34,6 @@
 <div id="subbar"></div>
 <div id="workArea">
   <main id="scroller"><div id="pages"></div></main>
-  <!-- 휴대폰·태블릿: 악보 확대·축소 상자 (두 손가락으로 벌리기·오므리기도 돼요) -->
-  <div class="zoombox" id="zbScore" title="악보 확대·축소"><button data-zb="out" title="축소">−</button><button data-zb="fit" class="zb-lbl" title="악보를 화면 폭에 맞추기">100%</button><button data-zb="in" title="확대">+</button></div>
   <aside id="pdfPanel" hidden>
     <div class="pdf-resizer" title="끌어서 폭 조절"></div>
     <div class="pdf-head">
@@ -48,7 +46,7 @@
       <button class="btn icon" data-act="pdfHide" title="숨기기 (📄 원본 버튼으로 언제든 다시 보기)">✕</button>
     </div>
     <div class="pdf-solbar" id="pdfSolBar" hidden></div>
-    <div class="pdf-body"><iframe id="pdfFrame" title="PDF 악보"></iframe><div id="pdfView" hidden></div><div id="pdfSolView" hidden></div><div class="zoombox" hidden id="zbPdf" title="원본(PDF) 확대·축소"><button data-zb="out" title="축소">−</button><button data-zb="fit" class="zb-lbl" title="원본을 화면 폭에 맞추기 (100%)">100%</button><button data-zb="in" title="확대">+</button></div><div class="pdf-busy" id="pdfBusy" hidden><div class="spin"></div><b>악보 인식 중…</b><span>페이지 수에 따라 몇 분 걸릴 수 있어요</span></div></div>
+    <div class="pdf-body"><iframe id="pdfFrame" title="PDF 악보"></iframe><div id="pdfView" hidden></div><div id="pdfSolView" hidden></div><div class="pdf-busy" id="pdfBusy" hidden><div class="spin"></div><b>악보 인식 중…</b><span>페이지 수에 따라 몇 분 걸릴 수 있어요</span></div></div>
   </aside>
 </div>
 <footer id="status">
