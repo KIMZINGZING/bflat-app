@@ -544,4 +544,10 @@ body.auth-open #touchPad { display: none; }
 .auth-row .btn { flex: 1; justify-content: center; }
 .auth-alt { text-align: center; font-size: 13.5px; color: var(--muted); margin: 14px 0 0; }
 .auth-mail { font-size: 44px; text-align: center; margin: 4px 0 6px; }
+.ac-sec { border-top: 1px solid var(--line); padding: 8px 0 4px; }
+.ac-sec summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 2px 0; }
+.ac-sec p { margin: 6px 0; }
+.ac-form { display: grid; gap: 6px; max-width: 380px; }
+.ac-form .btn { justify-content: center; }
+.ac-wait { background: var(--sub); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; line-height: 1.5; }
 .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
