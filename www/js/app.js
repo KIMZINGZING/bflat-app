@@ -3955,9 +3955,120 @@ function printNow(after) {
   if (window.AndroidBridge && window.AndroidBridge.print) { window.__bflatPrintDone = () => { window.__bflatPrintDone = null; after(); }; window.AndroidBridge.print(); }
   else { window.print(); after(); }
 }
-function pdfSolPrint() {
+function pdfSolPrint(o) {
+  if (!o) return printDialog('pdfsol');
   document.body.classList.add('print-pdfsol');
-  setTimeout(() => printNow(() => document.body.classList.remove('print-pdfsol')), 50);
+  setTimeout(() => {
+    printCopies($('#pdfSolView'), '.sol-page', o.copies, o.duplex);
+    printGo(o, () => { printCopiesClear(); document.body.classList.remove('print-pdfsol'); });
+  }, 50);
+}
+/** 인쇄할 쪽을 부수만큼 이어 붙여요 — 양면인데 쪽수가 홀수면 부마다 빈 쪽을 넣어 다음 부가 새 종이 앞면에서 시작해요 */
+function printCopies(box, sel, copies, duplex) {
+  const pages = box ? $$(sel, box).filter(p => !p.classList.contains('print-dup')) : [];
+  if (!(copies > 1) || !pages.length) return;
+  const pad = duplex && pages.length % 2 === 1;
+  for (let c = 1; c < copies; c++) {
+    if (pad) { const b = document.createElement('div'); b.className = 'print-dup print-blank'; box.appendChild(b); }
+    pages.forEach(p => {
+      const d = p.cloneNode(true); d.classList.add('print-dup');
+      const src = $$('canvas', p);
+      $$('canvas', d).forEach((cv, i) => { try { cv.getContext('2d').drawImage(src[i], 0, 0); } catch (e) { } });   // 캔버스 그림은 복제되지 않아서 다시 그려요
+      box.appendChild(d);
+    });
+  }
+}
+function printCopiesClear() { $$('.print-dup').forEach(x => x.remove()); }
+/** 인쇄 보내기: PC 프로그램에서 프린터를 골랐으면 인쇄 창 없이 바로 (양면 설정 포함), 아니면 인쇄 창 */
+function printGo(o, after) {
+  const api = Native();
+  if (o.printer && api && api.print_page) {
+    toast(LG('프린터로 보내는 중…', 'Sending to the printer…', 'プリンターに送信中…'), 8000);
+    api.print_page(o.printer, !!o.duplex).then(r => {
+      after();
+      if (r === 'ok') toast(LG(`인쇄를 보냈어요 — ${o.copies}부${o.duplex ? ' · 양면' : ''}`, `Sent to the printer — ${o.copies} ${o.copies > 1 ? 'copies' : 'copy'}${o.duplex ? ' · two-sided' : ''}`, `印刷を送信しました — ${o.copies}部${o.duplex ? ' · 両面' : ''}`), 3600);
+      else if (/PrinterUnavailable/.test(r)) toast(LG('프린터가 꺼져 있거나 연결되지 않았어요 — 켜고 다시 해 보거나 "인쇄 창"으로 열어 주세요', 'The printer is off or not connected — turn it on and retry, or use the print window', 'プリンターがオフか未接続です — 電源を入れて再試行するか印刷ウィンドウを使ってください'), 6000);
+      else toast(LG('인쇄하지 못했어요: ', 'Could not print: ', '印刷できませんでした: ') + String(r).replace(/^error:\s*/, ''), 6000);
+    }, err => { after(); toast(LG('인쇄하지 못했어요: ', 'Could not print: ', '印刷できませんでした: ') + err, 6000); });
+    return;
+  }
+  printNow(after);
+}
+/** 인쇄 창 — 매수(부)와 양면 인쇄를 골라요. kind: 'score'(악보) | 'pdfsol'(PDF + 계이름) */
+function printDialog(kind) {
+  const sel = kind === 'pdfsol' ? '#pdfSolView .sol-page' : '#pages .page';
+  const nPages = Math.max(1, $$(sel).length);
+  let pref = {}; try { pref = JSON.parse(localStorage.getItem('bflat.print') || '{}'); } catch (e) { }
+  let copies = 1, duplex = !!pref.duplex;
+  const api = Native(), pc = !!(api && api.print_page && api.list_printers);
+  const ua = navigator.userAgent, android = !!window.AndroidBridge || /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const hint = () => {
+    if (!duplex) return '';
+    if (pc) return LG('"바로 인쇄"는 양면으로 보내요. "인쇄 창"으로 열면 창에서 "양면 인쇄"를 켜 주세요.', '"Print now" sends it two-sided. If you open the print window, turn on "Print on both sides" there.', '「すぐ印刷」は両面で送ります。印刷ウィンドウで開く場合は「両面印刷」をオンにしてください。');
+    if (android) return LG('다음 인쇄 창의 ⌄(더 보기)에서 "양면"을 "긴 쪽"으로 골라 주세요.', 'In the next print screen, open ⌄ (more) and set "Two-sided" to "Long edge".', '次の印刷画面の ⌄(詳細)で「両面」を「長辺」にしてください。');
+    if (ios) return LG('다음 인쇄 옵션에서 "양면"을 켜 주세요.', 'Turn on "Double-sided" in the next print options.', '次のプリントオプションで「両面」をオンにしてください。');
+    return LG('다음 인쇄 창에서 "양면 인쇄"를 켜 주세요.', 'Turn on "Print on both sides" in the next print window.', '次の印刷ウィンドウで「両面印刷」をオンにしてください。');
+  };
+  const summary = () => {
+    const per = duplex ? Math.ceil(nPages / 2) : nPages, sheets = per * copies;
+    let t = LG(`${nPages}쪽 × ${copies}부 → 종이 ${sheets}장`, `${nPages} ${nPages > 1 ? 'pages' : 'page'} × ${copies} → ${sheets} ${sheets > 1 ? 'sheets' : 'sheet'}`, `${nPages}ページ × ${copies}部 → 用紙${sheets}枚`);
+    if (duplex && copies > 1 && nPages % 2) t += LG(' · 쪽수가 홀수라 부마다 빈 쪽을 넣어 새 종이에서 시작해요', ' · odd page count, so a blank page keeps each copy on its own sheets', ' · ページ数が奇数なので部ごとに白紙を入れて新しい用紙から始めます');
+    return t;
+  };
+  modal(`<h2>${LG('인쇄', 'Print', '印刷')}</h2>
+    <div class="fld">${LG('매수', 'Copies', '部数')}
+      <div class="pr-copies"><button class="btn" id="prMinus" aria-label="−">−</button><input class="inp" id="prCopies" type="number" min="1" max="99" value="1" inputmode="numeric"><button class="btn" id="prPlus" aria-label="+">＋</button><span class="muted">${LG('부', 'copies', '部')}</span></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="prDuplex"${duplex ? ' checked' : ''}> ${LG('양면 인쇄 (긴 쪽으로 넘기기)', 'Two-sided (flip on long edge)', '両面印刷 (長辺とじ)')}</label>
+    ${pc ? `<label class="fld" id="prPrinterRow" hidden>${LG('프린터', 'Printer', 'プリンター')}<select class="inp" id="prPrinter"></select><span class="muted small" id="prNoDup" hidden>${LG('이 프린터는 양면 인쇄를 지원하지 않을 수 있어요', 'This printer may not support two-sided printing', 'このプリンターは両面印刷に対応していない可能性があります')}</span></label>` : ''}
+    <p class="muted small" id="prSum"></p>
+    <p class="muted small" id="prHint"></p>
+    ${!pc ? `<p class="muted small" id="prOne"${copies > 1 ? '' : ' hidden'}>${LG('부수는 이미 넣었어요 — 다음 인쇄 창의 매수는 1로 두세요.', 'Copies are already included — leave the copies in the next print window at 1.', '部数はすでに入れました — 次の印刷画面の部数は1のままにしてください。')}</p>` : ''}
+    <div class="modal-btns">
+      <button class="btn" data-close>${LG('취소', 'Cancel', 'キャンセル')}</button>
+      ${pc ? `<button class="btn primary" id="prDialog" data-ok title="${esc(LG('PDF로 저장하거나 자세한 설정을 바꿀 때', 'To save as PDF or change more settings', 'PDF保存や詳細設定を変えるとき'))}">${LG('인쇄 창 · PDF…', 'Print window · PDF…', '印刷ウィンドウ · PDF…')}</button><button class="btn primary" id="prGo" hidden>${LG('바로 인쇄', 'Print now', 'すぐ印刷')}</button>`
+             : `<button class="btn primary" id="prGo" data-ok>${LG('인쇄', 'Print', '印刷')}</button>`}
+    </div>`, md => {
+    const inp = $('#prCopies', md);
+    const upd = () => {
+      copies = Math.max(1, Math.min(99, Math.round(+inp.value) || 1));
+      duplex = $('#prDuplex', md).checked;
+      $('#prSum', md).textContent = summary();
+      $('#prHint', md).textContent = hint(); $('#prHint', md).hidden = !duplex;
+      const one = $('#prOne', md); if (one) one.hidden = copies < 2;
+      const ps = $('#prPrinter', md), nd = $('#prNoDup', md);
+      if (ps && nd) { const o = ps.selectedOptions[0]; nd.hidden = !duplex || !o || o.dataset.dup === '1'; }
+    };
+    const step = d => { inp.value = Math.max(1, Math.min(99, (Math.round(+inp.value) || 1) + d)); upd(); };
+    $('#prMinus', md).addEventListener('click', () => step(-1));
+    $('#prPlus', md).addEventListener('click', () => step(1));
+    inp.addEventListener('input', upd); inp.addEventListener('change', () => { inp.value = copies; });
+    $('#prDuplex', md).addEventListener('change', upd);
+    const go = printer => {
+      upd();
+      try { localStorage.setItem('bflat.print', JSON.stringify({ duplex, printer: printer || pref.printer || '' })); } catch (e) { }
+      closeModal();
+      const o = { copies, duplex, printer };
+      if (kind === 'pdfsol') pdfSolPrint(o); else printScore(o);
+    };
+    if (pc) {
+      const ps = $('#prPrinter', md);
+      ps.addEventListener('change', upd);
+      $('#prDialog', md).addEventListener('click', () => go(''));
+      $('#prGo', md).addEventListener('click', () => go(ps.value));
+      api.list_printers().then(r => {
+        const list = (r && r.printers) || [];
+        if (!list.length || !md.isConnected) return;     // 실제 프린터가 없으면 인쇄 창만
+        const want = list.find(p => p.name === pref.printer) ? pref.printer : (list.find(p => p.name === r.default) ? r.default : list[0].name);
+        ps.innerHTML = list.map(p => `<option data-notr data-dup="${p.duplex ? 1 : 0}"${p.name === want ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+        $('#prPrinterRow', md).hidden = false; $('#prGo', md).hidden = false; $('#prGo', md).setAttribute('data-ok', '');
+        const pd = $('#prDialog', md); pd.classList.remove('primary'); pd.removeAttribute('data-ok');
+        upd();
+      }, () => { });
+    } else $('#prGo', md).addEventListener('click', () => go(''));
+    upd();
+    setTimeout(() => { if (document.body.classList.contains('touch')) inp.blur(); else inp.select(); }, 0);   // 휴대폰: 키보드가 바로 뜨지 않게
+  }, 'print-modal');
 }
 function omrInstallHelp() {
   if (!Native() && window.AndroidBridge) {   // 휴대폰: 연결한 PC에 Audiveris가 없어요
@@ -4650,18 +4761,23 @@ function exportMenu(x, y) {
     if (v === 'xml') downloadBlob(new Blob([exportMusicXML(S())], { type: 'application/vnd.recordare.musicxml+xml' }), nm + '.musicxml', 'musicxml');
     else if (v === 'mid') downloadBlob(exportMidi(S(), App.settings), nm + '.mid', 'mid');
     else if (v === 'wav') { toast('오디오 만드는 중…', 6000); const r = await downloadBlob(await renderWav(S(), App.ctxs, App.settings), nm + '.wav', 'wav'); if (!Native()) toast('WAV 저장했어요'); void r; }
-    else if (v === 'pdf') printScore();
+    else if (v === 'pdf') printScore({ copies: 1 });
     else if (v === 'json') saveFile(true);
   }, '내보내기');
 }
-function printScore() {
+/** o 없이 부르면 매수·양면 창부터 · o = { copies, duplex, printer } (export PDF는 { copies: 1 }로 바로 인쇄 창) */
+function printScore(o) {
+  if (!o) return printDialog('score');
   // 악보만 찍히게: 고른 음표·마디·이음줄·마디선·코드 칸·재생 시작점 같은 파란 표시도 잠깐 끄기
   const keys = ['sel', 'selMeasures', 'hoverMeasure', 'selSlur', 'selHp', 'selBar', 'widthEdit', 'chordEdit', 'playStart', 'hc', 'mode'];
   const prev = {}; keys.forEach(k => { prev[k] = App[k]; });
   App.sel = []; App.selMeasures = []; App.hoverMeasure = null; App.selSlur = null; App.selHp = null; App.selBar = null; App.widthEdit = false; App.chordEdit = null; App.playStart = { m: 0, t: 0 }; App.hc = null;
   document.body.classList.add('printing');
   App.mode = 'print'; render();
-  setTimeout(() => printNow(() => { keys.forEach(k => { App[k] = prev[k]; }); document.body.classList.remove('printing'); render(); }), 50);
+  setTimeout(() => {
+    printCopies($('#pages'), '.page', o.copies, o.duplex);
+    printGo(o, () => { printCopiesClear(); keys.forEach(k => { App[k] = prev[k]; }); document.body.classList.remove('printing'); render(); });
+  }, 50);
 }
 function placeMidi(arr, mi, t0) {
   if (!arr.length) { toast('MIDI에 음표가 없어요'); return; }
