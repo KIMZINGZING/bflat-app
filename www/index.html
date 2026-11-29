@@ -41,6 +41,8 @@
       <span class="grow"></span>
       <button class="btn" data-act="pdfSol" id="btnPdfSol" title="PDF 악보 위에 바로 계이름 적기 (자동 인식 사용)">계이름 넣기</button>
       <button class="btn primary" data-act="pdfOmr" title="PDF 속 음표를 자동으로 읽어 BFlat 악보로 (Audiveris)">자동 인식 → 악보로</button>
+      <button class="btn" data-act="pdfAddPhoto" data-photo-only hidden title="이 PDF 뒤에 사진을 더 넣어 쪽 늘리기">＋ 사진</button>
+      <button class="btn" data-act="pdfSave" data-photo-only hidden title="사진으로 만든 PDF를 파일로 저장 (A4 · 깔끔하게)">PDF 저장</button>
       <button class="btn" data-act="pdf" title="다른 PDF 열기">다른 PDF</button>
       <button class="btn icon" data-act="pdfClose" title="원본 닫기 (지우기 · 다시 보려면 파일을 다시 열어야 해요)">🗑</button>
       <button class="btn icon" data-act="pdfHide" title="숨기기 (📄 원본 버튼으로 언제든 다시 보기)">✕</button>
@@ -57,9 +59,11 @@
   <span id="stSave">자동 저장됨 (이 브라우저)</span>
   <span class="by">BFlat Studio</span>
 </footer>
-<input type="file" id="fileOpen" hidden accept=".bflat,.json,.musicxml,.xml,.mxl,.pdf,.png,.jpg,.jpeg,.bmp,.gif,.webp,.hwp,.hwpx">
+<input type="file" id="fileOpen" hidden accept=".bflat,.json,.musicxml,.xml,.mxl,.pdf,.png,.jpg,.jpeg,.bmp,.gif,.webp,.heic,.heif,.hwp,.hwpx">
 <input type="file" id="fileMidi" hidden accept=".mid,.midi">
-<input type="file" id="filePdf" hidden accept=".pdf,application/pdf,.png,.jpg,.jpeg,.bmp,.gif,.webp,image/*,.hwp,.hwpx">
+<!-- 사진 고르기: ".heic"를 따로 적지 않아요 (아이폰은 image/* 만 있으면 HEIC 사진을 JPG로 바꿔서 줘요) -->
+<input type="file" id="filePdf" hidden multiple accept=".pdf,application/pdf,.png,.jpg,.jpeg,.bmp,.gif,.webp,image/*,.hwp,.hwpx">
+<input type="file" id="filePhoto" hidden multiple accept="image/*">
 <!-- 터치 화면(휴대폰·태블릿)용 키 패드: 키보드 없이 음높이·이동·지우기 -->
 <div id="touchPad" hidden>
   <button class="tp-hide" data-tp="hide" title="패드 숨기기 (아래 악보 보기)">숨기기 ▾</button>
