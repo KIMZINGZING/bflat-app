@@ -32,35 +32,6 @@ async function downloadBlob(blob, name, kind) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 function safeName(s) { return (s.title || '악보').replace(/[\\/:*?"<>|]/g, '_'); }
-/** 여러 파일을 ZIP 하나로 (압축 없이 담기만 · 한글 파일 이름 그대로) — files = [{ name, blob }] */
-let _crcT = null;
-async function makeZip(files) {
-  if (!_crcT) { _crcT = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; _crcT[n] = c >>> 0; } }
-  const enc = new TextEncoder(), parts = [], central = [];
-  const d = new Date();
-  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
-  const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
-  let off = 0;
-  for (const f of files) {
-    const data = new Uint8Array(await f.blob.arrayBuffer()), nm = enc.encode(f.name);
-    let c = 0xFFFFFFFF; for (let i = 0; i < data.length; i++) c = _crcT[(c ^ data[i]) & 255] ^ (c >>> 8); c = (c ^ 0xFFFFFFFF) >>> 0;
-    const lh = new DataView(new ArrayBuffer(30));
-    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x800, true);     // 0x800 = 파일 이름 UTF-8
-    lh.setUint16(10, time, true); lh.setUint16(12, date, true); lh.setUint32(14, c, true);
-    lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true);
-    parts.push(lh, nm, data);
-    const ch = new DataView(new ArrayBuffer(46));
-    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x800, true);
-    ch.setUint16(12, time, true); ch.setUint16(14, date, true); ch.setUint32(16, c, true);
-    ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
-    central.push(ch, nm);
-    off += 30 + nm.length + data.length;
-  }
-  const cdSize = central.reduce((a, x) => a + x.byteLength, 0);
-  const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
-  return new Blob([...parts, ...central, end], { type: 'application/zip' });
-}
 
 /* ---------- MusicXML 내보내기 ---------- */
 const XML_TYPE = { w: 'whole', h: 'half', q: 'quarter', e: 'eighth', s: '16th' };
