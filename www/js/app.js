@@ -24,7 +24,7 @@ const App = {
   selMeasures: [], mAnchor: null, curDur: 'q', zoom: 1, verse: 0, playStart: { m: 0, t: 0 },
   selSlur: null, selBar: null, widthEdit: false, chordEdit: null, hoverMeasure: null, clipboard: null,
   fileHandle: null, drag: null, lyrUnit: 'measure',
-  settings: { chordAccomp: false, timbre: 'piano', volume: .8, scoreFont: 'main', theme: 'dark', paper: 'cream', paperAlpha: 1, winAlpha: 1, lang: 'ko' }
+  settings: { chordAccomp: false, timbre: 'piano', volume: .8, scoreFont: 'main', theme: 'dark', paper: 'cream', paperAlpha: 1, winAlpha: 1, lang: 'ko', zoomPinch: true, zoomBox: true }
 };
 
 /* ---------- 기본 ---------- */
@@ -129,6 +129,7 @@ function updateStatus() {
   $$('.chk-beats').forEach(b => { b.className = 'btn chk-beats ' + (bad ? 'warn' : 'good'); b.textContent = bad ? LG(`박자 안 맞는 마디 ${bad}개 →`, `${bad} measures with wrong beats →`, `拍が合わない小節 ${bad}個 →`) : LG('박자 모두 맞음 ✓', 'All beats OK ✓', '拍はすべてOK ✓'); });
   $$('.chk-empty').forEach(b => { b.style.display = empty ? '' : 'none'; b.textContent = LG(`작업하지 않은 마디 ${empty}개 →`, `${empty} measures not worked on →`, `作業していない小節 ${empty}個 →`); });
   $('#zoomLbl').textContent = Math.round(App.zoom * 100) + '%';
+  const zbl = $('#zbScore .zb-lbl'); if (zbl) zbl.textContent = Math.round(App.zoom * 100) + '%';
   $('#btnPlay').innerHTML = Player.playing ? '■ 정지' : '▶ 재생';
   // 음표 모드 버튼 상태
   const has = App.sel.length > 0;
@@ -2753,6 +2754,9 @@ function settingsDialog(tab) {
     <div class="fld">화면(창) 투명도 <span class="muted small">프로그램 창 전체가 뒤 화면에 살짝 비쳐 보여요${Native() ? '' : ' · 바탕화면 프로그램에서만 적용돼요'}</span></div>
     <div class="range-row"><span class="muted small">투명하게</span><input type="range" id="sWin" min="50" max="100" step="5" value="${winPct}"${Native() ? '' : ' disabled'}><span class="muted small">불투명하게</span><output id="sWinOut">${winPct}%</output></div>
     <p class="muted small">인쇄·PDF는 항상 흰 종이로 나와요.</p>
+    <div class="fld">확대 · 축소 <span class="muted small">휴대폰·태블릿 — 악보 화면과 원본(PDF) 화면을 각각 따로</span></div>
+    <label class="chk"><input type="checkbox" id="sPinch"${st.zoomPinch !== false ? ' checked' : ''}> 두 손가락으로 확대·축소 (벌리면 확대 · 오므리면 축소)</label>
+    <label class="chk"><input type="checkbox" id="sZbox"${st.zoomBox !== false ? ' checked' : ''}> − ＋ 확대 버튼 상자 보이기 (펜·손가락으로 눌러서 · 가운데 % = 화면 폭에 맞추기)</label>
   </div>
   <div class="modal-btns"><button class="btn" data-close>취소</button><button class="btn primary" data-ok>저장</button></div>`, md => {
     $('#sTim', md).value = st.timbre; $('#sFont', md).value = st.scoreFont;
@@ -2771,7 +2775,8 @@ function settingsDialog(tab) {
     md.querySelector('[data-ok]').addEventListener('click', () => {
       App.onModalClose = null;
       st.chordAccomp = $('#sAcc', md).checked; st.timbre = $('#sTim', md).value; st.volume = +$('#sVol', md).value; st.scoreFont = $('#sFont', md).value;
-      saveSettings(); closeModal(); render();
+      st.zoomPinch = $('#sPinch', md).checked; st.zoomBox = $('#sZbox', md).checked;
+      saveSettings(); closeModal(); render(); applyZoomPrefs();
     });
   });
 }
@@ -3267,7 +3272,7 @@ function solfaDialog() {
   });
 }
 /* ---------- PDF 악보: 옆 창에 띄워 보면서 쓰기 · 자동 인식 ---------- */
-const Pdf = { file: null, url: null, name: '' };
+const Pdf = { file: null, url: null, name: '', z: 1 };
 async function pdfDialog() {
   const api = Native();
   if (!api) { $('#filePdf').click(); return; }
@@ -3314,6 +3319,7 @@ function showPdfBase() {
   const own = ownPdfViewer();
   $('#pdfFrame').hidden = own; $('#pdfView').hidden = !own;
   if (own) renderPdfView();
+  updateZoomBoxes();
 }
 async function renderPdfView() {
   const view = $('#pdfView'), file = Pdf.file;
@@ -3326,6 +3332,7 @@ async function renderPdfView() {
     if (Pdf.file !== file) return;                 // 그 사이 다른 파일을 열었으면 그만
     Pdf.doc = doc;
     view.innerHTML = '';
+    applyPdfZoom();
     const cssW = Math.min(1100, Math.max(280, view.clientWidth - 16));
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
@@ -3333,11 +3340,12 @@ async function renderPdfView() {
       // 화면 폭 × 화면 배율만큼 선명하게 (휴대폰 메모리를 생각해 가로 2000px까지)
       const scale = Math.min(2000 / vp1.width, cssW * Math.min(3, window.devicePixelRatio || 1) / vp1.width);
       const vp = page.getViewport({ scale });
-      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height); cv.dataset.n = n;
       view.appendChild(cv);
       await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
       if (Pdf.file !== file) return;
     }
+    if ((Pdf.z || 1) > 1) schedulePdfSharp();       // 확대해 둔 상태면 그 배율에 맞게 선명하게
   } catch (e) {
     console.error(e);
     view.dataset.for = '';
@@ -3398,6 +3406,8 @@ function showPdfPanel() {
 function updatePdfShow() {
   const b = $('#pdfShow'); if (b) b.hidden = !(Pdf.file && $('#pdfPanel').hidden);
   document.body.classList.toggle('pdf-open', !!Pdf.file && !$('#pdfPanel').hidden);
+  document.body.classList.toggle('pdf-hidden', !!Pdf.file && $('#pdfPanel').hidden);
+  updateZoomBoxes();
 }
 /** 휴대폰·태블릿 화면 방향: 가로 = 원본 반 · 악보 반 (PC 처럼) · 세로 = 원본은 숨겨 두고 📄 원본으로 보기 */
 function updateOrient() {
@@ -3770,6 +3780,7 @@ async function pdfSolfa() {
   $('#btnPdfSol').textContent = '원래 PDF 보기';
   $('#pdfFrame').hidden = true; $('#pdfView').hidden = true;
   $('#pdfSolView').hidden = false;
+  updateZoomBoxes();
   buildPdfSolBar();
   await renderPdfPages();
   drawPdfSol();
@@ -3806,7 +3817,7 @@ async function renderPdfPages() {
       const vp1 = page.getViewport({ scale: 1 });
       const scale = cw / vp1.width * (window.devicePixelRatio || 1) * 1.5;
       const vp = page.getViewport({ scale });
-      const box = document.createElement('div'); box.className = 'sol-page'; box.style.width = cw + 'px';
+      const box = document.createElement('div'); box.className = 'sol-page'; box.dataset.cw = cw; box.style.width = (cw * (Pdf.z || 1)) + 'px';
       const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
       box.appendChild(cv); view.appendChild(box);
       await page.render({ canvasContext: cv.getContext('2d', { willReadFrequently: true }), viewport: vp }).promise;
@@ -4828,7 +4839,195 @@ function toggleTieType() {
 }
 function undo() { const p = History.undo(App.s); if (!p) return; App.s = fixIds(p); App.sel = App.sel.filter(id => findNote(id)); changed(); buildSubbar(); }
 function redo() { const p = History.redo(App.s); if (!p) return; App.s = fixIds(p); App.sel = App.sel.filter(id => findNote(id)); changed(); buildSubbar(); }
-function setZoom(z) { App.zoom = Math.max(.4, Math.min(2.5, Math.round(z * 10) / 10)); try { localStorage.setItem('bflat.zoom', App.zoom); } catch (e) { } render(); }
+/* ---------- 확대 · 축소 (악보 · 원본 PDF 따로) ----------
+ *  - 두 손가락으로 벌리면 확대 · 오므리면 축소 (휴대폰·갤럭시 탭) — 악보 화면 · PDF 화면 각각
+ *  - ＋ − 버튼 상자 (펜·손가락으로 눌러서) — 가운데 % 를 누르면 화면 폭에 맞춰요
+ *  - 설정 → 화면 에서 둘 다 켜고 끌 수 있어요 */
+const ZMIN = .25, ZMAX = 3, PDF_ZMIN = .5, PDF_ZMAX = 4;
+/** 화면의 한 점(clientX·Y) 아래에 있는 악보 자리 (악보 단위) — 확대한 뒤에도 그 자리가 손가락 밑에 있게 */
+function scoreAnchorAt(cx, cy) {
+  const pgs = $$('#pages .page'); if (!pgs.length) return null;
+  let best = null, bd = Infinity;
+  pgs.forEach(pg => {
+    const r = pg.getBoundingClientRect();
+    const d = cy < r.top ? r.top - cy : cy > r.bottom ? cy - r.bottom : 0;
+    if (d < bd) { bd = d; best = { pg, r }; }
+  });
+  const z = App.zoom;
+  return { page: best.pg.dataset.page, x: (cx - best.r.left) / z, y: (cy - best.r.top) / z };
+}
+/** 악보 배율 바꾸기 · at = { x, y } 그 점을 기준으로 (없으면 악보 화면 가운데) · to = 그 자리가 갈 화면 점 */
+function setZoom(z, at, to) {
+  const nz = Math.max(ZMIN, Math.min(ZMAX, Math.round(z * 20) / 20));
+  const sc = $('#scroller'), r = sc.getBoundingClientRect();
+  const p = at || { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 300) };
+  const a = App.blank ? null : scoreAnchorAt(p.x, p.y);
+  App.zoom = nz;
+  try { localStorage.setItem('bflat.zoom', App.zoom); } catch (e) { }
+  render();
+  if (a) {
+    const pg = $(`#pages .page[data-page="${a.page}"]`);
+    if (pg) {
+      const r2 = pg.getBoundingClientRect(), t = to || p;
+      sc.scrollLeft += r2.left + a.x * nz - t.x;
+      sc.scrollTop += r2.top + a.y * nz - t.y;
+    }
+  }
+  updateZoomBoxes();
+}
+/** 악보를 악보 화면 폭에 꼭 맞게 */
+function fitScoreZoom() {
+  const w = $('#scroller').clientWidth - 40;
+  setZoom(Math.max(ZMIN, Math.min(ZMAX, Math.floor(w / L.PW * 20) / 20)));
+}
+/** 지금 보이는 PDF 화면 (계이름 보기 또는 PDF 그림) · iframe(PC 브라우저)이면 null */
+function pdfZoomView() {
+  if (!Pdf.file || $('#pdfPanel').hidden) return null;
+  if (!$('#pdfSolView').hidden) return $('#pdfSolView');
+  if (!$('#pdfView').hidden) return $('#pdfView');
+  return null;
+}
+/** PDF 배율 바꾸기 (악보와 따로) · at = 기준 화면 점 · to = 그 자리가 갈 화면 점 */
+function setPdfZoom(z, at, to) {
+  const nz = Math.max(PDF_ZMIN, Math.min(PDF_ZMAX, Math.round(z * 100) / 100));
+  const view = pdfZoomView();
+  let a = null;
+  if (view) {
+    const vr = view.getBoundingClientRect();
+    const p = at || { x: vr.left + vr.width / 2, y: vr.top + Math.min(vr.height / 2, 300) };
+    // 그 점 아래의 쪽(그림)과 그 안에서의 자리(비율)
+    const kids = [...view.children].filter(el => el.tagName === 'CANVAS' || el.classList.contains('sol-page'));
+    let best = null, bd = Infinity;
+    kids.forEach(el => {
+      const r = el.getBoundingClientRect();
+      const d = p.y < r.top ? r.top - p.y : p.y > r.bottom ? p.y - r.bottom : 0;
+      if (d < bd) { bd = d; best = { el, r }; }
+    });
+    if (best && best.r.width) a = { el: best.el, fx: (p.x - best.r.left) / best.r.width, fy: (p.y - best.r.top) / best.r.height, t: to || p };
+  }
+  Pdf.z = nz;
+  try { localStorage.setItem('bflat.pdfz', nz); } catch (e) { }
+  applyPdfZoom();
+  if (a && view) {
+    const r2 = a.el.getBoundingClientRect();
+    view.scrollLeft += r2.left + a.fx * r2.width - a.t.x;
+    view.scrollTop += r2.top + a.fy * r2.height - a.t.y;
+  }
+  updateZoomBoxes();
+}
+/** PDF 배율을 화면에 (그림은 다시 그리지 않고 크기만 · 손을 떼면 선명하게 다시 그려요) */
+function applyPdfZoom() {
+  const z = Pdf.z || 1;
+  $('#pdfView').style.setProperty('--pvz', z);
+  $$('#pdfSolView .sol-page').forEach(b => { if (b.dataset.cw) b.style.width = (+b.dataset.cw * z) + 'px'; });
+}
+/** 확대한 PDF가 흐려 보이면 그 배율에 맞게 선명하게 다시 그리기 (휴대폰 메모리를 생각해 가로 2600px까지) */
+let pdfSharpT = 0;
+function schedulePdfSharp() { clearTimeout(pdfSharpT); pdfSharpT = setTimeout(sharpenPdfView, 450); }
+async function sharpenPdfView() {
+  const view = $('#pdfView'), doc = Pdf.doc, file = Pdf.file;
+  if (view.hidden || !doc || !file) return;
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  for (const cv of $$('canvas', view)) {
+    if (!cv.dataset.n) continue;
+    const want = Math.min(2600, Math.round(cv.getBoundingClientRect().width * dpr));
+    if (want <= cv.width * 1.15) continue;
+    try {
+      const page = await doc.getPage(+cv.dataset.n);
+      if (Pdf.file !== file || Pdf.doc !== doc) return;
+      const vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: want / vp1.width });
+      const nc = document.createElement('canvas'); nc.width = Math.round(vp.width); nc.height = Math.round(vp.height); nc.dataset.n = cv.dataset.n;
+      await page.render({ canvasContext: nc.getContext('2d'), viewport: vp }).promise;
+      if (Pdf.file !== file || !cv.isConnected) return;
+      cv.replaceWith(nc);
+    } catch (e) { console.error(e); return; }
+  }
+}
+/** ＋ − 상자의 % 글자 · PDF 상자 보이기 */
+function updateZoomBoxes() {
+  const s = $('#zbScore .zb-lbl'); if (s) s.textContent = Math.round(App.zoom * 100) + '%';
+  const p = $('#zbPdf .zb-lbl'); if (p) p.textContent = Math.round((Pdf.z || 1) * 100) + '%';
+  const zp = $('#zbPdf'); if (zp) zp.hidden = !pdfZoomView();
+}
+/** 설정 (두 손가락 확대 · ＋ − 상자) 을 화면에 */
+function applyZoomPrefs() {
+  document.body.classList.toggle('zb-off', App.settings.zoomBox === false);
+  document.body.classList.toggle('pinch-off', App.settings.zoomPinch === false);
+  updateZoomBoxes();
+}
+/** 두 손가락 확대·축소 — 악보 화면과 PDF 화면이 각각 따로 */
+function initPinchZoom() {
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const mid = t => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+  const pinchOn = () => App.settings.zoomPinch !== false;
+  // 악보: 움직이는 동안은 그림만 늘리고(빠르게) · 손을 떼면 그 배율로 다시 그려요 (선명하게)
+  const sc = $('#scroller'), pages = $('#pages');
+  let P = null;
+  const scoreEnd = e => {
+    if (!P || (e.touches && e.touches.length >= 2)) return;
+    const p = P; P = null;
+    pages.style.transform = ''; pages.style.transformOrigin = ''; pages.style.willChange = '';
+    if (Math.abs(p.z - p.z0) < .01) { updateZoomBoxes(); return; }
+    setZoom(p.z, p.m0, p.m);
+  };
+  sc.addEventListener('touchstart', e => {
+    if (e.touches.length !== 2 || !pinchOn() || App.blank || App.drag) return;
+    const m = mid(e.touches), pr = pages.getBoundingClientRect();
+    P = { d0: Math.max(10, dist(e.touches)), z0: App.zoom, z: App.zoom, m0: m, m };
+    pages.style.transformOrigin = `${m.x - pr.left}px ${m.y - pr.top}px`;
+    pages.style.willChange = 'transform';
+    App.tap0 = null; App.lastTap = null;
+  }, { passive: true });
+  sc.addEventListener('touchmove', e => {
+    if (!P || e.touches.length < 2) return;
+    e.preventDefault();
+    P.z = Math.max(ZMIN, Math.min(ZMAX, P.z0 * dist(e.touches) / P.d0));
+    P.m = mid(e.touches);
+    pages.style.transform = `translate(${P.m.x - P.m0.x}px, ${P.m.y - P.m0.y}px) scale(${P.z / P.z0})`;
+    const l = $('#zbScore .zb-lbl'); if (l) l.textContent = Math.round(P.z * 100) + '%';
+  }, { passive: false });
+  sc.addEventListener('touchend', scoreEnd);
+  sc.addEventListener('touchcancel', scoreEnd);
+  // PDF: 쪽 그림 크기만 바로바로 바꿔요 (다시 그리지 않아 빨라요) · 손을 떼면 선명하게
+  const body = $('#pdfPanel .pdf-body');
+  let Q = null, raf = 0;
+  body.addEventListener('touchstart', e => {
+    if (e.touches.length !== 2 || !pinchOn() || !pdfZoomView()) return;
+    Q = { d0: Math.max(10, dist(e.touches)), z0: Pdf.z || 1, m: mid(e.touches), pending: null };
+  }, { passive: true });
+  body.addEventListener('touchmove', e => {
+    if (!Q || e.touches.length < 2) return;
+    e.preventDefault();
+    Q.pending = { z: Q.z0 * dist(e.touches) / Q.d0, m: mid(e.touches) };
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0; if (!Q || !Q.pending) return;
+      const { z, m } = Q.pending; Q.pending = null;
+      setPdfZoom(z, Q.m, m); Q.m = m;
+    });
+  }, { passive: false });
+  const pdfEnd = e => {
+    if (!Q || (e.touches && e.touches.length >= 2)) return;
+    Q = null; schedulePdfSharp();
+  };
+  body.addEventListener('touchend', pdfEnd);
+  body.addEventListener('touchcancel', pdfEnd);
+  // ＋ − 상자 (펜·손가락)
+  $('#zbScore').addEventListener('click', e => {
+    const b = e.target.closest('[data-zb]'); if (!b) return;
+    if (b.dataset.zb === 'in') setZoom(App.zoom + .1);
+    else if (b.dataset.zb === 'out') setZoom(App.zoom - .1);
+    else fitScoreZoom();
+  });
+  $('#zbPdf').addEventListener('click', e => {
+    const b = e.target.closest('[data-zb]'); if (!b) return;
+    const z = Pdf.z || 1;
+    if (b.dataset.zb === 'in') setPdfZoom(z + .25);
+    else if (b.dataset.zb === 'out') setPdfZoom(z - .25);
+    else setPdfZoom(1);
+    schedulePdfSharp();
+  });
+}
 
 /* ---------- 상단 메뉴 (파일 · 도구 · 도움말) ---------- */
 const TOP_MENUS = {
@@ -4929,6 +5128,7 @@ function init() {
   // 화면 언어: 지금 화면과 앞으로 생기는 창·알림 글자를 바꿔요
   I18N.start(); I18N.set(App.settings.lang || 'ko');
   try { const z = +localStorage.getItem('bflat.zoom'); if (z) App.zoom = z; } catch (e) { }
+  try { const z = +localStorage.getItem('bflat.pdfz'); if (z) Pdf.z = z; } catch (e) { }
   try { if (localStorage.getItem('bflat.lyrUnit') === 'line') App.lyrUnit = 'line'; } catch (e) { }
   applyTheme();
   let s = null;
@@ -5008,10 +5208,11 @@ function init() {
   window.addEventListener('resize', () => updateOrient());
   window.addEventListener('orientationchange', () => setTimeout(updateOrient, 150));
   document.addEventListener('mousedown', e => { if (!e.__bflat && !e.target.closest('.pop')) closePop(); });
-  $('#scroller').addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); setZoom(App.zoom + (e.deltaY < 0 ? .1 : -.1)); } }, { passive: false });
+  $('#scroller').addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); setZoom(App.zoom + (e.deltaY < 0 ? .1 : -.1), { x: e.clientX, y: e.clientY }); } }, { passive: false });
   $('#fileOpen').addEventListener('change', e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
   $('#filePdf').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openScoreSource(f); });
   initPdfResizer();
+  initPinchZoom(); applyZoomPrefs();
   $('#fileMidi').addEventListener('change', e => {
     const f = e.target.files[0]; e.target.value = '';
     if (f) placeMidiFromFile(f);
