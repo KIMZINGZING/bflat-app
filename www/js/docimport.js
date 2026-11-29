@@ -6,7 +6,7 @@
  *  - HWP(한글 5.0): 문서 안에 붙여 넣은 그림(BinData)을 꺼내요 · HWPX: zip 안의 BinData 그림
  *    (악보는 보통 그림으로 붙여 넣어요 · 아주 작은 그림(아이콘 등)은 빼요)
  */
-const SCORE_IMG_EXT = /\.(png|jpe?g|bmp|gif|webp|tiff?)$/i;
+const SCORE_IMG_EXT = /\.(png|jpe?g|bmp|gif|webp|tiff?|heic|heif|avif)$/i;
 const SCORE_DOC_EXT = /\.(hwp|hwpx)$/i;
 function isScoreSource(name) { return /\.pdf$/i.test(name) || SCORE_IMG_EXT.test(name) || SCORE_DOC_EXT.test(name); }
 /**
@@ -14,9 +14,9 @@ function isScoreSource(name) { return /\.pdf$/i.test(name) || SCORE_IMG_EXT.test
  * → 파일 앞부분(매직 넘버)·형식으로 종류를 알아내서 이름 끝에 붙여요
  */
 async function withProperName(file) {
-  const known = /\.(pdf|png|jpe?g|bmp|gif|webp|tiff?|hwp|hwpx|bflat|json|musicxml|xml|mxl|midi?)$/i;
+  const known = /\.(pdf|png|jpe?g|bmp|gif|webp|tiff?|heic|heif|avif|hwp|hwpx|bflat|json|musicxml|xml|mxl|midi?)$/i;
   if (known.test(file.name || '')) return file;
-  const byType = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'audio/midi': 'mid', 'audio/x-midi': 'mid', 'application/vnd.recordare.musicxml': 'mxl', 'application/vnd.recordare.musicxml+xml': 'musicxml', 'application/x-hwp': 'hwp', 'application/haansofthwp': 'hwp', 'application/vnd.hancom.hwpx': 'hwpx' };
+  const byType = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/heic': 'heic', 'image/heif': 'heic', 'image/avif': 'avif', 'audio/midi': 'mid', 'audio/x-midi': 'mid', 'application/vnd.recordare.musicxml': 'mxl', 'application/vnd.recordare.musicxml+xml': 'musicxml', 'application/x-hwp': 'hwp', 'application/haansofthwp': 'hwp', 'application/vnd.hancom.hwpx': 'hwpx' };
   let ext = byType[(file.type || '').toLowerCase()];
   if (!ext) {
     const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
@@ -27,6 +27,8 @@ async function withProperName(file) {
     else if (s.startsWith('GIF8')) ext = 'gif';
     else if (s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP') ext = 'webp';
     else if (s.startsWith('BM')) ext = 'bmp';
+    else if (s.slice(4, 8) === 'ftyp' && /^(hei|hev|mif|msf)/.test(s.slice(8, 11))) ext = 'heic';   // 아이폰·갤럭시 고효율 사진
+    else if (s.slice(4, 8) === 'ftyp' && /^avi/.test(s.slice(8, 11))) ext = 'avif';
     else if (head[0] === 0xD0 && head[1] === 0xCF && head[2] === 0x11 && head[3] === 0xE0) ext = 'hwp';
     else if (s.startsWith('MThd')) ext = 'mid';
     else if (s.startsWith('PK')) {
@@ -147,14 +149,201 @@ async function hwpImages(file) {
   return out;
 }
 
+/* ---------- 사진 → PDF 설정 (설정 → 사진 → PDF) ----------
+ *  clean: 'clean' = 깔끔하게 (그림자·누런 빛을 걷어 내 종이처럼 하얗게 · 색은 남겨요) · 'bw' = 흑백 스캔처럼 · 'off' = 사진 그대로
+ *  paper: 'a4' · 'letter' · 'orig' (PDF로 저장할 때 쪽 크기 · 사진 크기 그대로)
+ *  자동 인식(Audiveris)에는 언제나 다듬지 않은 원래 사진을 보내요 (시험해 둔 인식 결과가 그대로이게)
+ */
+const PhotoPdf = {
+  get() {
+    let p = {}; try { p = JSON.parse(localStorage.getItem('bflat.photoPdf') || '{}'); } catch (e) { }
+    return { clean: ['clean', 'bw', 'off'].includes(p.clean) ? p.clean : 'clean', paper: ['a4', 'letter', 'orig'].includes(p.paper) ? p.paper : 'a4' };
+  },
+  set(p) { try { localStorage.setItem('bflat.photoPdf', JSON.stringify(Object.assign(this.get(), p))); } catch (e) { } },
+};
+
 /* ---------- 그림 → PDF ---------- */
+function loadImgEl(blob) {
+  const url = URL.createObjectURL(blob);
+  const img = new Image(); img.src = url;
+  return img.decode().then(() => img).finally(() => setTimeout(() => URL.revokeObjectURL(url), 1000));
+}
+/** 이 화면(브라우저)이 못 읽는 사진(HEIC 고효율 사진 등) → 앱(PC 프로그램 · 안드로이드 앱)이 JPG로 바꿔 줘요 */
+async function nativeDecode(blob) {
+  try {
+    const b64 = await blobToB64(blob);
+    let out = null;
+    if (window.AndroidBridge && window.AndroidBridge.decodeImage) out = window.AndroidBridge.decodeImage(b64);
+    else if (typeof Native === 'function' && Native() && Native().decode_image) out = await Native().decode_image(b64);
+    if (!out) return null;
+    return new Blob([Uint8Array.from(atob(out), c => c.charCodeAt(0))], { type: 'image/jpeg' });
+  } catch (e) { return null; }
+}
 async function loadBitmap(blob) {
-  try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); }
-  catch (e) {
-    // createImageBitmap 이 못 읽는 형식(일부 BMP·TIFF)은 <img>로
-    const url = URL.createObjectURL(blob);
-    try { const img = new Image(); img.src = url; await img.decode(); return img; } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch (e) { }   // 사진 방향(EXIF) 반영
+  try { return await loadImgEl(blob); } catch (e) { }       // createImageBitmap 이 못 읽는 형식(일부 BMP·TIFF)은 <img>로
+  const jpg = await nativeDecode(blob);
+  if (!jpg) throw new Error('decode');
+  try { return await createImageBitmap(jpg); } catch (e) { return await loadImgEl(jpg); }
+}
+/**
+ * 사진 → 종이처럼 (캔버스를 그 자리에서 바꿔요)
+ *  1) 종이 밝기 지도: 작게 줄인 그림을 40칸쯤으로 나눠 칸마다 가장 밝은 10% 점의 색 = 그 자리 종이 색
+ *     (음표·오선은 가늘고 어두워서 빠져요) → 둘레 칸과 비교해 부드럽게
+ *  2) 점마다 원래 색 ÷ 종이 색 → 그림자·누런 조명이 사라지고 종이는 하얗게
+ *  3) 밝기 범위 늘리기: 종이에 남은 잡티는 흰색으로, 잉크는 더 진하게
+ *  mode 'bw' 는 회색조(흑백 스캔처럼)
+ */
+function paperize(cv, mode) {
+  const w = cv.width, h = cv.height;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const sc = Math.min(1, 600 / Math.max(w, h)), sw = Math.max(16, Math.round(w * sc)), sh = Math.max(16, Math.round(h * sc));
+  const sm = document.createElement('canvas'); sm.width = sw; sm.height = sh;
+  const sctx = sm.getContext('2d', { willReadFrequently: true });
+  sctx.imageSmoothingQuality = 'high'; sctx.drawImage(cv, 0, 0, sw, sh);
+  const sd = sctx.getImageData(0, 0, sw, sh).data;
+  const B = Math.max(6, Math.round(Math.max(sw, sh) / 40)), gw = Math.ceil(sw / B), gh = Math.ceil(sh / B);
+  let g = new Float32Array(gw * gh * 3);
+  const L = new Float32Array(B * B), I = new Int32Array(B * B);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    let n = 0;
+    for (let y = gy * B, y1 = Math.min(sh, y + B); y < y1; y++) for (let x = gx * B, x1 = Math.min(sw, x + B); x < x1; x++) {
+      const i = (y * sw + x) * 4; L[n] = sd[i] * .299 + sd[i + 1] * .587 + sd[i + 2] * .114; I[n++] = i;
+    }
+    const thr = Float32Array.from(L.subarray(0, n)).sort()[Math.floor(n * 0.9)];
+    let r = 0, gg = 0, b = 0, c = 0;
+    for (let k = 0; k < n; k++) if (L[k] >= thr) { const i = I[k]; r += sd[i]; gg += sd[i + 1]; b += sd[i + 2]; c++; }
+    const o = (gy * gw + gx) * 3; g[o] = r / c; g[o + 1] = gg / c; g[o + 2] = b / c;
   }
+  // 둘레에서 가장 밝은 값(음표가 빽빽한 칸 보정) → 3×3 평균으로 부드럽게
+  const pass = (src, fn) => {
+    const out = new Float32Array(src.length);
+    for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) for (let ch = 0; ch < 3; ch++) {
+      let acc = 0, cnt = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = gy + dy, xx = gx + dx; if (yy < 0 || xx < 0 || yy >= gh || xx >= gw) continue;
+        const v = src[(yy * gw + xx) * 3 + ch]; if (fn === 'max') acc = Math.max(acc, v); else { acc += v; cnt++; }
+      }
+      out[(gy * gw + gx) * 3 + ch] = fn === 'max' ? acc : acc / cnt;
+    }
+    return out;
+  };
+  g = pass(pass(g, 'max'), 'mean');
+  for (let k = 0; k < g.length; k++) g[k] = Math.max(60, g[k]);      // 아주 어두운 곳(책상 등)은 너무 밝히지 않게
+  // 밝기 범위: 종이를 나눈 뒤의 밝기 분포에서 잉크(아래 0.5%)와 종이(가운데값)
+  const hist = new Uint32Array(256);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+    const i = (y * sw + x) * 4, o = (Math.min(gh - 1, Math.floor(y / B)) * gw + Math.min(gw - 1, Math.floor(x / B))) * 3;
+    const v = (sd[i] * .299 + sd[i + 1] * .587 + sd[i + 2] * .114) / (g[o] * .299 + g[o + 1] * .587 + g[o + 2] * .114) * 255;
+    hist[Math.max(0, Math.min(255, v | 0))]++;
+  }
+  const tot = sw * sh, pct = p => { let a = 0; for (let v = 0; v < 256; v++) { a += hist[v]; if (a >= tot * p) return v; } return 255; };
+  let black = Math.min(110, pct(0.005)), white = Math.max(180, Math.min(245, pct(0.5) - 12));
+  if (white - black < 60) { black = 0; white = 255; }
+  const lut = new Uint8ClampedArray(512);
+  for (let v = 0; v < 512; v++) lut[v] = Math.round((Math.min(255, v) - black) * 255 / (white - black));
+  // 원래 크기로: 칸 가운데 사이를 이어서(쌍선형) 종이 색을 구해요 · 메모리를 아끼려고 256줄씩
+  const cx0 = new Int32Array(w), cx1 = new Int32Array(w), fxA = new Float32Array(w);
+  for (let x = 0; x < w; x++) { const u = Math.max(0, x * sc / B - 0.5), i0 = Math.min(gw - 1, Math.floor(u)); cx0[x] = i0 * 3; cx1[x] = Math.min(gw - 1, i0 + 1) * 3; fxA[x] = Math.min(1, u - i0); }
+  const row = new Float32Array(gw * 3), bw = mode === 'bw';
+  for (let y0 = 0; y0 < h; y0 += 256) {
+    const sh2 = Math.min(256, h - y0), im = ctx.getImageData(0, y0, w, sh2), d = im.data;
+    for (let yy = 0; yy < sh2; yy++) {
+      const v = Math.max(0, (y0 + yy) * sc / B - 0.5), r0 = Math.min(gh - 1, Math.floor(v)), r1 = Math.min(gh - 1, r0 + 1), fy = Math.min(1, v - r0);
+      for (let k = 0; k < gw * 3; k++) row[k] = g[r0 * gw * 3 + k] * (1 - fy) + g[r1 * gw * 3 + k] * fy;
+      for (let x = 0, i = yy * w * 4; x < w; x++, i += 4) {
+        const a = cx0[x], b2 = cx1[x], f = fxA[x];
+        const br = row[a] + (row[b2] - row[a]) * f, bg = row[a + 1] + (row[b2 + 1] - row[a + 1]) * f, bb = row[a + 2] + (row[b2 + 2] - row[a + 2]) * f;
+        if (bw) {
+          const o = lut[Math.min(511, ((d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) * 255 / (br * .299 + bg * .587 + bb * .114)) | 0)];
+          d[i] = d[i + 1] = d[i + 2] = o;
+        } else {
+          d[i] = lut[Math.min(511, (d[i] * 255 / br) | 0)]; d[i + 1] = lut[Math.min(511, (d[i + 1] * 255 / bg) | 0)]; d[i + 2] = lut[Math.min(511, (d[i + 2] * 255 / bb) | 0)];
+        }
+      }
+    }
+    ctx.putImageData(im, 0, y0);
+  }
+  sm.width = sm.height = 0;
+}
+const canvasJpeg = async (cv, q) => new Uint8Array(await (await new Promise(res => cv.toBlob(res, 'image/jpeg', q || 0.93))).arrayBuffer());
+/** 사진 한 장 → 쪽 하나 { w, h, jpg(원래), clean(다듬은 것 · 끄면 null), space, srcW } · 못 쓰면 null */
+async function imageToPage(blob, cleanMode) {
+  let bmp;
+  try { bmp = await loadBitmap(blob); } catch (e) { return null; }
+  const w0 = bmp.width, h0 = bmp.height;
+  if (w0 < 200 || h0 < 200) return null;          // 아주 작은 그림(아이콘·도장 등)은 빼요
+  let sp = estimateInterline(bmp);
+  if (!sp) {
+    // 그림자·누런 조명이 진한 사진은 오선을 못 찾아요 → 종이처럼 다듬은 사본에서 다시 재요 (원래 사진에서 찾으면 예전과 똑같이)
+    try {
+      const k = Math.min(1, 2400 / w0), tc = document.createElement('canvas'); tc.width = Math.round(w0 * k); tc.height = Math.round(h0 * k);
+      const tx = tc.getContext('2d', { willReadFrequently: true }); tx.fillStyle = '#fff'; tx.fillRect(0, 0, tc.width, tc.height); tx.drawImage(bmp, 0, 0, tc.width, tc.height);
+      paperize(tc, 'bw'); const s2 = estimateInterline(tc); if (s2) sp = s2 / k;
+      tc.width = tc.height = 0;
+    } catch (e) { }
+  }
+  // 키우는 정도: 오선 간격이 약 18px가 되게 (시험: 이렇게 하면 같은 악보 PDF와 결과가 거의 같아요 ·
+  //   가로 2000px에 맞추던 예전 방식은 어떤 크기(예: 가로 1500px 캡처)에서 줄을 잘못 묶었어요) · 오선을 못 찾으면 예전처럼 가로 2000px
+  const scale = sp ? Math.min(4, Math.max(1, 18 / sp)) : Math.min(4, Math.max(1, 2000 / w0)), w = Math.round(w0 * scale), h = Math.round(h0 * scale);
+  if (w * h > 40e6) return null;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);           // 투명한 PNG는 흰 바탕
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bmp, 0, 0, w, h);
+  if (bmp.close) bmp.close();
+  const jpg = await canvasJpeg(cv);
+  let clean = null;
+  if (cleanMode && cleanMode !== 'off') { try { paperize(cv, cleanMode); clean = await canvasJpeg(cv, 0.92); } catch (e) { console.error(e); } }
+  cv.width = cv.height = 0;
+  return { w, h, jpg, clean, space: sp, srcW: w0 };
+}
+/** 이미 만든 쪽을 다른 방식으로 다시 다듬기 (설정을 바꿨을 때) */
+async function recleanPage(p, cleanMode) {
+  if (!cleanMode || cleanMode === 'off') return Object.assign({}, p, { clean: null });
+  const bmp = await loadBitmap(new Blob([p.jpg], { type: 'image/jpeg' }));
+  const cv = document.createElement('canvas'); cv.width = p.w; cv.height = p.h;
+  cv.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0, p.w, p.h);
+  if (bmp.close) bmp.close();
+  paperize(cv, cleanMode);
+  const clean = await canvasJpeg(cv, 0.92); cv.width = cv.height = 0;
+  return Object.assign({}, p, { clean });
+}
+const PAPER_PT = { a4: [595.28, 841.89], letter: [612, 792] };
+/**
+ * 쪽들 → PDF Blob
+ *  which 'raw' = 원래 사진 (자동 인식용) · 'clean' = 다듬은 것 (없으면 원래 사진)
+ *  paper 'orig' = 300dpi로 본 사진 크기 그대로 (자동 인식·계이름 넣기는 이 크기여야 위치가 맞아요)
+ *        'a4' · 'letter' = 그 종이에 여백 두고 맞춰요 (가로로 긴 사진은 종이도 가로로)
+ */
+function pagesToPdf(pages, which, paper) {
+  const sz = PAPER_PT[paper];
+  return jpegPagesToPdf(pages.map(p => {
+    const jpg = which === 'clean' && p.clean ? p.clean : p.jpg;
+    if (!sz) return { w: p.w, h: p.h, jpg, pw: p.w * 72 / 300, ph: p.h * 72 / 300 };   // 쪽 크기: 300dpi로 보고 (가로 2000px ≈ 17cm)
+    const land = p.w > p.h * 1.05, pw = land ? sz[1] : sz[0], ph = land ? sz[0] : sz[1], m = 22;
+    const dw = Math.min(pw - 2 * m, (ph - 2 * m) * p.w / p.h), dh = dw * p.h / p.w;
+    return { w: p.w, h: p.h, jpg, pw, ph, box: [(pw - dw) / 2, ph - m - dh, dw, dh] };   // 가운데 · 위쪽에 붙여서
+  }));
+}
+/**
+ * 그림들 → 한 장에 한 쪽인 PDF (JPEG로 넣어요)
+ *  - 오선 간격이 18px보다 좁으면 그만큼 키워요 (캡처·작은 그림은 오선 간격이 좁아서 인식이 잘 안 돼요)
+ *  - 아주 작은 그림(가로·세로 200px 미만: 아이콘·도장 등)은 빼요
+ * → { blob, pages, skipped, data(쪽 목록) }
+ */
+async function imagesToPdf(blobs, cleanMode) {
+  const data = [];
+  let skipped = 0, space = null, srcW = 0;
+  for (const b of blobs) {
+    const p = await imageToPage(b, cleanMode);
+    if (!p) { skipped++; continue; }
+    if (p.space && (space === null || p.space < space)) { space = p.space; srcW = p.srcW; }          // 가장 작은 쪽 기준
+    data.push(p);
+  }
+  if (!data.length) return { blob: null, pages: 0, skipped };
+  return { blob: pagesToPdf(data, 'raw', 'orig'), pages: data.length, skipped, space, srcW, data };
 }
 /**
  * 그림에서 오선 간격(줄과 줄 사이, 원래 그림의 픽셀) 재기 → 숫자 또는 null(오선을 못 찾음)
@@ -186,40 +375,6 @@ function estimateInterline(src) {
     return near.reduce((a, b) => a + b, 0) / near.length / sc;
   } catch (e) { return null; }
 }
-/**
- * 그림들 → 한 장에 한 쪽인 PDF (JPEG로 넣어요)
- *  - 오선 간격이 18px보다 좁으면 그만큼 키워요 (캡처·작은 그림은 오선 간격이 좁아서 인식이 잘 안 돼요)
- *  - 아주 작은 그림(가로·세로 200px 미만: 아이콘·도장 등)은 빼요
- * → { blob, pages, skipped }
- */
-async function imagesToPdf(blobs) {
-  const pages = [];
-  let skipped = 0, space = null, srcW = 0;
-  for (const b of blobs) {
-    let bmp;
-    try { bmp = await loadBitmap(b); } catch (e) { skipped++; continue; }
-    const w0 = bmp.width, h0 = bmp.height;
-    if (w0 < 200 || h0 < 200) { skipped++; continue; }
-    const sp = estimateInterline(bmp);
-    if (sp && (space === null || sp < space)) { space = sp; srcW = w0; }          // 가장 작은 쪽 기준
-    // 키우는 정도: 오선 간격이 약 18px가 되게 (시험: 이렇게 하면 같은 악보 PDF와 결과가 거의 같아요 ·
-    //   가로 2000px에 맞추던 예전 방식은 어떤 크기(예: 가로 1500px 캡처)에서 줄을 잘못 묶었어요) · 오선을 못 찾으면 예전처럼 가로 2000px
-    const scale = sp ? Math.min(4, Math.max(1, 18 / sp)) : Math.min(4, Math.max(1, 2000 / w0)), w = Math.round(w0 * scale), h = Math.round(h0 * scale);
-    if (w * h > 40e6) { skipped++; continue; }
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);           // 투명한 PNG는 흰 바탕
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(bmp, 0, 0, w, h);
-    const jpg = new Uint8Array(await (await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.93))).arrayBuffer());
-    // 쪽 크기: 300dpi로 보고 (가로 2000px ≈ 17cm)
-    pages.push({ w, h, pw: w * 72 / 300, ph: h * 72 / 300, jpg });
-    cv.width = cv.height = 0;
-    if (bmp.close) bmp.close();
-  }
-  if (!pages.length) return { blob: null, pages: 0, skipped };
-  return { blob: jpegPagesToPdf(pages), pages: pages.length, skipped, space, srcW };
-}
 function jpegPagesToPdf(pages) {
   const enc = new TextEncoder(), parts = [], offs = [];
   let len = 0;
@@ -235,7 +390,8 @@ function jpegPagesToPdf(pages) {
   obj(2, `<< /Type /Pages /Count ${n} /Kids [${pages.map((_, k) => `${pageId(k)} 0 R`).join(' ')}] >>`);
   pages.forEach((p, k) => {
     const id = pageId(k), pw = p.pw.toFixed(2), ph = p.ph.toFixed(2);
-    const content = enc.encode(`q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`);
+    const bx = p.box ? p.box.map(v => v.toFixed(2)) : ['0', '0', pw, ph];      // 그림 자리 (x y 폭 높이 · 없으면 쪽 전체)
+    const content = enc.encode(`q ${bx[2]} 0 0 ${bx[3]} ${bx[0]} ${bx[1]} cm /Im0 Do Q`);
     obj(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`);
     obj(id + 1, `<< /Length ${content.length} >>`, content);
     obj(id + 2, `<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpg.length} >>`, p.jpg);
@@ -246,23 +402,36 @@ function jpegPagesToPdf(pages) {
   push(xr + `trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
   return new Blob(parts, { type: 'application/pdf' });
 }
+/** 다듬은 PDF(화면·계이름·저장용) · 원래 PDF(자동 인식용) 두 개 → File 들 */
+function photoPdfFiles(data, base) {
+  const raw = new File([pagesToPdf(data, 'raw', 'orig')], base + '.pdf', { type: 'application/pdf' });
+  const cleaned = data.some(p => p.clean) ? new File([pagesToPdf(data, 'clean', 'orig')], base + '.pdf', { type: 'application/pdf' }) : raw;
+  return { file: cleaned, omrFile: raw };
+}
 /**
- * 악보 파일(PDF · 사진 · 한글) → PDF 파일
- * → { file: PDF File, kind: 'pdf'|'image'|'hwp', pages, skipped }  (못 바꾸면 error)
+ * 악보 파일(PDF · 사진 · 한글) → PDF 파일 · 사진 여러 장을 고르면 한 장에 한 쪽인 PDF 하나로
+ * → { file: 보여 줄 PDF, omrFile: 자동 인식에 보낼 PDF, data: 쪽 목록, kind: 'pdf'|'image'|'hwp', pages, skipped }  (못 바꾸면 error)
  */
-async function scoreSourceToPdf(file) {
-  const name = file.name || 'score';
-  if (/\.pdf$/i.test(name)) return { file, kind: 'pdf' };
+async function scoreSourceToPdf(files, cleanMode) {
+  files = Array.isArray(files) ? files : [files];
+  const first = files[0], name = first.name || 'score';
+  if (/\.pdf$/i.test(name)) return { file: first, kind: 'pdf' };
   const base = name.replace(/\.[^.]+$/, '');
-  let blobs, kind;
-  if (SCORE_IMG_EXT.test(name)) { blobs = [file]; kind = 'image'; }
-  else if (SCORE_DOC_EXT.test(name)) {
-    kind = 'hwp';
-    try { blobs = (await hwpImages(file)).map(x => x.blob); }
-    catch (e) { console.error(e); return { error: 'hwpRead', kind }; }
-    if (!blobs.length) return { error: 'hwpNoImage', kind };
-  } else return { error: 'type' };
-  const r = await imagesToPdf(blobs);
-  if (!r.blob) return { error: kind === 'hwp' ? 'hwpNoImage' : 'image', kind, skipped: r.skipped };
-  return { file: new File([r.blob], base + '.pdf', { type: 'application/pdf' }), kind, pages: r.pages, skipped: r.skipped, srcName: name, space: r.space, srcW: r.srcW };
+  let blobs = [], kind = 'image';
+  for (const f of files) {
+    const nm = f.name || '';
+    if (SCORE_IMG_EXT.test(nm)) blobs.push(f);
+    else if (SCORE_DOC_EXT.test(nm)) {
+      kind = 'hwp';
+      let imgs;
+      try { imgs = (await hwpImages(f)).map(x => x.blob); }
+      catch (e) { console.error(e); if (files.length === 1) return { error: 'hwpRead', kind }; continue; }
+      if (!imgs.length && files.length === 1) return { error: 'hwpNoImage', kind };
+      blobs.push(...imgs);
+    }
+  }
+  if (!blobs.length) return { error: kind === 'hwp' ? 'hwpNoImage' : 'type', kind };
+  const r = await imagesToPdf(blobs, cleanMode);
+  if (!r.blob) return { error: kind === 'hwp' ? 'hwpNoImage' : (files.some(f => /\.(heic|heif|avif)$/i.test(f.name || '')) ? 'heic' : 'image'), kind, skipped: r.skipped };
+  return Object.assign(photoPdfFiles(r.data, base), { data: r.data, base, kind, pages: r.pages, skipped: r.skipped, srcName: name, space: r.space, srcW: r.srcW });
 }
