@@ -3965,10 +3965,11 @@ function detectStaves(cv) {
     }
     if (best < W * 0.2) continue;
     const last = lines[lines.length - 1];
-    if (last && y - last.y1 <= 1) { last.y1 = y; last.l = Math.min(last.l, bs); last.r = Math.max(last.r, be); }
-    else lines.push({ y0: y, y1: y, l: bs, r: be });
+    if (last && y - last.y1 <= 1) { last.y1 = y; last.rows.push([y, best]); if (best * 0.6 > last.best) { last.l = bs; last.r = be; } else if (best > last.best * 0.6) { last.l = Math.min(last.l, bs); last.r = Math.max(last.r, be); } last.best = Math.max(last.best, best); }
+    else lines.push({ y0: y, y1: y, l: bs, r: be, best, rows: [[y, best]] });
   }
-  const ys = lines.map(l => (l.y0 + l.y1) / 2);
+  // 줄 높이: 오선만큼 긴 가로줄의 가운데 (오선에 딱 붙은 빔은 짧아서 빼요 → 붙어도 오선을 놓치지 않아요)
+  const ys = lines.map(l => { const r = l.rows.filter(([, b]) => b >= l.best * 0.6); return r.reduce((a, [y]) => a + y, 0) / r.length; });
   const staves = [];
   for (let i = 0; i + 4 < lines.length;) {
     const sp = [1, 2, 3, 4].map(k => ys[i + k] - ys[i + k - 1]);
@@ -4008,6 +4009,8 @@ function snapHead(box, x, y, sp) {
 function drawPdfSol() {
   const lay = Pdf.lay; if (!lay || !Pdf.canvases) return;
   const font = App.settings.scoreFont === 'basic' ? "'Malgun Gothic',sans-serif" : "'Yeeun','Malgun Gothic',sans-serif";
+  const mctx = document.createElement('canvas').getContext('2d');
+  const tw = (t, fs) => { mctx.font = `700 ${fs}px ${font}`; return mctx.measureText(t).width; };
   let missed = 0;
   Pdf.canvases.forEach((box, pi) => {
     let svg = box.querySelector('svg'); if (svg) svg.remove();
@@ -4015,17 +4018,23 @@ function drawPdfSol() {
     const found = box.staves || [];
     const { map, exact } = matchStaves(lay, pi, found);
     if (!exact && lay.systems.some(s => s.page === pi)) missed++;
-    const parts = [];
+    const parts = [], todo = [], placed = [];
+    box.solBoxes = placed;
     lay.items.forEach(it => {
       if (it.page !== pi || !Pdf.solStaves[it.staff]) return;
       const st = map[it.sys + ':' + it.staff]; if (!st) return;   // 어느 오선인지 모르면 안 적어요 (엉뚱한 곳에 적히지 않게)
       const sys = lay.systems[it.sys], u = st.space / 10;          // u = tenths → 픽셀
       const sw = sys.full > sys.w * 0.9 ? sys.full : sys.w;
       const x = snapHead(box, st.left + it.xr / (sw || 1) * (st.right - st.left), st.top + it.hy * u, st.space);
-      const fs = 13 * u, rowH = 13.5 * u;
+      todo.push({ it, st, x });
+    });
+    // 위 오선부터, 왼쪽부터 차례로 (먼저 적은 계이름은 다음 계이름이 피해 가요)
+    todo.sort((a, b) => a.st.top - b.st.top || a.x - b.x);
+    todo.forEach(({ it, st, x }, gi) => {
       const labels = it.pitches.map(p => solfaName(p, Pdf.solStyle));
-      const y = placeSol(box, found, st, x, it, labels, fs, rowH);
-      labels.forEach((t, k) => parts.push(`<text x="${f1(x)}" y="${f1(y + k * rowH)}" text-anchor="middle" font-family="${font}" font-size="${f1(fs)}" font-weight="700" fill="#1d4ed8" stroke-width="${f1(fs * 0.24)}">${esc(t)}</text>`));
+      const r = placeSol(box, found, st, x, it, labels, tw, placed);
+      labels.forEach((t, k) => parts.push(`<text x="${f1(r.x)}" y="${f1(r.y + k * r.rowH)}" text-anchor="middle" font-family="${font}" font-size="${f1(r.fs)}" font-weight="700" fill="#1d4ed8" stroke-width="${f1(r.fs * 0.24)}">${esc(t)}</text>`));
+      r.boxes.forEach(b => placed.push(Object.assign(b, { staff: it.staff, g: gi })));
     });
     box.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${parts.join('')}</svg>`);
   });
@@ -4053,33 +4062,79 @@ function matchStaves(lay, pi, found) {
   });
   return { map, exact: false };
 }
-/** 계이름 높이: 음표 아래 빈 곳 (꼬리 연결선·기둥·가사 같은 검은 부분을 피해서) */
-function placeSol(box, found, st, x, it, labels, fs, rowH) {
-  const u = st.space / 10, cv = box.querySelector('canvas'), W = cv.width, H = cv.height;
-  if (!box.pix) { try { box.pix = cv.getContext('2d').getImageData(0, 0, W, H).data; } catch (e) { return st.top + it.yr * u + 2 * u; } }
-  const d = box.pix;
+/** 쪽 그림의 검은 칸 누적표 (사각형 안 검은 칸 수를 바로 셀 수 있게) */
+function pdfInkTable(box) {
+  if (box.sat) return box.sat;
+  const cv = box.querySelector('canvas'), W = cv.width, H = cv.height;
+  let d; try { d = cv.getContext('2d').getImageData(0, 0, W, H).data; } catch (e) { return null; }
+  const S = new Uint32Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) {
+    let row = 0;
+    for (let x = 0, i = y * W * 4; x < W; x++, i += 4) {
+      if (d[i + 3] > 128 && d[i] + d[i + 1] + d[i + 2] < 400) row++;
+      S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + row;
+    }
+  }
+  box.sat = { S, W, H, sum(x0, y0, x1, y1) {
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(W - 1, Math.ceil(x1)); y1 = Math.min(H - 1, Math.ceil(y1));
+    if (x1 < x0 || y1 < y0) return 0;
+    const w = W + 1;
+    return S[(y1 + 1) * w + x1 + 1] - S[y0 * w + x1 + 1] - S[(y1 + 1) * w + x0] + S[y0 * w + x0];
+  } };
+  return box.sat;
+}
+/** 계이름 자리: 음표 아래에서 한 줄로 쌓은 글자 상자가 악보의 검은 부분(머리·기둥·빔·덧줄·오선·글씨)에도,
+ *  먼저 적은 계이름에도 닿지 않는 가장 가까운 곳. 자리가 모자라면 글자를 조금씩 줄여요.
+ *  → { y(첫 줄 기준선), fs, rowH, boxes:[{x0,y0,x1,y1,t}] } */
+function placeSol(box, found, st, x, it, labels, tw, placed) {
+  const u = st.space / 10, sat = pdfInkTable(box), H = box.querySelector('canvas').height;
   const want = st.top + it.yr * u + 2 * u;                                  // 기둥·꼬리 아래 (계산 자리)
-  const minY = st.top + (Math.max(40, it.hy + 6) + 13) * u;                  // 머리·오선 바로 아래
-  const dot = (u * 1.2) * (u * 1.2);                                        // 스타카토 점 하나쯤의 검은 칸 수
+  const headBottom = st.top + Math.max(40, it.hy + 5) * u;                   // 가장 낮은 머리·오선 아래 끝
   const below = found.filter(f => f.top > st.top + st.space * 4.5).map(f => f.top);
   const nextTop = below.length ? Math.min(...below) : H;
-  const tall = (labels.length - 1) * rowH;
-  const maxY = Math.min(want + 30 * u, nextTop - fs * 0.25 - tall);
-  if (maxY <= minY) return Math.max(minY, Math.min(want, maxY));
-  const hw = Math.max(...labels.map(t => [...t].reduce((a, ch) => a + (/[#♭A-G]/.test(ch) ? 0.62 : 1), 0))) * fs / 2 + u;
-  const x0 = Math.max(0, Math.round(x - hw)), x1 = Math.min(W - 1, Math.round(x + hw));
-  const ink = y => {
-    const y0 = Math.max(0, Math.round(y - fs * 0.85)), y1 = Math.min(H - 1, Math.round(y + tall + fs * 0.15));
-    let c = 0, n = 0;
-    for (let yy = y0; yy <= y1; yy++) for (let xx = x0, i = (yy * W + x0) * 4; xx <= x1; xx++, i += 4) { n++; if (d[i + 3] > 128 && d[i] + d[i + 1] + d[i + 2] < 400) c++; }
-    return { f: n ? c / n : 0, c };
-  };
-  let best = want, bc = Infinity;
-  for (let y = minY; y <= maxY; y += 1.5 * u) {
-    // 작은 점(스타카토)이라도 글자와 겹치면 크게 벌점 → 점 아래 빈 곳으로
-    const k = ink(y);
-    const c = k.f * 100 + (k.c > dot * 0.3 ? 40 : 0) + Math.abs(y - want) / u * 0.6;
-    if (c < bc) { bc = c; best = y; }
+  const above = found.filter(f => f.top < st.top - st.space * 4.5).map(f => f.top + 4 * f.space);
+  const prevBottom = above.length ? Math.max(...above) : 0;
+  const headTop = st.top + Math.min(0, it.hiy !== undefined ? it.hiy - 5 : 0) * u;   // 가장 높은 머리·오선 위 끝
+  const n = labels.length, SCALES = [1, 0.88, 0.77, 0.67, 0.6];
+  // 벌점: 글자를 줄일수록 · 옆으로 비킬수록 · 오선 위로 올릴수록 (아래 자리가 너무 좁을 때만 위로)
+  const scalePen = s => (1 - s) * 150, UP = 45;
+  let best = null;
+  for (let si = 0; si < SCALES.length; si++) {
+    const scale = SCALES[si];
+    const fs = 13 * u * scale, rowH = fs * 1.04, asc = fs * 0.8, desc = fs * 0.12, pad = u * 0.7;
+    const ws = labels.map(t => tw(t, fs));
+    const wMax = Math.max(...ws);
+    const near = placed.filter(b => b.x1 > x - wMax - st.space * 2 && b.x0 < x + wMax + st.space * 2);
+    const tall = (n - 1) * rowH;
+    // 아래: 가장 낮은 머리 밑 ~ 다음 오선 위 · 위: 가장 높은 머리 위 ~ 윗 오선 아래 (기준선은 첫 줄)
+    // 옆: 위아래 모두 자리가 없을 때만 (덧줄 많은 낮은 음 밑에 다음 줄 음표가 바로 있을 때) 음표 오른쪽·왼쪽에
+    const hiY = st.top + (it.hiy !== undefined ? it.hiy : it.hy) * u, loY = st.top + it.hy * u;
+    const NEAR = [0, -0.4, 0.4, -0.8, 0.8], SIDE = [1.7, -1.7, 2.3, -2.3];
+    const ranges = [
+      { pen: 0, offs: NEAR, y0: headBottom + asc + u, y1: nextTop - desc - tall - u, ref: want },
+      { pen: UP, offs: NEAR, y0: prevBottom + asc + u, y1: headTop - desc - tall - u, ref: headTop - desc - tall - u, opt: true },
+      { pen: 95, offs: SIDE, y0: Math.max(prevBottom + asc + u, hiY - tall), y1: Math.min(nextTop - desc - tall - u, loY + asc), ref: (hiY + loY - tall + asc) / 2, opt: true },
+    ];
+    ranges.forEach(R => {
+      if (R.opt && R.y1 < R.y0) return;
+      const yEnd = Math.max(R.y0, R.y1);
+      for (const off of R.offs) {
+        const cx = x + off * st.space;
+        for (let y = R.y0; y <= yEnd + 0.01; y += u) {
+          const bx = labels.map((t, k) => ({ x0: cx - ws[k] / 2 - pad, x1: cx + ws[k] / 2 + pad, y0: y + k * rowH - asc - pad, y1: y + k * rowH + desc + pad, t }));
+          let ink = 0, hit = 0;
+          bx.forEach(b => {
+            if (sat) ink += sat.sum(b.x0, b.y0, b.x1, b.y1);
+            near.forEach(p => { if (b.x0 < p.x1 && p.x0 < b.x1 && b.y0 < p.y1 && p.y0 < b.y1) hit++; });
+          });
+          const clean = ink <= 2 && !hit;
+          const cost = (clean ? 0 : 1000 + ink * 4 + hit * 3000) + Math.abs(y - R.ref) / u * 0.5 + (R.offs === NEAR ? Math.abs(off) * 25 : (Math.abs(off) - 1.7) * 25) + scalePen(scale) + R.pen;
+          if (!best || cost < best.cost) best = { cost, clean, y, x: cx, fs, rowH, boxes: bx };
+        }
+      }
+    });
+    // 더 줄여 봐야 벌점이 이미 더 크면 그만
+    if (best.clean && si + 1 < SCALES.length && best.cost <= scalePen(SCALES[si + 1])) break;
   }
   return best;
 }
