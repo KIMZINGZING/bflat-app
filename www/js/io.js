@@ -648,7 +648,7 @@ function omrLayout(text) {
         const low = Math.max(top + 40, yLow + 6, stemDown ? yLow + 37 : 0, !stemDown && gp.art ? yLow + 22 : 0);
         // x: 음표 머리 가운데 (default-x 는 머리 왼쪽 끝) · xr/yr: 줄(시스템)·오선 기준 상대 위치
         const x = mx0 + gp.dx + 6;
-        items.push({ page, x, y: low + 12, sys: systems.length - 1, xr: x - sys.x0, yr: low + 12 - top, hy: yLow - top, top, staff: gp.g, pitches: gp.pitches.slice().sort((a, b) => b.d - a.d) });
+        items.push({ page, x, y: low + 12, sys: systems.length - 1, xr: x - sys.x0, yr: low + 12 - top, hy: yLow - top, hiy: (8 - hi) * 5, top, staff: gp.g, pitches: gp.pitches.slice().sort((a, b) => b.d - a.d) });
       });
     });
     x0 += parseFloat(me0.getAttribute('width')) || 0;
