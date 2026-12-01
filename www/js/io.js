@@ -541,7 +541,16 @@ function importMusicXML(text) {
   s.lyrSlur = false; s._fromXml = true;   // 이음줄 안 음의 빈 가사 자리 정리 (fixIds)
   s.lyrTie = false;                       // 붙임줄·이음줄로 이어진 음 = 가사 '-' 한 자리 (fixIds → migrateLyricTies)
   if (!gotTempo) s.tempo = null;          // 파일에 빠르기가 없으면 "♩=90"을 지어내지 않아요 (재생은 90으로)
-  return fixIds(s);
+  return markEndPickup(fixIds(s));
+}
+/** 못갖춘마디로 시작한 곡의 끝 마디: 첫 마디와 합쳐 한 마디가 되면 끝 마디도 못갖춘마디로
+ *  (「Happy Birthday」 3/4: 첫 마디 1박 + 끝 마디 2박 — 맞는 악보인데 끝 마디가 "박자 안 맞음"으로 분홍색이었어요) */
+function markEndPickup(s) {
+  const ms = s.measures, last = ms[ms.length - 1];
+  if (ms.length < 2 || !ms[0].pickup || last.pickup) return s;
+  const cx = computeContexts(s), c0 = cx[0], cl = cx[cx.length - 1];
+  if (cl.status === 'short' && cl.sum > 0 && c0.cap < c0.full && c0.cap + cl.sum === cl.full && cl.st.every(x => x.status === 'empty' || x.sum === cl.sum)) last.pickup = true;
+  return s;
 }
 /**
  * 인식 결과(MusicXML)의 쪽 배치 정보로 "원래 PDF 위 어디에 계이름을 쓸지" 계산
