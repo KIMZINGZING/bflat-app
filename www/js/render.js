@@ -342,12 +342,14 @@ function measureSegs(s, c, m, nSt, tied, verses) {
     const style = s.solfa.style || 'ko';
     for (let si = 0; si < nSt; si++) {
       if (!solfaOn(s, si)) continue;
-      const byT = new Map();
+      const byT = new Map(), grL = new Map();
       evs.filter(e => e.si === si && !e.n.rest && e.n.p).forEach(e => {
         const w = Math.max(...notePitches(e.n).map(p => textW(solfaName(p, style), 12.5)));
         byT.set(e.t, Math.max(byT.get(e.t) || 0, w));
+        // 꾸밈음 계이름은 큰 계이름 왼쪽에 붙어서 그만큼 왼쪽 폭을 더 차지해요
+        if (!e.ov && e.n.gr && e.n.gr.length) grL.set(e.t, Math.max(grL.get(e.t) || 0, textW(graceSolfa(e.n, style), SOL_GR_SIZE) + 1.5));
       });
-      rowCons([...byT.entries()].map(([t, w]) => ({ t, l: w / 2, r: w / 2 })), 4);
+      rowCons([...byT.entries()].map(([t, w]) => ({ t, l: w / 2 + (grL.get(t) || 0), r: w / 2 })), 4);
     }
   }
   // 코드 이름 (맨 윗줄 위 · 왼쪽 맞춤)
@@ -523,6 +525,13 @@ function solfaName(p, style) {
   const base = style === 'abc' ? STEPS[step] : (SOLFA_BY_LANG[lang] || SOLFA_KO)[step];
   const acc = p.a > 0 ? '#'.repeat(p.a) : p.a < 0 ? '♭'.repeat(-p.a) : '';
   return base + acc;
+}
+/** 꾸밈음 계이름 (작은 글씨 · 순서대로 이어서, 영문은 사이를 띄워요) */
+const SOL_GR_SIZE = 10;
+function graceSolfa(n, style) {
+  const names = (n.gr || []).map(p => solfaName(p, style));
+  const lang = typeof I18N !== 'undefined' ? I18N.lang : 'ko';
+  return names.join(style === 'abc' || lang === 'en' ? ' ' : '');
 }
 /* ---------- 가사 줄: 절 · 후렴 ----------
  * s.verseMeta[v] = { refrain: true (후렴 줄 · 번호 없이) , only: [마디 id…] (그 줄에만 만든 절 · 가사 모드에서 그 줄에만 칸) } */
@@ -1391,6 +1400,14 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
         const sel = h.ovId ? selSet.has(h.ovId) : gg.sel;
         out.push(`<text class="sol" x="${f1(x)}" y="${f1(y0 + k * 14)}" text-anchor="middle" font-family="${solFont}" font-size="12.5" fill="${sel ? '#2563eb' : '#334155'}">${esc(solfaName(h.p, style))}</text>`);
       });
+      // 꾸밈음 계이름: 첫 줄 계이름 바로 왼쪽에 작은 글씨로 (꾸밈음 순서대로 이어서)
+      const gm = list.find(it => !it.gg.ov && it.gg.n.gr && it.gg.n.gr.length);
+      if (gm) {
+        const gTxt = graceSolfa(gm.gg.n, style);
+        const mainW = textW(solfaName(list[0].h.p, style), 12.5);
+        const sel = gm.gg.sel || (st.head && st.head.id === gm.gg.n.id && st.head.k <= -2);
+        out.push(`<text class="sol sol-gr" x="${f1(x - mainW / 2 - 1.5)}" y="${f1(y0 - 1)}" text-anchor="end" font-family="${solFont}" font-size="${SOL_GR_SIZE}" fill="${sel ? '#2563eb' : '#64748b'}">${esc(gTxt)}</text>`);
+      }
     });
   }
   // 합쳐 그린 화음 성부 음은 멜로디 음의 기둥 정보를 그대로 (이음줄 위치용)
