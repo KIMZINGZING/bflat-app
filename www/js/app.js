@@ -1149,6 +1149,11 @@ function hit(p) {
       if (dx < h.w && dy < (n.rest ? 16 : 7)) { const d = dx + dy; if (d < best) { best = d; out.note = n; out.headK = h.k; } }
     });
   });
+  // 조표 자리 (줄 맨 앞 · 줄 중간 조 바꿈) → 그 줄 조표
+  if (p.y > tops[0] - 8 && p.y < (sys.staffBottom || tops[tops.length - 1] + 4 * SP) + 8) {
+    if (sys.keyX && p.x >= sys.keyX[0] && p.x <= sys.keyX[1]) out.keySig = { mi: sys.idxs[0], si };
+    else if (out.g && out.g.keyX && p.x >= out.g.keyX[0] && p.x <= out.g.keyX[1]) out.keySig = { mi: out.g.mi, si };
+  }
   // 셈여림 글자(f, mp, cresc. …)를 누른 곳 → 그 글자가 달린 음표
   for (const i of sys.idxs) (lay.meas[i].notesGeo || []).forEach(n => {
     const b = n.dynBox;
@@ -1716,6 +1721,7 @@ function onContext(e) {
   // 이음줄·붙임줄 위 우클릭 = 지우기 메뉴 (어느 모드에서나)
   const sg = slurGrab(p); if (sg) { slurMenu(sg.id, e.clientX, e.clientY); return; }
   const h = hit(p);
+  if (h.keySig) { keySigMenu(h.keySig.mi, h.keySig.si, e.clientX, e.clientY); return; }   // 조표 위 = 그 줄 조표 바꾸기
   if (h.dyn && App.mode !== 'harm') { dynMenu(h.dyn, e.clientX, e.clientY); return; }   // 셈여림 글자 위 = 바꾸기·지우기
   if (!h.g) return;
   if (h.note) { App.lastCtx = null; noteMenu(h, e.clientX, e.clientY); return; }
@@ -1957,6 +1963,53 @@ function clefMenu(si, x, y) {
     commit(() => { S().staves[si].clef = v; if (si === 0) S().clef = v; });
     toast(isCClef(v) ? `가온음자리표를 ${v[1]}번째 줄로 옮겼어요 (음 높이는 그대로)` : '음자리표를 바꿨어요 (음 높이는 그대로)');
   }, `${nStaves() > 1 ? staffLabel(si) + ' · ' : ''}음자리표`);
+}
+/** 조표 차이(5도 수) off 가 되는 조옮김 (지금 것이 맞으면 그대로 · 아니면 흔한 악기 → 가장 가까운 반음 수) */
+function trForOff(off, cur) {
+  if (trKeyOff(cur) === off) return cur || 0;
+  const it = TRANSP_LIST.find(x => trKeyOff(x[0]) === off);
+  if (it) return it[0];
+  const r = mod(off * 7, 12);
+  return r <= 12 - r ? -r : 12 - r;
+}
+/** 조표 우클릭: 그 줄(악기)만 조표 바꾸기 (곡 전체) · 음표는 적힌 그대로(기본) 또는 소리 높이 그대로 옮기기 */
+function keySigMenu(mi, si, x, y) {
+  const s = S(), c = App.ctxs[mi], cur = ctxKey(c, si), tr0 = staffTr(s, si), mv = !!App.keyMv;
+  const items = [
+    { v: 'mv', html: `${mv ? '☑' : '☐'} ${esc(LG('음표도 옮기기 (소리 높이 그대로)', 'Also move the notes (keep the sound)', '音符も移動 (実音を保つ)'))}` },
+    { v: 'info', html: `<span class="muted">${esc(mv ? LG('조표에 맞춰 이 줄 음표를 옮겨요', 'Notes on this line are moved with the key', 'この段の音符を調号に合わせて移動')
+      : LG('적힌 음표는 그대로 · 조표와 소리만 바뀌어요', 'Written notes stay · only the key and sound change', '書かれた音符はそのまま · 調号と音だけ変わります'))}</span>`, disabled: true }, '-'];
+  for (let k = -6; k <= 6; k++) {
+    const nm = KEY_NAMES[k].split(' / ');
+    items.push({ v: 'k' + k, html: `<b class="key-g">${k ? (k > 0 ? '♯' : '♭') + Math.abs(k) : '♮'}</b><span>${esc(nm[0])}${LG('장조', ' major', '長調')} <small class="muted">${esc(nm[1])}</small></span>`, on: k === cur });
+  }
+  items.push('-');
+  if (tr0) items.push({ v: 'concert', label: LG('곡 조와 같게 (조옮김 없애기)', 'Same as the song key (no transposition)', '曲の調と同じに (移調なし)') });
+  items.push({ v: 'all', label: LG(`${mi + 1}마디부터 모든 줄의 조 바꾸기…`, `Change the key of all lines from m.${mi + 1}…`, `${mi + 1}小節から全段の調を変える…`) });
+  if (curType(s) === 'ensemble') items.push({ v: 'ens', label: LG('편성 · 조옮김 창 열기…', 'Instruments & transposition…', '編成 · 移調…') });
+  const pop = popMenu(x, y, items, v => {
+    if (v === 'mv') { App.keyMv = !mv; return keySigMenu(mi, si, x, y); }
+    if (v === 'all') return keyChangeDialog(mi);
+    if (v === 'ens') return ensembleDialog(false, true);
+    let tr;
+    if (v === 'concert') tr = 0;
+    else {
+      const k = +v.slice(1);
+      let off = mod(k - c.key, 12); if (off > 6) off -= 12;
+      tr = trForOff(off, tr0);
+    }
+    if (tr === tr0) return;
+    commit(() => {
+      const st = s.staves[si];
+      if (tr) st.tr = tr; else delete st.tr;
+      if (mv) transposeStaff(si, tr0 - tr);
+    });
+    const nk = ctxKey(App.ctxs[mi], si), want = v === 'concert' ? nk : +v.slice(1);
+    toast(nk !== want
+      ? LG(`${staffLabel(si)} 조표를 ${KEY_NAMES[nk].split(' / ')[0]}장조로 바꿨어요 (같은 소리의 다른 이름)`, `${staffLabel(si)} key set to ${KEY_NAMES[nk].split(' / ')[0]} major (enharmonic)`, `${staffLabel(si)} の調号を ${KEY_NAMES[nk].split(' / ')[0]} に変えました`)
+      : LG(`${staffLabel(si)} 조표를 ${KEY_NAMES[nk].split(' / ')[0]}장조로 바꿨어요${tr ? ` · 조옮김 ${trLabel(tr, 'ko').split(' (')[0]}` : ''}`, `${staffLabel(si)} key: ${KEY_NAMES[nk].split(' / ')[0]} major`, `${staffLabel(si)} の調号: ${KEY_NAMES[nk].split(' / ')[0]}`), 3200);
+  }, `${esc(staffLabel(si))} · ${esc(LG('조표 (이 줄만 · 곡 전체)', 'Key signature (this line only · whole score)', '調号 (この段だけ · 曲全体)'))}`);
+  pop.classList.add('key-pop');
 }
 function staffLabel(si) {
   const st = S().staves[si] || {};
