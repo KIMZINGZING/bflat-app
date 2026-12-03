@@ -98,7 +98,7 @@ function exportMusicXML(s) {
       if (i === 0 || c.keyChanged || c.timeChanged) {
         x += '<attributes>';
         if (i === 0) x += `<divisions>${TPQ}</divisions>`;
-        if (i === 0 || c.keyChanged) x += `<key><fifths>${c.key}</fifths></key>`;
+        if (i === 0 || c.keyChanged) x += `<key><fifths>${ctxKey(c, gp.a)}</fifths></key>`;   // 조옮김 악기 파트는 그 파트에 적힌 조표
         if (i === 0 || c.timeChanged) x += `<time><beats>${c.num}</beats><beat-type>${c.den}</beat-type></time>`;
         if (i === 0) {
           if (nStaff > 1) x += `<staves>${nStaff}</staves>`;
@@ -107,6 +107,9 @@ function exportMusicXML(s) {
             const cl = staffClef(s, si);
             x += cl === 'bass' ? `<clef${nb}><sign>F</sign><line>4</line></clef>` : isCClef(cl) ? `<clef${nb}><sign>C</sign><line>${cLineOf(cl)}</line></clef>` : `<clef${nb}><sign>G</sign><line>2</line></clef>`;
           }
+          // 조옮김 악기 (B♭ 클라리넷 = 2도 아래로 소리): 적힌 음 → 소리
+          const tr = staffTr(s, gp.a);
+          if (tr) { const oc = Math.trunc(tr / 12), ch = tr - oc * 12, ds = Math.round(ch * 7 / 12); x += `<transpose><diatonic>${ds}</diatonic><chromatic>${ch}</chromatic>${oc ? `<octave-change>${oc}</octave-change>` : ''}</transpose>`; }
         }
         x += '</attributes>';
       }
@@ -276,8 +279,12 @@ function importMusicXML(text) {
       const sign = txt(c, 'sign', 'G');
       clefs[num] = sign === 'F' ? 'bass' : sign === 'C' ? 'c' + Math.max(1, Math.min(5, +txt(c, 'line', 3) || 3)) : 'treble';
     });
+    // 조옮김 악기 (<transpose>: B♭ 클라리넷 chromatic -2 …) → 줄의 tr
+    const tp = pt.querySelector('attributes > transpose');
+    const tr = tp ? Math.round(+txt(tp, 'chromatic', 0) || 0) + 12 * Math.round(+txt(tp, 'octave-change', 0) || 0) : 0;
     for (let k = 1; k <= n; k++) {
       const st = { name: k === 1 ? (partNames[pt.getAttribute('id')] || '') : '', clef: clefs[k] || (k === 2 ? 'bass' : 'treble') };
+      if (tr) st.tr = tr;
       if (n > 1) st.grp = 'p' + pi;
       staves.push(st);
     }
@@ -439,7 +446,9 @@ function importMusicXML(text) {
       if (tag === 'attributes') {
         div = +txt(el, 'divisions', div);
         const f = txt(el, 'key > fifths', null);
-        if (f !== null) { if (firstAttr) { s.key = +f; key = +f; } else if (+f !== key) { m.key = +f; key = +f; } }
+        // 첫 파트가 조옮김 악기면 적힌 조표 → 곡(소리) 조로 바꿔 둬요 (다른 줄 조표는 곡 조 + 악기 차이로 그려요)
+        const fk = f === null ? null : (staves[0] && staves[0].tr ? writtenKey(+f, -staves[0].tr) : +f);
+        if (fk !== null) { if (firstAttr) { s.key = fk; key = fk; } else if (fk !== key) { m.key = fk; key = fk; } }
         const b = txt(el, 'time > beats', null);
         if (b !== null) { const bt = +txt(el, 'time > beat-type', 4); if (firstAttr) { s.time = { num: +b, den: bt }; } else if (+b !== num || bt !== den) m.time = { num: +b, den: bt }; num = +b; den = bt; }
         firstAttr = false;
