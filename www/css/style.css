@@ -173,6 +173,12 @@ body.touch .ed-ok { padding: 7px 12px; font-size: 14px; }
 .count-pop { display: grid; grid-template-columns: 1fr 1fr; min-width: 300px; }
 .count-pop .pop-title, .count-pop .pop-sep, .count-pop .pop-item[data-v="clear"] { grid-column: 1 / -1; }
 .count-pop .pop-item b { font-size: 17px; min-width: 18px; }
+.key-pop { display: grid; grid-template-columns: 1fr 1fr; min-width: 360px; }
+.key-pop .pop-title, .key-pop .pop-sep, .key-pop .pop-item:not([data-v^="k"]) { grid-column: 1 / -1; }
+.key-pop .pop-item { padding: 4px 8px; }
+.key-pop .pop-item[disabled] { cursor: default; padding-top: 0; }
+.key-pop .pop-item[disabled]:hover { background: transparent; }
+.key-pop .key-g { min-width: 30px; font-size: 15px; color: var(--blue); }
 .dyn-pop { display: grid; grid-template-columns: 1fr 1fr; min-width: 340px; }
 .dyn-pop .pop-title, .dyn-pop .pop-sep, .dyn-pop .pop-item[data-v="-"] { grid-column: 1 / -1; }
 .dyn-pop .pop-item { padding: 4px 8px; }
