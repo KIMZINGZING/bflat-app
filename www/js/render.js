@@ -83,7 +83,7 @@ function computeLayout(s, ctxs, opt) {
     const idxs = dl.idxs, li = dl.li;
     if (!idxs.length) return;
     const first = idxs[0], c0 = ctxs[first];
-    const keyN = Math.abs(c0.key);
+    const keyN = Math.max(...clefs.map((_, si) => Math.abs(ctxKey(c0, si))));   // 줄마다 조표가 다를 수 있어요 (조옮김 악기) → 가장 긴 것
     const showTime = first === 0 || c0.timeChanged;
     const clefW = clefs.some(clefWide) ? 38 : 32;
     const headerW = 6 + clefW + (keyN ? keyN * 9 + 6 : 0) + (showTime ? 24 : 0) + 2;
@@ -93,7 +93,7 @@ function computeLayout(s, ctxs, opt) {
       if (k === 0) return s.measures[i].start === 'repeatStart' ? 12 : 0;
       const c = ctxs[i];
       let w = 0;
-      if (c.keyChanged) w += (Math.abs(c.prevKey) * (Math.sign(c.prevKey) !== Math.sign(c.key) || Math.abs(c.key) < Math.abs(c.prevKey) ? 1 : 0) + Math.abs(c.key)) * 9 + 10;
+      if (c.keyChanged) w += Math.max(...clefs.map((_, si) => keyChangeW(c, si))) + 10;
       if (c.timeChanged) w += 26;
       if (s.measures[i].start === 'repeatStart') w += 12;
       return w;
@@ -271,20 +271,20 @@ function measureSegs(s, c, m, nSt, tied, verses) {
     arr.forEach(n => {
       st.push(t); const d = noteTicks(n, c.cap);
       // 임시표 자리 (대략): 조표와 다른 음 개수만큼 왼쪽에 공간
-      const nAcc = notePitches(n).filter(p => p.a !== keyAlter(c.key, mod(p.d, 7))).length;
+      const nAcc = notePitches(n).filter(p => p.a !== keyAlter(ctxKey(c, si), mod(p.d, 7))).length;
       // 점·2도 화음(옆으로 비킨 머리)도 자리를 차지해요
       const ps = notePitches(n).map(p => p.d).sort((a, b) => a - b);
       const second = ps.some((d0, q) => q && d0 - ps[q - 1] === 1);
       // 2도 화음: 기둥이 아래면 비킨 머리가 왼쪽으로 가요 → 앞 구간에서 자리 확보 (임시표처럼)
       // 꾸밈음도 앞쪽에 자리를 차지해요 (작은 음 하나에 9 · 임시표가 붙으면 7 더)
-      const grW = (n.gr && n.gr.length && !n.rest) ? 6 + n.gr.length * 9 + n.gr.filter(p => p.a !== keyAlter(c.key, mod(p.d, 7))).length * 7 : 0;
+      const grW = (n.gr && n.gr.length && !n.rest) ? 6 + n.gr.length * 9 + n.gr.filter(p => p.a !== keyAlter(ctxKey(c, si), mod(p.d, 7))).length * 7 : 0;
       evs.push({ t, d, min: 14 + ((n.ps && n.ps.length) ? 4 : 0) + (n.dots ? 6 : 0) + (second ? 10 : 0), accW: (nAcc ? 8 + nAcc * 7 : 0) + (second ? 11 : 0) + grW, ph: n.ph, si, n }); t += d;
     });
     startsSt.push(st);
     // 둘째 성부 (길이가 다른 화음 음)
     OVr(m, si).forEach(n => {
       const d = noteTicks(n, c.cap);
-      const nAcc = notePitches(n).filter(p => p.a !== keyAlter(c.key, mod(p.d, 7))).length;
+      const nAcc = notePitches(n).filter(p => p.a !== keyAlter(ctxKey(c, si), mod(p.d, 7))).length;
       evs.push({ t: n.t || 0, d, min: 14 + (n.dots ? 6 : 0), accW: nAcc ? 8 + nAcc * 7 : 0, si, n, ov: true });
     });
   }
@@ -553,6 +553,11 @@ function verseInLine(s, v, idxs) {
 }
 /** 악보 오른쪽 위에 적는 글: 작곡가 → 작사가 → 아티스트 → 찬송가 */
 function creditLines(s) { return [s.composer, s.lyricist, s.artist, s.hymn].map(x => (x || '').trim()).filter(Boolean); }
+/** 마디 중간 조 바꿈 자리 (그 줄 조표 기준 · 조옮김 악기 줄은 다를 수 있어요) */
+function keyChangeW(c, si) {
+  const pk = c.prevKeys ? c.prevKeys[si] : c.prevKey, k = ctxKey(c, si);
+  return (Math.abs(pk) * (Math.sign(pk) !== Math.sign(k) || Math.abs(k) < Math.abs(pk) ? 1 : 0) + Math.abs(k)) * 9;
+}
 /* ---------- 셈여림표 ---------- */
 const DYN_LETTERS = /^[pmfszrn]+$/;
 /** 셈여림 글자 너비 (뒤에 붙는 글자 자리) */
@@ -845,11 +850,14 @@ function renderScore(s, ctxs, lay, st) {
     }
     // 머리: 음자리표, 조표, 박자표 (줄마다)
     const c0 = ctxs[sys.idxs[0]];
+    // 조표 자리는 가장 긴 줄에 맞춰요 (조옮김 악기 줄은 조표가 달라도 박자표가 세로로 나란히)
+    const keyMax = Math.max(...tops.map((_, si) => Math.abs(ctxKey(c0, si))));
     tops.forEach((t, si) => {
-      const clef = sys.clefs[si];
+      const clef = sys.clefs[si], kk = ctxKey(c0, si);
       out.push(svgClef(clef, sys.x0 + 4, t));
       let hx = sys.x0 + (sys.clefs.some(clefWide) ? 44 : 38);
-      if (c0.key) { out.push(svgKey(c0.key, clef, hx, t)); hx += Math.abs(c0.key) * 9 + 6; }
+      if (kk) out.push(svgKey(kk, clef, hx, t));
+      if (keyMax) hx += keyMax * 9 + 6;
       if (sys.showTime) out.push(svgTime(c0.num, c0.den, hx + 10, t));
     });
     // 마디 번호
@@ -1016,7 +1024,11 @@ function drawMeasure(s, ctxs, lay, sys, i, k, out, o) {
   tops.forEach((t, si) => {
     let px = g.x + 2;
     if (m.start === 'repeatStart') px += 8;
-    if (k > 0 && c.keyChanged) { out.push(svgKeyCancel(c.prevKey, c.key, sys.clefs[si], px, t)); const cancelN = (Math.sign(c.prevKey) !== Math.sign(c.key)) ? Math.abs(c.prevKey) : Math.max(0, Math.abs(c.prevKey) - Math.abs(c.key)); px += (cancelN + Math.abs(c.key)) * 9 + 8; }
+    if (k > 0 && c.keyChanged) {
+      const pk = c.prevKeys ? c.prevKeys[si] : c.prevKey, kk = ctxKey(c, si);
+      out.push(svgKeyCancel(pk, kk, sys.clefs[si], px, t));
+      px += Math.max(...tops.map((_, q) => { const a = c.prevKeys ? c.prevKeys[q] : c.prevKey, b = ctxKey(c, q); return ((Math.sign(a) !== Math.sign(b)) ? Math.abs(a) : Math.max(0, Math.abs(a) - Math.abs(b))) + Math.abs(b); })) * 9 + 8;   // 박자표는 줄마다 나란히
+    }
     if (k > 0 && c.timeChanged) out.push(svgTime(c.num, c.den, px + 11, t));
   });
   // 세로줄 (피아노 두 줄은 이어서)
@@ -1130,7 +1142,7 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
       heads.forEach(h => {
         h.y = yOf(top, h.pos);
         const step = mod(h.p.d, 7);
-        const expect = (h.p.d in accState) ? accState[h.p.d] : keyAlter(c.key, step);
+        const expect = (h.p.d in accState) ? accState[h.p.d] : keyAlter(ctxKey(c, si), step);
         if (h.p.a !== expect && !lay.tied.into.has(n.id)) { h.acc = h.p.a; accState[h.p.d] = h.p.a; }
       });
       heads.sort((a, b) => a.pos - b.pos);
@@ -1284,7 +1296,7 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
         const xs = [];
         for (let g = gs.length - 1; g >= 0; g--) {
           const gh = gs[g];
-          const expect = keyAlter(c.key, mod(gh.p.d, 7));
+          const expect = keyAlter(ctxKey(c, si), mod(gh.p.d, 7));
           gh.acc = gh.p.a !== expect ? gh.p.a : undefined;
           xs[g] = gx; gx -= 9 + (gh.acc !== undefined ? 7 : 0);
         }
@@ -1333,7 +1345,12 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
       });
     }
     const rowDy = si === 0 ? (sys.chordDy || 0) : 0;
-    if (n.dyn) o2 += svgDyn(n.dyn, gg.x - 6, top - 26 - rowDy, col);
+    if (n.dyn) {
+      const dy0 = top - 26 - rowDy;
+      o2 += svgDyn(n.dyn, gg.x - 6, dy0, col);
+      gg.dynBox = { page: sys.page, x0: gg.x - 10, x1: gg.x - 2 + dynW(n.dyn), y0: dy0 - 15, y1: dy0 + 5 };   // 셈여림 글자 누르기 (고치기·지우기)
+      if (st.selDyn === n.id) o2 += `<rect x="${f1(gg.x - 9)}" y="${f1(dy0 - 14)}" width="${f1(dynW(n.dyn) + 6)}" height="18" rx="3" fill="none" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="3 2"/>`;
+    }
     if (n.text) o2 += `<text x="${f1(gg.x - 6 + (n.dyn ? dynW(n.dyn) + 6 : 0))}" y="${f1(top - 26 - rowDy)}" font-family="${font}" font-style="italic" font-size="14" fill="${col}">${esc(n.text)}</text>`;
     o2 += '</g>';
     out.push(o2);
