@@ -1,6 +1,6 @@
 {
- "version": "4d797b5ffc7c",
- "built": "2026-12-03 21:45",
+ "version": "64098a3f8694",
+ "built": "2026-12-03 21:53",
  "files": {
   "assets/apple-touch-icon.png": {
    "sha256": "e9aca0c2fe30a5f6300661decbd1d578c00c7c0cead84b40374e696224d6712f",
@@ -27,8 +27,8 @@
    "size": 1379
   },
   "css/style.css": {
-   "sha256": "11774e97e2863055498242272dbd725ebd9638840e6b5bffd281595aaf0236f5",
-   "size": 48773
+   "sha256": "ebbe0a1e3f9d861521948f6cd3abeababa249caf2924f7bfe7e2df680961c1b9",
+   "size": 49199
   },
   "fonts/Griun_Yeeun-Rg.ttf": {
    "sha256": "866cfc5bfb52eacf4e39059524d719775895856eb94f170bcc4f4c89b2ae1aaa",
@@ -39,8 +39,8 @@
    "size": 6602
   },
   "js/app.js": {
-   "sha256": "2012b3a094d12287a89a128081631bc1ffa305f83271054bb8cb6b74b0e69a8a",
-   "size": 449084
+   "sha256": "81a86ede78047614475e0bb351595bd98d280f5d96aaf29ea5367b1e5eb3e055",
+   "size": 453280
   },
   "js/audio.js": {
    "sha256": "1214c19929c8703b5d3c25e5ba6a14ede3023229af04b9f845fb5d4181a710cd",
@@ -75,8 +75,8 @@
    "size": 34760
   },
   "js/render.js": {
-   "sha256": "8ad722d595c6715699f85fe05e745f213c054abc9ff02d15b1fb059b6492da45",
-   "size": 93852
+   "sha256": "48aad1888b1c4dbbcce5e0cdc0b25874b775e3c820845760650b10462f2a5ca5",
+   "size": 94294
   },
   "js/vendor/pdf.min.js": {
    "sha256": "5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946",
@@ -96,10 +96,10 @@
   }
  },
  "apk": {
-  "versionCode": 3,
-  "versionName": "1.2",
+  "versionCode": 5,
+  "versionName": "1.4",
   "path": "BFlatStudio.apk",
-  "sha256": "fb4f61a4d6e63a70deb151dd5d1d9b2c54665889a77d88d2b2832d73b4fc64fc",
-  "size": 1919133
+  "sha256": "cadfdd0241d82903b884a2409dd494d604cdc7d1c8180177ae85b44edcf02099",
+  "size": 2009313
  }
 }
