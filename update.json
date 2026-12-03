@@ -1,6 +1,6 @@
 {
- "version": "e6d7b424b6ba",
- "built": "2026-12-01 22:03",
+ "version": "4d797b5ffc7c",
+ "built": "2026-12-03 21:45",
  "files": {
   "assets/apple-touch-icon.png": {
    "sha256": "e9aca0c2fe30a5f6300661decbd1d578c00c7c0cead84b40374e696224d6712f",
@@ -27,24 +27,24 @@
    "size": 1379
   },
   "css/style.css": {
-   "sha256": "f27983344867268ca5c235bea4f140714b5c140bb07ef0ed64932a0a300d16d5",
-   "size": 47070
+   "sha256": "11774e97e2863055498242272dbd725ebd9638840e6b5bffd281595aaf0236f5",
+   "size": 48773
   },
   "fonts/Griun_Yeeun-Rg.ttf": {
    "sha256": "866cfc5bfb52eacf4e39059524d719775895856eb94f170bcc4f4c89b2ae1aaa",
    "size": 1503416
   },
   "index.html": {
-   "sha256": "41e62f4480e248c2ebb6a49837fe826298b94bfa14e34f237bf9d69f7ed8a5f7",
-   "size": 6255
+   "sha256": "834c6f054554d3f18a39e768f5976e49767a8be91c9a3a3c4c4883b9b2a9af6f",
+   "size": 6602
   },
   "js/app.js": {
-   "sha256": "e9774f11f5f9ee00bdd02f2655d27c6a8fc740991ce6668459f24da3ae33f655",
-   "size": 431066
+   "sha256": "2012b3a094d12287a89a128081631bc1ffa305f83271054bb8cb6b74b0e69a8a",
+   "size": 449084
   },
   "js/audio.js": {
-   "sha256": "f6696d6b21a962872a4ec841f1f12027f7d78a4ad8183a0126eaf40823d25013",
-   "size": 15245
+   "sha256": "1214c19929c8703b5d3c25e5ba6a14ede3023229af04b9f845fb5d4181a710cd",
+   "size": 15376
   },
   "js/auth-config.js": {
    "sha256": "7e40c28a9121a9edd838a79a6c605bad0e1b6f701f9637318fa020c67333fd90",
@@ -63,20 +63,20 @@
    "size": 27935
   },
   "js/i18n.js": {
-   "sha256": "a8417dfce3462d32a1fc5c2b515106bef79efbcd31a57baa4fbd7530a3f9d3c8",
-   "size": 89538
+   "sha256": "486ff2307df3034765dea2546b1e65b71c9d4a9c25ea8b40380146042165fdc4",
+   "size": 89913
   },
   "js/io.js": {
-   "sha256": "7e3f6bc49e9a540377c2f1534c810a27fa1977fde08ce5e5bf74af2c7f9e1bf1",
-   "size": 119590
+   "sha256": "c8bc850b7f92aefff0cb991a8acb63e1b8619ea133b6c55829cfdc4691a6c2b1",
+   "size": 120600
   },
   "js/model.js": {
-   "sha256": "56e3e4eb9a7eaec2220c85c448253c21d1987eb578977bd7ce89b61e444c9fde",
-   "size": 30102
+   "sha256": "3b0331e5b7a8fa6cd6fed6b96efda438b24ea343a9c7090c258b5f33fee97e43",
+   "size": 34760
   },
   "js/render.js": {
-   "sha256": "6f583fa3530041220881d7abdbcf489b65a5264b390f8aaec8c774baac8d7b3f",
-   "size": 92614
+   "sha256": "8ad722d595c6715699f85fe05e745f213c054abc9ff02d15b1fb059b6492da45",
+   "size": 93852
   },
   "js/vendor/pdf.min.js": {
    "sha256": "5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946",
