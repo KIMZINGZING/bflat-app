@@ -75,7 +75,7 @@ const ENSEMBLE_SIZES = [[2, '2중주', '듀오'], [3, '3중주', '트리오'], [
 /** 편성 미리 정해 둔 것 (악기 이름 · 음자리표) — 이름·음자리표는 창에서 바꿀 수 있어요 */
 const ENSEMBLE_PRESETS = (() => {
   // 짧게 쓰는 악기들 · 'grand' = 큰보표(높은음 + 낮은음 두 줄: 피아노 · 하프)
-  const P = (name, clef) => ({ name, clef: clef || 'treble' });
+  const P = (name, clef) => { const p = { name, clef: clef || 'treble' }; const tr = guessTr(name); if (tr) p.tr = tr; return p; };
   const Vn = n => P(n ? 'Violin ' + n : 'Violin'), Va = n => P(n ? 'Viola ' + n : 'Viola', 'c3'), Vc = n => P(n ? 'Cello ' + n : 'Cello', 'bass');
   const Cb = P('Contrabass', 'bass'), Pno = P('Piano', 'grand'), Hp = P('Harp', 'grand'), Gtr = P('Guitar');
   const Fl = P('Flute'), Ob = P('Oboe'), Cl = P('Clarinet in B♭'), Bsn = P('Bassoon', 'bass'), Hn = P('Horn in F');
@@ -137,16 +137,45 @@ function ensembleStaves(parts) {
   const out = [];
   parts.forEach(p => {
     if (p.clef === 'grand') { out.push({ name: p.name || '', short: p.short || shortInstName(p.name), clef: 'treble', grp: 'piano' }, { name: '', short: '', clef: 'bass', grp: 'piano' }); return; }
-    out.push({ name: p.name || '', short: p.short || shortInstName(p.name), clef: p.clef || 'treble', grp: 'ens' });
+    const st = { name: p.name || '', short: p.short || shortInstName(p.name), clef: p.clef || 'treble', grp: 'ens' };
+    if (+p.tr) st.tr = +p.tr;   // 조옮김 악기
+    out.push(st);
   });
   return out;
+}
+/** 악기 이름으로 조옮김 짐작 (B♭ 클라리넷 = -2 · 알토 색소폰 = -9 · F 호른 = -7 …) · 모르면 0 */
+function guessTr(name) {
+  const t = String(name || '').toLowerCase().replace(/♭/g, 'b');
+  if (/\bin\s*c\b/.test(t)) return 0;
+  if (/bass\s*clarinet|베이스\s*클라리넷|tenor\s*sax|테너\s*색소폰/.test(t)) return -14;
+  if (/bari(tone)?\s*sax|바리톤\s*색소폰/.test(t)) return -21;
+  if (/alto\s*sax|알토\s*색소폰|alto\s*clarinet/.test(t)) return -9;
+  if (/soprano\s*sax|소프라노\s*색소폰/.test(t)) return -2;
+  if (/alto\s*flute|알토\s*플루트/.test(t)) return -5;
+  if (/english\s*horn|cor\s*anglais|잉글리시\s*호른/.test(t)) return -7;
+  if (/\bin\s*eb\b|\beb\s*clarinet|e플랫/.test(t)) return 3;
+  if (/\bin\s*a\b/.test(t)) return -3;
+  if (/\bin\s*f\b|^horn|^french horn|호른/.test(t)) return -7;
+  if (/\bin\s*bb?\b|\bbb\s|clarinet|클라리넷|trumpet|트럼펫|cornet|코넷|flugelhorn|플루겔/.test(t)) return -2;
+  if (/piccolo|피콜로|glockenspiel|글로켄/.test(t)) return 12;
+  if (/guitar|^기타|contrabass|double\s*bass|콘트라베이스/.test(t)) return -12;
+  return 0;
+}
+/** 조옮김 이름 (창에 보여 줄 짧은 이름) */
+function trLabel(tr, lang) {
+  const it = TRANSP_LIST.find(x => x[0] === (+tr || 0));
+  const k = lang === 'en' ? 2 : lang === 'ja' ? 3 : 1;
+  return it ? it[k] : `${tr > 0 ? '+' : ''}${tr}`;
 }
 /** 앙상블 악보의 오선들 → 악기들 (피아노 두 줄은 하나로) */
 function ensembleParts(staves) {
   const parts = [];
   (staves || []).forEach((st, si) => {
     if (isPianoStaff(st)) { if (si > 0 && staves[si - 1].grp === st.grp) return; parts.push({ name: st.name || 'Piano', clef: 'grand' }); return; }
-    parts.push({ name: st.name || '', clef: st.clef || 'treble' });
+    const p = { name: st.name || '', clef: st.clef || 'treble' };
+    if (+st.tr) p.tr = +st.tr;
+    p.trSet = true;   // 악보에 이미 정해진 조옮김 (이름을 바꿔도 짐작으로 덮지 않아요)
+    parts.push(p);
   });
   return parts;
 }
@@ -164,6 +193,31 @@ function shortInstName(name) {
 function isPianoStaff(st) { return !!(st && st.grp && st.grp !== 'ens'); }
 function staffCount(s) { return (s.staves && s.staves.length) || 1; }
 function staffClef(s, si) { return s.staves && s.staves[si] ? s.staves[si].clef : (s.clef || 'treble'); }
+/* ---------- 조옮김 악기 (B♭ 클라리넷 · E♭ 알토 색소폰 · F 호른 …) ----------
+ * staff.tr = 악보에 적힌 음 → 실제 소리 반음 수 (B♭ 클라리넷 = -2 · 0/없음 = C 악기)
+ * 곡 조표(s.key) = 실제 소리(콘서트) 조 · 그 줄 조표 = 곡 조표 + trKeyOff(tr) · 음표는 그 줄에 적힌 음 그대로 */
+const TRANSP_LIST = [
+  [0, 'C (조옮김 없음)', 'C (concert pitch)', 'C (移調なし)'],
+  [-2, 'B♭ (클라리넷 · 트럼펫 · 소프라노 색소폰)', 'B♭ (clarinet · trumpet · soprano sax)', 'B♭ (クラリネット · トランペット · ソプラノサックス)'],
+  [-9, 'E♭ (알토 색소폰 · 알토 클라리넷)', 'E♭ (alto sax · alto clarinet)', 'E♭ (アルトサックス)'],
+  [-7, 'F (호른 · 잉글리시 호른)', 'F (horn · English horn)', 'F (ホルン · イングリッシュホルン)'],
+  [-3, 'A (A 클라리넷)', 'A (A clarinet)', 'A (A管クラリネット)'],
+  [3, 'E♭ (E♭ 클라리넷 · 높은 음)', 'E♭ (E♭ clarinet · sounds higher)', 'E♭ (E♭クラリネット · 高い)'],
+  [-14, 'B♭ 한 옥타브 아래 (테너 색소폰 · 베이스 클라리넷)', 'B♭ + octave down (tenor sax · bass clarinet)', 'B♭ 1オクターブ下 (テナーサックス · バスクラリネット)'],
+  [-21, 'E♭ 한 옥타브 아래 (바리톤 색소폰)', 'E♭ + octave down (baritone sax)', 'E♭ 1オクターブ下 (バリトンサックス)'],
+  [-5, 'G (알토 플루트)', 'G (alto flute)', 'G (アルトフルート)'],
+  [-12, 'C 한 옥타브 아래 (기타 · 콘트라베이스 · 테너 노래)', 'C + octave down (guitar · double bass · tenor voice)', 'C 1オクターブ下 (ギター · コントラバス)'],
+  [12, 'C 한 옥타브 위 (피콜로 · 글로켄슈필)', 'C + octave up (piccolo · glockenspiel)', 'C 1オクターブ上 (ピッコロ)']];
+function staffTr(s, si) { const st = s && s.staves && s.staves[si]; return (st && +st.tr) || 0; }
+/** 조옮김 악기의 조표 차이 (5도 수): B♭ = +2 · E♭ = +3 · F = +1 · A = -3 · 옥타브만 다르면 0 */
+function trKeyOff(tr) { let r = mod(-(tr || 0) * 7, 12); if (r > 6) r -= 12; return r; }
+/** 곡 조(소리) → 그 줄에 적는 조표 (조옮김 악기면 7개를 넘지 않게 딴이름한조로) */
+function writtenKey(key, tr) {
+  const off = trKeyOff(tr); if (!off) return key;
+  let k = key + off; while (k > 6) k -= 12; while (k < -6) k += 12; return k;
+}
+/** 그 마디·그 줄의 조표 (c = computeContexts 의 마디 정보) */
+function ctxKey(c, si) { return c && c.keys && c.keys[si] !== undefined ? c.keys[si] : (c ? c.key : 0); }
 /** 그 마디·그 줄의 음표 배열 (si=0 은 m.notes) */
 function SN(m, si) {
   if (!si) return m.notes;
@@ -259,7 +313,10 @@ function computeContexts(s) {
     if (st.every(x => x.status === 'empty')) status = 'empty';
     else if (st.some(x => x.status === 'over')) status = 'over';
     else if (st.some(x => x.status !== 'ok')) status = 'short';
-    out.push({ num, den, key, prevKey, keyChanged, timeChanged, full, cap, sum, status, st, beat: 192 / den });
+    // 줄마다 조표 (조옮김 악기 줄은 곡 조와 달라요)
+    const keys = [], prevKeys = [];
+    for (let si = 0; si < nSt; si++) { const tr = staffTr(s, si); keys.push(writtenKey(key, tr)); prevKeys.push(writtenKey(prevKey, tr)); }
+    out.push({ num, den, key, prevKey, keys, prevKeys, keyChanged, timeChanged, full, cap, sum, status, st, beat: 192 / den });
   });
   return out;
 }
