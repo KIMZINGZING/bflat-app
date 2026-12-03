@@ -77,12 +77,20 @@ function curStaff() { return Math.min(App.staff || 0, nStaves() - 1); }
 function defaultPitch(si) { return { d: clefMidD(staffClef(S(), si === undefined ? curStaff() : si)), a: 0 }; }
 /** 개수만 정한 자리표 음: 높은음자리표 = 솔(G4) · 낮은음자리표 = 레(D3) · 가온음자리표 = 가운데 줄 */
 function placeholderPitch(si) { const cl = staffClef(S(), si); return cl === 'bass' ? { d: 22, a: 0 } : isCClef(cl) ? { d: clefMidD(cl), a: 0 } : { d: 32, a: 0 }; }
-function pitchAtPos(mi, pos, si) {
-  const d = bottomD(staffClef(S(), si === undefined ? curStaff() : si)) + Math.max(-10, Math.min(18, pos));
-  const c = App.ctxs[mi] || { key: S().key };
-  // 같은 마디 앞쪽 임시표 이어받기
-  return { d, a: keyAlter(c.key, mod(d, 7)) };
+/** 그 마디·그 줄의 조표 (조옮김 악기 줄은 곡 조와 달라요) */
+function keyAt(mi, si) {
+  if (si === undefined || si === null) si = curStaff();
+  const c = App.ctxs[mi];
+  return c ? ctxKey(c, si) : writtenKey(S().key, staffTr(S(), si));
 }
+function pitchAtPos(mi, pos, si) {
+  if (si === undefined) si = curStaff();
+  const d = bottomD(staffClef(S(), si)) + Math.max(-10, Math.min(18, pos));
+  // 같은 마디 앞쪽 임시표 이어받기
+  return { d, a: keyAlter(keyAt(mi, si), mod(d, 7)) };
+}
+/** 고른 음 미리 듣기·재생: 조옮김 악기 줄은 실제 소리로 */
+function soundMidi(p, si) { return pitchMidi(p) + staffTr(S(), si || 0); }
 function setPlayStart(mi, t) { App.playStart = { m: mi, t: t || 0 }; }
 function removeSlursFor(ids) { const set = new Set(ids); S().slurs = S().slurs.filter(x => !set.has(x.a) && !set.has(x.b)); }
 
@@ -96,7 +104,7 @@ function render() {
   // 한 줄에 다 안 들어가면(마디 여백을 줄여도 음표·가사·계이름이 겹치면) 그 줄을 나눠요
   //  (조옮김으로 ♭·♯ 계이름이 넓어졌을 때, 계이름을 켰을 때, 음표를 많이 넣었을 때)
   if (!App.blank && App.lay.systems.some(sy => sy.overflow && sy.idxs.length > 1 && !sy.packed) && refitLines(s, lopt)) App.lay = computeLayout(s, App.ctxs, lopt);
-  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, slurHandleR: isTouchUI() ? Math.max(6, 8 / App.zoom) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
+  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, slurHandleR: isTouchUI() ? Math.max(6, 8 / App.zoom) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
   const pages = App.blank ? [] : renderScore(s, App.ctxs, App.lay, st);
   const z = App.zoom;
   // 열려 있는 코드·가사 입력칸은 다시 그려도 그대로 (마우스가 다른 마디로 가도 쓰던 글이 안 사라져요)
@@ -141,7 +149,7 @@ function updateStatus() {
   const triB = $('#bTri'); if (triB) triB.classList.toggle('on', has && ns.every(x => x.n.tri));
   const grB = $('#bGrace'); if (grB) grB.classList.toggle('on', has && ns.every(x => x.n.gr && x.n.gr.length));
   const pn = ns.filter(x => !x.n.rest && x.n.p);
-  $$('[data-acc]').forEach(b => b.classList.toggle('on', pn.length > 0 && pn.every(x => x.n.p.a === +b.dataset.acc && (+b.dataset.acc !== 0 || keyAlter(App.ctxs[x.mi].key, mod(x.n.p.d, 7)) !== 0))));
+  $$('[data-acc]').forEach(b => b.classList.toggle('on', pn.length > 0 && pn.every(x => x.n.p.a === +b.dataset.acc && (+b.dataset.acc !== 0 || keyAlter(keyAt(x.mi, x.si), mod(x.n.p.d, 7)) !== 0))));
   const dynS = $('#selDyn'); if (dynS) { dynS.disabled = !has; dynS.value = has && ns[0] && ns[0].n.dyn ? ns[0].n.dyn : ''; }
   const wb = $('#bWrite'); if (wb) { wb.classList.toggle('on', App.write); wb.innerHTML = `✎ 쓰기 모드 ${App.write ? '켬' : '끔'}`; }
   const tb = $('#bTieToggle'); if (tb) { const sl = S().slurs.find(x => x.id === App.selSlur); tb.disabled = !sl; tb.textContent = sl && sl.type === 'tie' ? '이음줄로 바꾸기' : '붙임줄로 바꾸기'; }
@@ -300,8 +308,8 @@ function toggleRest() {
 function previewSel() {
   const x = selNotes()[0];
   if (!x || !x.n.p || x.n.rest) return;
-  if (App.head && App.head.id === x.n.id) { const p = headPitch(x.n, App.head.k); if (p) Player.preview(pitchMidi(p), App.settings); return; }
-  notePitches(x.n).forEach(p => Player.preview(pitchMidi(p), App.settings));
+  if (App.head && App.head.id === x.n.id) { const p = headPitch(x.n, App.head.k); if (p) Player.preview(soundMidi(p, x.si), App.settings); return; }
+  notePitches(x.n).forEach(p => Player.preview(soundMidi(p, x.si), App.settings));
 }
 /* ----- 화음 ----- */
 /** k = -1 이면 원래 음, 0.. 이면 얹은 음, -2 이하면 꾸밈음 (-2 = 첫 꾸밈음, -3 = 둘째 …) */
@@ -312,9 +320,9 @@ function toggleGrace() {
   const ns = selNotes().filter(x => !x.n.rest && x.n.p);
   if (!ns.length) { toast('꾸밈음은 음표에만 붙일 수 있어요 · 음표를 먼저 고르세요'); return; }
   const all = ns.every(x => x.n.gr && x.n.gr.length);
-  commit(() => ns.forEach(({ n, mi }) => {
+  commit(() => ns.forEach(({ n, mi, si }) => {
     if (all) delete n.gr;
-    else if (!(n.gr && n.gr.length)) { const d = Math.min(63, n.p.d + 1); n.gr = [{ d, a: keyAlter(App.ctxs[mi].key, mod(d, 7)) }]; }
+    else if (!(n.gr && n.gr.length)) { const d = Math.min(63, n.p.d + 1); n.gr = [{ d, a: keyAlter(keyAt(mi, si), mod(d, 7)) }]; }
     n.edited = true;
   }));
   // 하나만 골랐으면 바로 꾸밈음 높이를 고칠 수 있게 그 머리를 골라 둬요
@@ -396,7 +404,7 @@ function harmPlace(d) {
 }
 /** 새 화음 음의 처음 높이: 그 자리 멜로디 가장 낮은 음의 3도 아래 */
 function harmDefaultPitch(mi, si, t) {
-  const mel = melodyAt(mi, si, t), key = App.ctxs[mi].key;
+  const mel = melodyAt(mi, si, t), key = keyAt(mi, si);
   if (mel && !mel.rest && mel.p) { const low = notePitches(mel).reduce((a, q) => q.d < a.d ? q : a); const nd = Math.max(7, low.d - 2); return { d: nd, a: keyAlter(key, mod(nd, 7)) }; }
   return defaultPitch(si);
 }
@@ -436,7 +444,7 @@ function harmDot() {
 function harmPitch(dir, kind, letter) {
   const hc = App.hc; const ex = hc && harmAt(hc.mi, hc.si, hc.t);
   if (!ex) { toast('멜로디는 잠겨 있어요 · 이 자리에 화음 음을 먼저 넣으세요'); return; }
-  const key = App.ctxs[hc.mi].key;
+  const key = keyAt(hc.mi, hc.si);
   // 쉼표면 높이 키 = 다시 음으로
   if (ex.rest || !ex.p) { commit(() => { ex.rest = false; if (!ex.p) ex.p = harmDefaultPitch(hc.mi, hc.si, hc.t); }); if (!letter) return setHC(hc.mi, hc.si, hc.t); }
   const shift = p => {
@@ -461,7 +469,7 @@ function harmAddTone() {
   const hc = App.hc; const ex = hc && harmAt(hc.mi, hc.si, hc.t);
   if (!ex) { toast('이 자리에 화음 음이 없어요'); return; }
   if (ex.rest || !ex.p) { toast('쉼표에는 음을 더할 수 없어요 · ↑↓ 나 0 으로 먼저 음으로 바꾸세요'); return; }
-  const key = App.ctxs[hc.mi].key;
+  const key = keyAt(hc.mi, hc.si);
   const low = notePitches(ex).reduce((a, q) => q.d < a.d ? q : a);
   const nd = Math.max(7, low.d - 2);
   commit(() => ex.ps = (ex.ps || []).concat([{ d: nd, a: keyAlter(key, mod(nd, 7)) }]));
@@ -484,7 +492,7 @@ function moveStep(dir, kind) {
   const ok = editNotes((n, x) => {
     if (n.rest) { n.rest = false; if (!n.p) n.p = defaultPitch(x.si); return; }
     if (!n.p) n.p = defaultPitch(x.si);
-    const key = App.ctxs[x.mi].key;
+    const key = keyAt(x.mi, x.si);
     // 화음의 한 음만 고른 상태면 그 음만, 아니면 화음 전체를 함께
     // (음표 전체를 옮기면 꾸밈음도 같이)
     const ks = (hd && hd.id === n.id) ? [hd.k] : [-1].concat((n.ps || []).map((_, k) => k), (n.gr || []).map((_, g) => -2 - g));
@@ -510,7 +518,7 @@ function setAccidental(a) {
   const all = ns.every(x => heads(x.n).every(k => { const p = headPitch(x.n, k); return !p || p.a === a; }));
   const ok = editNotes((n, x) => {
     if (n.rest || !n.p) return;
-    const key = App.ctxs[x.mi].key;
+    const key = keyAt(x.mi, x.si);
     heads(n).forEach(k => { const p = headPitch(n, k); if (p) setHeadPitch(n, k, { d: p.d, a: all ? keyAlter(key, mod(p.d, 7)) : a }); });
   });
   if (ok) previewSel();
@@ -652,7 +660,7 @@ function setLetter(L) {
   const hd = App.head;
   const ok = editNotes((n, x) => {
     const step = STEPS.indexOf(L);
-    const key = App.ctxs[x.mi].key;
+    const key = keyAt(x.mi, x.si);
     const k = (hd && hd.id === n.id) ? hd.k : -1;
     const cur = headPitch(n, k);
     let ref = cur ? cur.d : defaultPitch(x.si).d;
@@ -767,7 +775,7 @@ function addToEmptyMeasure(mi, kind, letter) {
   else {
     let p = defaultPitch(si);
     if (letter) {
-      const step = STEPS.indexOf(letter), key = App.ctxs[mi].key;
+      const step = STEPS.indexOf(letter), key = keyAt(mi, si);
       const prevN = [...S().measures.slice(0, mi)].reverse().flatMap(x => [...SNr(x, si)].reverse()).find(x => x.p && !x.rest);
       const ref = prevN ? prevN.p.d : defaultPitch(si).d;
       let best = null;
@@ -851,7 +859,18 @@ function addSlurNext(type) {
   } else commit(() => S().slurs.push({ id: uid(), a: first.id, b: target.id, type: 'slur' }));
 }
 function toggleArt(k) { if (!App.sel.length) return; const all = selNotes().every(x => (x.n.art || []).includes(k)); editNotes(n => { n.art = (n.art || []).filter(a => a !== k); if (!all) n.art.push(k); }); }
-function setDyn(v) { editNotes(n => { n.dyn = v === '-' ? '' : v; }); }
+function setDyn(v) { editNotes(n => { n.dyn = v === '-' ? '' : v; }); if (v === '-') App.selDyn = null; }
+/** 악보의 셈여림 글자를 눌렀을 때: 그 음표를 고르고 바꾸기·지우기 메뉴 */
+function dynMenu(g, x, y) {
+  App.sel = [g.id]; App.anchor = g.id; App.head = null; App.selMeasures = []; App.selSlur = null; App.selHp = null;
+  App.staff = g.si; App.selDyn = g.id;
+  render();
+  const cur = g.n.dyn;
+  const items = [{ v: '-', html: `🗑 ${esc(LG('셈여림 지우기', 'Remove dynamic', '強弱を削除'))} <kbd>Delete</kbd>` }, '-'];
+  DYN_GROUPS.forEach(([, list], gi) => { if (gi) items.push('-'); list.forEach(([d, ko, en, ja]) => items.push({ v: d, html: `<b class="dyn-g">${esc(d)}</b><span class="muted">${esc(LG(ko, en, ja))}</span>`, on: d === cur })); });
+  const pop = popMenu(x, y, items, v => setDyn(v), `${g.mi + 1}${LG('마디', ' · m', '小節')} · ${LG('셈여림', 'Dynamic', '強弱')} <b>${esc(cur)}</b>`);
+  pop.classList.add('dyn-pop');
+}
 function editText() {
   const ns = selNotes(); if (!ns.length) return;
   askText('템포·표현 글자', '예) rit., a tempo, Swing, ♩=100 (♩=숫자를 쓰면 재생 빠르기도 바뀌어요)', ns[0].n.text || '', v => editNotes(n => { n.text = v; }));
@@ -1034,6 +1053,21 @@ function transposeMeasures(from, to, semis, dSteps) {
     m.chords.forEach(c => c.name = transposeChordName(c.name, dSteps, semis));
   }
 }
+/** 한 줄(si)의 음표만 반음 semis 만큼 옮기기 (조옮김 악기로 바꿀 때 · 코드 이름은 그대로) */
+function transposeStaff(si, semis) {
+  const dSteps = Math.round(semis * 7 / 12);
+  const tr = p => {
+    const target = pitchMidi(p) + semis, nd = p.d + dSteps;
+    const a = target - pitchMidi({ d: nd, a: 0 });
+    return Math.abs(a) > 2 ? midiToPitch(target, 0) : { d: nd, a };
+  };
+  S().measures.forEach(m => SNr(m, si).concat(OVr(m, si)).forEach(n => {
+    if (!n.p) return;
+    n.p = tr(n.p);
+    if (n.ps) n.ps = n.ps.map(tr);
+    if (n.gr) n.gr = n.gr.map(tr);
+  }));
+}
 function keyInterval(f0, f1, dir) {
   let semis = mod(7 * (f1 - f0), 12), d = mod(4 * (f1 - f0), 7);
   if (dir === 'down' || (dir === 'near' && semis > 6)) { if (semis > 0) { semis -= 12; d -= 7; } }
@@ -1114,6 +1148,11 @@ function hit(p) {
       const dx = Math.abs(h.x - p.x), dy = Math.abs(h.y - p.y);
       if (dx < h.w && dy < (n.rest ? 16 : 7)) { const d = dx + dy; if (d < best) { best = d; out.note = n; out.headK = h.k; } }
     });
+  });
+  // 셈여림 글자(f, mp, cresc. …)를 누른 곳 → 그 글자가 달린 음표
+  for (const i of sys.idxs) (lay.meas[i].notesGeo || []).forEach(n => {
+    const b = n.dynBox;
+    if (b && p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1) out.dyn = n;
   });
   const top = tops[si], bot = top + 4 * SP;
   if (p.y > tops[0] - 8 && p.y < (sys.staffBottom || bot) + 8) for (const i of sys.idxs) { const m = lay.meas[i]; if (Math.abs(p.x - (m.x + m.w)) < 6) out.bar = i; }
@@ -1395,6 +1434,9 @@ function onMouseDown(e) {
   e.preventDefault();
   closeEditors();
   const h = hit(p);
+  // 셈여림 글자(f, mp, cresc. …) 누르기 = 그 음표 고르기 + 바꾸기·지우기 메뉴 (Delete = 지우기)
+  if (h.dyn && (App.mode === 'note' || App.mode === 'slur') && !(App.mode === 'note' && App.write && h.note)) { dynMenu(h.dyn, e.clientX, e.clientY); return; }
+  if (App.selDyn) App.selDyn = null;
   // 줄 맨 앞 음자리표를 누르면 음자리표 바꾸기 (가온음자리표는 줄 위치 옮기기)
   if (h.sys && h.header && p.x < h.sys.x0 + 36 && h.zone === 'staff') { clefMenu(h.si || 0, e.clientX, e.clientY); return; }
   // 악상기호 탭: 크레셴도·데크레셴도 잡기 (끝 ○ = 길이 · 가운데 = 통째로 옮기기)
@@ -1544,7 +1586,7 @@ function onMouseMove(e) {
     d.moved = true;
     d.orig.forEach(o => {
       const f = findNote(o.id); if (!f || !o.p) return;
-      const key = App.ctxs[f.mi].key;
+      const key = keyAt(f.mi, f.si);
       const mv = q => { const nd = Math.max(7, Math.min(63, q.d + steps)); return { d: nd, a: keyAlter(key, mod(nd, 7)) }; };
       if (d.head && d.head.id === o.id && d.head.k >= 0) { f.n.ps[d.head.k] = mv(o.ps[d.head.k]); }
       else if (d.head && d.head.id === o.id && d.head.k <= -2) { if (o.gr && f.n.gr) f.n.gr[-2 - d.head.k] = mv(o.gr[-2 - d.head.k]); }
@@ -1674,6 +1716,7 @@ function onContext(e) {
   // 이음줄·붙임줄 위 우클릭 = 지우기 메뉴 (어느 모드에서나)
   const sg = slurGrab(p); if (sg) { slurMenu(sg.id, e.clientX, e.clientY); return; }
   const h = hit(p);
+  if (h.dyn && App.mode !== 'harm') { dynMenu(h.dyn, e.clientX, e.clientY); return; }   // 셈여림 글자 위 = 바꾸기·지우기
   if (!h.g) return;
   if (h.note) { App.lastCtx = null; noteMenu(h, e.clientX, e.clientY); return; }
   if (isTouchUI()) return;   // 휴대폰·태블릿: 마디 메뉴는 두 번 탭으로
@@ -2480,9 +2523,25 @@ function ensembleDialog(startup, edit, keepParts) {
     return `<div class="seg ens-clefs">${[['treble', '𝄞', '높은음', '높은음자리표'], ['bass', '𝄢', '낮은음', '낮은음자리표'], ['c', '𝄡', '가온음', '가온음자리표'], ['grand', '𝄞𝄢', '큰보표', '피아노·하프: 높은음 + 낮은음 두 줄']].map(([v, g, t, tip]) => `<button type="button" class="chip${base === v ? ' on' : ''}" data-eclef="${k}:${v}" title="${tip}"><span class="mus">${g}</span> ${t}</button>`).join('')}` +
       `<select class="inp ens-cline" data-ecline="${k}" title="가온음자리표가 놓이는 줄 (아래에서부터)"${base === 'c' ? '' : ' hidden'}>${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${isCClef(clef) && cLineOf(clef) === n ? ' selected' : (!isCClef(clef) && n === 3 ? ' selected' : '')}>${n}번째 줄 · ${C_CLEF_NAMES[n].replace(' (가운데)', '')}</option>`).join('')}</select></div>`;
   };
-  const rowsHtml = () => parts.map((p, k) => `<div class="ens-row"><span class="ens-no">${k + 1}</span>
+  const lang = (typeof I18N !== 'undefined' && I18N.lang) || 'ko';
+  // 조옮김 고르기 (B♭ · E♭ · F …) — 큰보표(피아노·하프)는 조옮김 없음
+  const trOpts = tr => {
+    const list = TRANSP_LIST.slice();
+    if (!list.some(x => x[0] === (+tr || 0))) list.push([+tr, `${tr > 0 ? '+' : ''}${tr}`, `${tr > 0 ? '+' : ''}${tr}`, `${tr > 0 ? '+' : ''}${tr}`]);
+    return list.map(x => `<option value="${x[0]}"${x[0] === (+tr || 0) ? ' selected' : ''}>${esc(trLabel(x[0], lang) || x[1])}</option>`).join('');
+  };
+  const trNote = (p) => {
+    if (p.clef === 'grand') return LG('큰보표 · 조옮김 없음', 'Grand staff · concert pitch', '大譜表 · 移調なし');
+    const off = trKeyOff(p.tr);
+    const keyTxt = !off ? LG('조표: 곡 조 그대로', 'Key: same as the song', '調号: 曲の調のまま')
+      : off > 0 ? LG(`조표: 곡 조보다 ♯ ${off}개 더 (곡이 C장조면 ${KEY_NAMES[off].split(' / ')[0]}장조)`, `Key: ${off} more ♯ (C major → ${KEY_NAMES[off].split(' / ')[0]} major)`, `調号: ♯ ${off}つ多い (ハ長調 → ${KEY_NAMES[off].split(' / ')[0]})`)
+        : LG(`조표: 곡 조보다 ♭ ${-off}개 더 (곡이 C장조면 ${KEY_NAMES[off].split(' / ')[0]}장조)`, `Key: ${-off} more ♭ (C major → ${KEY_NAMES[off].split(' / ')[0]} major)`, `調号: ♭ ${-off}つ多い (ハ長調 → ${KEY_NAMES[off].split(' / ')[0]})`);
+    return keyTxt + (+p.tr ? ' · ' + LG(`소리는 적힌 음보다 반음 ${Math.abs(p.tr)}개 ${p.tr < 0 ? '낮게' : '높게'}`, `sounds ${Math.abs(p.tr)} semitones ${p.tr < 0 ? 'lower' : 'higher'} than written`, `実音は記譜より半音${Math.abs(p.tr)}つ${p.tr < 0 ? '低い' : '高い'}`) : '');
+  };
+  const rowsHtml = () => parts.map((p, k) => `<div class="ens-item"><div class="ens-row"><span class="ens-no">${k + 1}</span>
       <input class="inp ens-name" data-ename="${k}" value="${esc(p.name)}" placeholder="악기 이름 (예: Violin, 클라리넷)">
-      ${clefBtns(k, p.clef)}</div>`).join('');
+      ${clefBtns(k, p.clef)}</div>
+      <div class="ens-tr"${p.clef === 'grand' ? ' hidden' : ''}><span class="mini">${LG('조옮김', 'Transposition', '移調')}</span><select class="inp" data-etr="${k}" title="${esc(LG('조옮김 악기 — 악기마다 조표가 달라져요 (B♭ 클라리넷 = 곡 조보다 ♯ 2개 더). 재생은 실제 소리로 해요.', 'Transposing instrument — each part gets its own key signature (B♭ clarinet = 2 more sharps). Playback uses the sounding pitch.', '移調楽器 — パートごとに調号が変わります。再生は実音です。'))}">${trOpts(p.tr)}</select><span class="muted small" data-etrnote="${k}">${esc(trNote(p))}</span></div></div>`).join('');
   const sizeOf = () => parts.length;
   const presetOpts = () => `<option value="">미리 정한 편성 고르기…</option>` + ENSEMBLE_PRESETS.filter(p => p.n === sizeOf()).map(p => `<option value="${ENSEMBLE_PRESETS.indexOf(p)}">${esc(p.label)}</option>`).join('');
   const loss = () => edit ? typeLoss(s0, 'ensemble', ensembleStaffN(parts)) : 0;
@@ -2492,6 +2551,8 @@ function ensembleDialog(startup, edit, keepParts) {
   <div class="chips ens-size">${ENSEMBLE_SIZES.map(([n, a, b]) => `<button type="button" class="chip${n === parts.length ? ' on' : ''}" data-esize="${n}"><b>${a}</b> ${b}</button>`).join('')}</div>
   <label class="fld">편성<select class="inp" id="ePreset">${presetOpts()}</select></label>
   <div class="ens-list" id="eRows">${rowsHtml()}</div>
+  <p class="muted small" style="margin:-4px 0 8px">${LG('조옮김 악기(B♭ 클라리넷 · E♭ 알토 색소폰 · F 호른 …)는 줄마다 조표가 달라져요. 다음 단계의 "조표"는 실제 소리(C 악기) 기준이에요. 재생도 실제 소리로 해요.', 'Transposing instruments (B♭ clarinet, E♭ alto sax, F horn …) get their own key signature. The "Key" on the next step is the sounding (concert) key, and playback uses the sounding pitch.', '移調楽器(B♭クラリネット · E♭アルトサックス · Fホルン …)はパートごとに調号が変わります。次の「調号」は実音(C楽器)基準です。')}</p>
+  ${edit ? `<label class="chk" id="eMvRow" hidden><input type="checkbox" id="eMv"> ${LG('조옮김을 바꾼 줄의 음표도 함께 옮기기 (소리 높이 그대로) — 끄면 악보에 적힌 음은 그대로 두고 조표·소리만 바꿔요', 'Also move the notes of changed parts (keep the sounding pitch) — off = keep the written notes, change only key signature and sound', '移調を変えたパートの音符も移動 (実音を保つ) — オフ = 書かれた音はそのまま')}</label>` : ''}
   <p class="warn" id="eLoss" hidden></p>
   <div class="modal-btns"><button class="btn" id="eBack">← 종류 다시 고르기</button><span class="grow"></span>${startup ? '' : '<button class="btn" data-close>취소</button>'}<button class="btn primary" id="eNext">다음 → ${edit ? '곡 정보' : '제목·박자·조'}</button></div>`, md => {
     const redraw = () => {
@@ -2499,16 +2560,37 @@ function ensembleDialog(startup, edit, keepParts) {
       $('#ePreset', md).innerHTML = presetOpts();
       $$('[data-esize]', md).forEach(b => b.classList.toggle('on', +b.dataset.esize === parts.length));
       const l = loss(); const w = $('#eLoss', md); w.hidden = !l; w.textContent = l ? `줄이 줄어서 아래쪽 줄의 음표 ${l}개가 사라져요.` : '';
-      wire();
+      wire(); updMv();
     };
+    const showTr = k => {
+      const p = parts[k], sel = $(`[data-etr="${k}"]`, md), note = $(`[data-etrnote="${k}"]`, md);
+      if (sel) { sel.innerHTML = trOpts(p.tr); sel.closest('.ens-tr').hidden = p.clef === 'grand'; }
+      if (note) note.textContent = trNote(p);
+      updMv();
+    };
+    // 곡 정보에서 조옮김을 바꾼 줄이 있으면: 음표도 옮길지 (소리 높이 그대로) 묻기
+    const trChanged = () => edit && fromScore && parts.some((p, k) => fromScore[k] && (+p.tr || 0) !== (+fromScore[k].tr || 0));
+    const updMv = () => { const r = $('#eMvRow', md); if (r) r.hidden = !trChanged(); };
     const wire = () => {
-      $$('[data-ename]', md).forEach(inp => inp.addEventListener('input', () => { parts[+inp.dataset.ename].name = inp.value; }));
+      $$('[data-ename]', md).forEach(inp => inp.addEventListener('input', () => {
+        const k = +inp.dataset.ename, p = parts[k];
+        p.name = inp.value;
+        // 조옮김을 직접 고르지 않았으면 이름으로 짐작 (Clarinet in B♭ → B♭ · Alto Sax → E♭ …)
+        if (!p.trSet && p.clef !== 'grand') { const g = guessTr(p.name); if (g !== (+p.tr || 0)) { if (g) p.tr = g; else delete p.tr; showTr(k); } }
+      }));
+      $$('[data-etr]', md).forEach(sel => sel.addEventListener('change', () => {
+        const k = +sel.dataset.etr, p = parts[k], v = +sel.value;
+        if (v) p.tr = v; else delete p.tr;
+        p.trSet = true; showTr(k);
+      }));
       $$('[data-eclef]', md).forEach(b => b.addEventListener('click', () => {
         const [k, v] = b.dataset.eclef.split(':');
         const sel = $(`[data-ecline="${k}"]`, md);
         parts[+k].clef = v === 'c' ? 'c' + (sel ? sel.value : 3) : v;
+        if (v === 'grand') delete parts[+k].tr;
         $$(`[data-eclef^="${k}:"]`, md).forEach(x => x.classList.toggle('on', x === b));
         if (sel) sel.hidden = v !== 'c';
+        showTr(+k);
       }));
       $$('[data-ecline]', md).forEach(sel => sel.addEventListener('change', () => { parts[+sel.dataset.ecline].clef = 'c' + sel.value; }));
     };
@@ -2526,7 +2608,14 @@ function ensembleDialog(startup, edit, keepParts) {
     $('#ePreset', md).addEventListener('change', e => { const p = ENSEMBLE_PRESETS[+e.target.value]; if (p) { parts = clone(p.parts); redraw(); } });
     $('#eBack', md).addEventListener('click', () => scoreTypeDialog(startup, edit));
     $('#eNext', md).addEventListener('click', () => {
-      parts = parts.map((p, k) => ({ name: (p.name || '').trim() || `Part ${k + 1}`, clef: p.clef || 'treble' }));
+      const mv = !!($('#eMv', md) && $('#eMv', md).checked && trChanged());
+      parts = parts.map((p, k) => {
+        const o = { name: (p.name || '').trim() || `Part ${k + 1}`, clef: p.clef || 'treble' };
+        if (+p.tr && o.clef !== 'grand') o.tr = +p.tr;
+        if (p.trSet) o.trSet = true;
+        if (mv) o.keepSound = true;
+        return o;
+      });
       newScoreDialog(startup, 'ensemble', edit, parts);
     });
   }, 'ens-modal', startup);
@@ -2542,6 +2631,31 @@ function clefChooser(type, clef) {
     ${withC ? `<div class="cline-row"${base === 'c' ? '' : ' hidden'}><span class="muted small">가온음자리표 위치 (처음엔 가운데 · 나중에 악보의 음자리표를 눌러 옮길 수 있어요)</span>
       <div class="seg cline">${[1, 2, 3, 4, 5].map(n => `<button type="button" class="chip${n === line ? ' on' : ''}" data-cline="${n}">${n}번째 줄<small> ${C_CLEF_NAMES[n].replace(' (가운데)', '')}</small></button>`).join('')}</div></div>` : ''}`;
 }
+/** 곡 정보에서 조옮김만 바꿨을 때 (음표는 적힌 그대로): 모든 줄이 똑같이 바뀌면 곡(소리) 조를 그만큼 옮겨서
+ *  줄마다 적힌 조표가 그대로 남게 해요 (예: 불러온 클라리넷 2중주를 두 줄 다 B♭ 로 → 조표 ♭2 그대로 · 소리는 A♭장조)
+ *  → 옮길 5도 수 (0 = 그대로) */
+function ensKeyShift(s0, parts) {
+  if (!s0 || !parts || parts.some(p => p.keepSound)) return 0;
+  const st = ensembleStaves(parts);
+  if (st.length !== staffCount(s0)) return 0;
+  const ds = st.map((x, si) => trKeyOff(x.tr) - trKeyOff(staffTr(s0, si)));
+  return ds.every(d => d === ds[0]) ? ds[0] : 0;
+}
+function shiftKey(k, d) { k -= d; while (k > 7) k -= 12; while (k < -7) k += 12; return k; }
+/** 줄마다 적힌 조표 미리 보기 (조옮김 악기가 있을 때) */
+function ensKeyPreview(parts, key) {
+  const st = ensembleStaves(parts);
+  if (!st.some(x => +x.tr)) return '';
+  const seen = new Set();
+  return st.map((x, si) => {
+    if (x.grp === 'piano' && !x.name) return '';
+    const wk = writtenKey(key, x.tr), nm = x.name || `${si + 1}`;
+    if (seen.has(nm)) return ''; seen.add(nm);
+    const kn = KEY_NAMES[wk].split(' / ')[0] + LG('장조', ' major', '長調') + (wk ? ` (${wk > 0 ? '♯' : '♭'}${Math.abs(wk)})` : '');
+    const lang = (typeof I18N !== 'undefined' && I18N.lang) || 'ko';
+    return `<span><b>${esc(nm)}</b> ${esc(kn)}${+x.tr ? ` <small>· ${esc(trLabel(x.tr, lang).split(' (')[0])}</small>` : ''}</span>`;
+  }).join('');
+}
 /** 2단계: 악보 설정 (새 악보 / 곡 정보 고치기 같은 화면) */
 function newScoreDialog(startup, type, edit, parts) {
   type = type || 'single';
@@ -2555,12 +2669,16 @@ function newScoreDialog(startup, type, edit, parts) {
     inst: (s0.staves[0] && s0.staves[0].name && cur !== 'grand') ? s0.staves[0].name : (type === 'voicePiano' ? 'Voice' : 'Instrument')
   } : { title: '', comp: '', lyr: '', artist: '', hymn: '', num: 4, den: 4, mpl: 4, lines: 4, key: 0, tempo: 90, term: tempoTerm(90), ll: 1, clef: 'treble', inst: type === 'voicePiano' ? 'Voice' : 'Instrument' };
   if (type === 'voicePiano' && isCClef(v.clef)) v.clef = 'treble';
+  // 조옮김만 바꾼 경우 (음표는 적힌 그대로): 적힌 조표가 그대로 남도록 곡(소리) 조를 미리 옮겨 보여 줘요
+  const kShift = edit && ens ? ensKeyShift(s0, parts) : 0;
+  if (kShift) v.key = shiftKey(v.key, kShift);
+  const anyTr = ens && parts.some(p => +p.tr);
   const loss = edit && (type !== cur || (ens && ensembleStaffN(parts) < staffCount(s0))) ? typeLoss(s0, type, ens ? ensembleStaffN(parts) : undefined) : 0;
   const okLabel = edit ? (loss ? `바꾸기 (음표 ${loss}개 사라져요)` : '저장') : '악보 만들기';
   const btns = `<button class="btn" id="nBack">${ens ? '← 편성 바꾸기' : '← 종류 다시 고르기'}</button><span class="grow"></span>${startup ? '' : '<button class="btn" data-close>취소</button>'}<button class="btn primary${loss ? ' danger' : ''}" data-ok>${okLabel}</button>`;
   const clefName = c => c === 'grand' ? '𝄞𝄢 큰보표' : c === 'bass' ? '𝄢 낮은음' : isCClef(c) ? `𝄡 가온음 ${cLineOf(c)}줄` : '𝄞 높은음';
   const nameField = (type === 'voicePiano' || type === 'instPiano') ? `<label class="fld">윗줄 이름 (악보 왼쪽)<input class="inp" id="nInst" value="${esc(v.inst)}" placeholder="예: Voice, 노래, Violin, Viola, Flute"></label>`
-    : ens ? `<div class="fld">편성 · ${parts.length}중주</div><div class="ens-sum">${parts.map((p, k) => `<span><b>${k + 1}</b> ${esc(p.name)} <small class="mus">${clefName(p.clef)}</small></span>`).join('')}</div>` : '';
+    : ens ? `<div class="fld">편성 · ${parts.length}중주</div><div class="ens-sum">${parts.map((p, k) => `<span><b>${k + 1}</b> ${esc(p.name)} <small class="mus">${clefName(p.clef)}</small>${+p.tr ? ` <small class="tr-tag">${esc(trLabel(p.tr, (typeof I18N !== 'undefined' && I18N.lang) || 'ko').split(' (')[0])}</small>` : ''}</span>`).join('')}</div>` : '';
   const head = edit ? `곡 정보` : `새 악보`;
   modal(`<h2>${head} <span class="type-tag">${SCORE_TYPES[type].label}</span>${edit && type !== cur ? ' <span class="type-tag warn-tag">종류 바꿈</span>' : ''}</h2>
   <label class="fld">제목<input class="inp" id="nTitle" placeholder="곡 제목" value="${esc(v.title)}"></label>
@@ -2575,9 +2693,11 @@ function newScoreDialog(startup, type, edit, parts) {
   ${nameField}
   ${type === 'grand' || ens ? '' : clefChooser(type, v.clef)}
   <div class="row4">
-  <label class="fld">${edit ? '조표 <span class="muted small">(음 높이는 그대로)</span>' : '조표'}<select class="inp" id="nKey">${keyOptions(v.key)}</select></label>
+  <label class="fld">${anyTr ? LG('조표 <span class="muted small">(실제 소리 · C 악기)</span>', 'Key <span class="muted small">(concert)</span>', '調号 <span class="muted small">(実音)</span>') : edit ? '조표 <span class="muted small">(음 높이는 그대로)</span>' : '조표'}<select class="inp" id="nKey">${keyOptions(v.key)}</select></label>
   <label class="fld">템포 (♩=)<input class="inp" id="nTempo" type="number" min="10" max="400" value="${v.tempo}" placeholder="미정"></label>
   <label class="fld">가사 줄 수<select class="inp" id="nLL">${Array.from({ length: Math.max(MAX_VERSES, v.ll) }, (_, k) => k + 1).map(n =>`<option value="${n}"${n === v.ll ? ' selected' : ''}>${n}줄</option>`).join('')}</select></label></div>
+  ${anyTr ? `<div class="fld">${LG('악기마다 적히는 조표', 'Key signature of each part', 'パートごとの調号')}</div><div class="ens-sum" id="nKeyPrev">${ensKeyPreview(parts, v.key)}</div>` : ''}
+  ${kShift ? `<p class="muted small">${LG('조옮김만 바꿔서 악보에 적힌 음·조표는 그대로 두고, 곡(소리) 조를 그에 맞게 바꿨어요.', 'Only the transposition changed, so the written notes and key signatures stay and the concert key was adjusted.', '移調だけ変えたので、書かれた音と調号はそのままにして実音の調を合わせました。')}</p>` : ''}
   ${tempoTermField('nTerm', v.term)}
   ${loss ? `<p class="warn">이 종류에는 없는 줄의 음표 ${loss}개가 사라져요. 남기려면 먼저 저장하세요.</p>` : ''}
   ${!startup && !edit ? '<p class="warn">지금 악보 대신 새 악보를 열어요. 남기려면 먼저 저장하세요.</p>' : ''}
@@ -2586,6 +2706,7 @@ function newScoreDialog(startup, type, edit, parts) {
     $$('.chip[data-ts]', md).forEach(c => c.addEventListener('click', () => { const [a, b] = c.dataset.ts.split('/'); $('#nNum', md).value = a; $('#nDen', md).value = b; $$('.chip[data-ts]', md).forEach(x => x.classList.toggle('on', x === c)); }));
     const help = $('#nHelp', md); if (help) help.addEventListener('click', e => { e.preventDefault(); closeModal(); helpDialog(); });
     wireTempoTerm(md, '#nTempo', '#nTerm');
+    const kp = $('#nKeyPrev', md); if (kp) $('#nKey', md).addEventListener('change', () => { kp.innerHTML = ensKeyPreview(parts, +$('#nKey', md).value); });
     // 음자리표 고르기
     let clefBase = isCClef(v.clef) ? 'c' : v.clef, cLine = isCClef(v.clef) ? cLineOf(v.clef) : 3;
     $$('[data-clef]', md).forEach(b => b.addEventListener('click', () => {
@@ -2612,11 +2733,17 @@ function newScoreDialog(startup, type, edit, parts) {
 /** 곡 정보 저장 (종류 바꾸기 포함) */
 function applyScoreEdit(type, vals, clef, inst, parts) {
   const s = S(), cur = curType(s);
+  const kShift = type === 'ensemble' ? ensKeyShift(s, parts) : 0;
+  const oldTr = (s.staves || []).map((_, si) => staffTr(s, si));
   commit(() => {
     if (type === 'ensemble') {
       const st = SCORE_TYPES.ensemble.staves({ parts });
       if (cur !== 'ensemble' || st.length !== staffCount(s)) convertType(s, 'ensemble', st);
       else { s.type = 'ensemble'; s.staves = st; s.clef = st[0].clef; }   // 같은 수: 이름·음자리표만 (음표 그대로)
+      // 조옮김을 바꾼 줄: "음표도 옮기기"면 소리 높이가 그대로 남게 적힌 음을 옮겨요 (B♭ 로 바꾸면 2도 위로)
+      if (parts.some(p => p.keepSound)) s.staves.forEach((_, si) => { const d = (oldTr[si] || 0) - staffTr(s, si); if (d) transposeStaff(si, d); });
+      // 조옮김만 바꾼 경우 (모든 줄 똑같이): 적힌 조표가 그대로 남게 중간 조 바꿈도 같이 옮겨요 (곡 조는 아래 vals.key 에 이미 반영)
+      if (kShift) s.measures.forEach(m => { if (m.key !== null && m.key !== undefined) m.key = shiftKey(m.key, kShift); });
     } else if (type !== cur) {
       const st = SCORE_TYPES[type].staves({ clef: type === 'grand' ? 'treble' : clef, instName: inst });
       convertType(s, type, st);
@@ -3330,6 +3457,7 @@ async function openScoreSource(files) {
   Pdf.space = r.space || null; Pdf.srcW = r.srcW || 0;      // 그림의 오선 간격 (너무 작으면 인식 전에 알려요)
   $('#pdfName').textContent = Pdf.srcName;
   updatePhotoBtns();
+  showPdfBase();                                              // 사진은 직접 그려서 보여요 (확대·축소)
   if (Pdf.space && Pdf.space < OMR_MIN_SPACE) { toast(lowResText(), 7000); return; }
   const skip = r.skipped ? LG(` · ${r.skipped}장은 읽지 못했어요`, ` · ${r.skipped} could not be read`, ` · ${r.skipped}枚は読めませんでした`) : '';
   const noOmr = document.body.classList.contains('no-omr');     // 휴대폰에서 PC 연결 · 클라우드 인식이 없으면 계이름 · 인식 버튼이 숨어 있어요
@@ -3355,6 +3483,7 @@ function photoPdfRefresh() {
   Pdf.omrFile = f.omrFile; Pdf.photo = P; Pdf.srcName = name; Pdf.space = sp; Pdf.srcW = sw;
   $('#pdfName').textContent = name;
   updatePhotoBtns();
+  showPdfBase();
 }
 /** ＋ 사진: 지금 PDF 뒤에 쪽 더하기 */
 async function photoPdfAdd(files) {
@@ -3440,9 +3569,11 @@ function photoPdfSave() {
 function ownPdfViewer() {
   return !!window.AndroidBridge || navigator.pdfViewerEnabled === false || document.body.classList.contains('touch') || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
-/** PDF 기본 화면 (계이름 보기가 아닐 때): iframe 또는 pdf.js 그림 */
+/** PDF 기본 화면 (계이름 보기가 아닐 때): iframe 또는 pdf.js 그림
+ *  사진으로 만든 PDF는 PC에서도 직접 그려요 (확대·축소 단추 · Ctrl+휠 · 두 손가락) */
 function showPdfBase() {
-  const own = ownPdfViewer();
+  if (Pdf.solOn) return;
+  const own = ownPdfViewer() || !!Pdf.photo;
   $('#pdfFrame').hidden = own; $('#pdfView').hidden = !own;
   if (own) renderPdfView();
 }
@@ -3457,23 +3588,108 @@ async function renderPdfView() {
     if (Pdf.file !== file) return;                 // 그 사이 다른 파일을 열었으면 그만
     Pdf.doc = doc;
     view.innerHTML = '';
-    const cssW = Math.min(1100, Math.max(280, view.clientWidth - 16));
+    const cssW = Math.min(1100, Math.max(280, view.clientWidth - 16)) * Math.max(1, Pdf.zoom || 1);
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
       const vp1 = page.getViewport({ scale: 1 });
-      // 화면 폭 × 화면 배율만큼 선명하게 (휴대폰 메모리를 생각해 가로 2000px까지)
+      // 화면 폭 × 화면 배율만큼 선명하게 (휴대폰 메모리를 생각해 가로 2000px까지 · 확대하면 pvSharpen 이 더 선명하게)
       const scale = Math.min(2000 / vp1.width, cssW * Math.min(3, window.devicePixelRatio || 1) / vp1.width);
       const vp = page.getViewport({ scale });
-      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height); cv.dataset.pg = n;
       view.appendChild(cv);
       await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
       if (Pdf.file !== file) return;
     }
+    if ((Pdf.zoom || 1) > 1) pvSharpen();
   } catch (e) {
     console.error(e);
     view.dataset.for = '';
     view.innerHTML = `<div class="pv-msg">${LG('PDF를 열 수 없어요. 파일이 손상됐거나 암호가 걸린 PDF일 수 있어요.', 'Cannot open the PDF. It may be damaged or password-protected.', 'PDFを開けません。破損しているかパスワード付きの可能性があります。')}</div>`;
   }
+}
+/* ---------- 원본(PDF·사진) 확대 · 축소: 단추 · Ctrl+휠 · 두 손가락 ---------- */
+const PZ_MIN = 0.5, PZ_MAX = 5;
+/** 지금 보이는 직접 그린 보기 (계이름 보기 · pdf.js 그림) — iframe(브라우저 PDF 보기)은 자체 확대가 있어요 */
+function pdfZoomView() {
+  const sv = $('#pdfSolView'); if (sv && !sv.hidden) return sv;
+  const v = $('#pdfView'); return v && !v.hidden ? v : null;
+}
+function applyPdfZoom() {
+  const z = Pdf.zoom || 1, panel = $('#pdfPanel');
+  panel.style.setProperty('--pz', z);
+  panel.classList.toggle('pz-big', z > 1.001);
+  const lbl = $('#pdfZoomLbl'); if (lbl) lbl.textContent = Math.round(z * 100) + '%';
+}
+/** z = 배율 (1 = 폭에 맞춤) · at = 화면 좌표 {x, y} — 그 자리가 그대로 있게 (없으면 가운데) */
+function setPdfZoom(z, at) {
+  z = Math.max(PZ_MIN, Math.min(PZ_MAX, Math.round(z * 100) / 100));
+  if (z === (Pdf.zoom || 1)) return;
+  const view = pdfZoomView();
+  let keep = null;
+  if (view) {
+    const r = view.getBoundingClientRect();
+    const ax = at ? at.x - r.left : view.clientWidth / 2, ay = at ? at.y - r.top : view.clientHeight / 2;
+    keep = { ax, ay, fx: (view.scrollLeft + ax) / Math.max(1, view.scrollWidth), fy: (view.scrollTop + ay) / Math.max(1, view.scrollHeight) };
+  }
+  Pdf.zoom = z;
+  applyPdfZoom();
+  if (view && keep) { view.scrollLeft = keep.fx * view.scrollWidth - keep.ax; view.scrollTop = keep.fy * view.scrollHeight - keep.ay; }
+  clearTimeout(setPdfZoom._t); setPdfZoom._t = setTimeout(pvSharpen, 350);
+}
+function stepPdfZoom(dir, at) {
+  const steps = [0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5], z = Pdf.zoom || 1;
+  const nx = dir > 0 ? steps.find(s => s > z + 0.01) : steps.slice().reverse().find(s => s < z - 0.01);
+  setPdfZoom(nx || z, at);
+}
+/** 크게 볼 때 흐려지지 않게: 사진·PDF 쪽을 보이는 크기에 맞춰 다시 그려요 (가로 3600px까지 · 계이름 보기는 그대로) */
+async function pvSharpen() {
+  const view = $('#pdfView'), doc = Pdf.doc, file = Pdf.file;
+  if (!view || view.hidden || !doc) return;
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  for (const cv of $$('canvas[data-pg]', view)) {
+    const want = Math.min(3600, Math.round(cv.clientWidth * dpr));
+    if (cv.width >= want * 0.85) continue;
+    const page = await doc.getPage(+cv.dataset.pg);
+    if (Pdf.file !== file || !cv.isConnected) return;
+    const vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: want / vp1.width });
+    const nc = document.createElement('canvas'); nc.width = Math.round(vp.width); nc.height = Math.round(vp.height); nc.dataset.pg = cv.dataset.pg;
+    await page.render({ canvasContext: nc.getContext('2d'), viewport: vp }).promise;
+    if (Pdf.file !== file || !cv.isConnected) return;
+    cv.replaceWith(nc);                       // 다 그린 다음 바꿔요 (깜빡이지 않게 · 화면 크기는 같아요)
+  }
+}
+function initPdfZoom() {
+  const panel = $('#pdfPanel');
+  $('#pdfZoom').addEventListener('click', e => {
+    const b = e.target.closest('[data-pz]'); if (!b) return;
+    const v = b.dataset.pz;
+    if (v === 'fit') setPdfZoom(1); else stepPdfZoom(v === '+' ? 1 : -1);
+  });
+  // Ctrl + 휠 (노트북 터치패드 두 손가락 벌리기도 Ctrl + 휠로 와요)
+  panel.addEventListener('wheel', e => {
+    if (!e.ctrlKey || !pdfZoomView() || !e.target.closest('#pdfView, #pdfSolView')) return;
+    e.preventDefault();
+    setPdfZoom((Pdf.zoom || 1) * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), { x: e.clientX, y: e.clientY });
+  }, { passive: false });
+  // 두 손가락 벌리기 · 오므리기 (휴대폰 · 태블릿)
+  let pinch = null;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const mid = t => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+  panel.addEventListener('touchstart', e => {
+    if (e.touches.length === 2 && e.target.closest('#pdfView, #pdfSolView')) pinch = { d0: dist(e.touches), z0: Pdf.zoom || 1 };
+  }, { passive: true });
+  panel.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    setPdfZoom(pinch.z0 * dist(e.touches) / Math.max(1, pinch.d0), mid(e.touches));
+  }, { passive: false });
+  panel.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
+  // 두 번 누르기 (두 번 탭) = 폭에 맞춤 ↔ 2배
+  $$('#pdfView, #pdfSolView').forEach(v => v.addEventListener('dblclick', e => {
+    if (e.target.closest('button, a, input')) return;
+    setPdfZoom((Pdf.zoom || 1) > 1.05 ? 1 : 2, { x: e.clientX, y: e.clientY });
+  }));
+  applyPdfZoom();
 }
 /** 그림의 오선 간격이 이보다 좁으면 (원래 그림 픽셀) 자동 인식이 많이 틀려요
  *  시험(같은 악보를 크기만 바꿔 인식): 9px 이상 = PDF와 똑같이 · 6.5px = 거의 맞음 · 4~5px = 마디·박자·가사가 무너짐 */
@@ -3489,6 +3705,7 @@ function showPdf(file, quiet) {
   Pdf.space = null; Pdf.srcW = 0; Pdf.photo = null; Pdf.omrFile = null;
   updatePhotoBtns();
   Pdf.file = file; Pdf.name = file.name; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.doc = null; Pdf.lay = null; Pdf.solOn = false; Pdf.canvases = null; Pdf.warned = false;
+  if (!quiet) { Pdf.zoom = 1; applyPdfZoom(); }      // 새 원본은 폭에 맞춰서 (사진 더하기·다시 다듬기는 보던 배율 그대로)
   Pdf.url = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }));
   $('#pdfName').textContent = file.name;
   // 휴대폰처럼 자동 인식이 안 되는 곳에서는 "자동 인식 · 계이름 넣기" 버튼을 숨겨요
@@ -3939,7 +4156,7 @@ async function renderPdfPages() {
       const vp1 = page.getViewport({ scale: 1 });
       const scale = cw / vp1.width * (window.devicePixelRatio || 1) * 1.5;
       const vp = page.getViewport({ scale });
-      const box = document.createElement('div'); box.className = 'sol-page'; box.style.width = cw + 'px';
+      const box = document.createElement('div'); box.className = 'sol-page'; box.style.width = `calc(${cw}px * var(--pz, 1))`;   // 확대·축소 (계이름도 같이 커져요)
       const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
       box.appendChild(cv); view.appendChild(box);
       await page.render({ canvasContext: cv.getContext('2d', { willReadFrequently: true }), viewport: vp }).promise;
@@ -5045,10 +5262,12 @@ function onKey(e) {
   if (k === 'Escape') {
     if (App.mode === 'harm') { e.preventDefault(); return leaveHarm(); }
     if (App.lyrPick) { App.lyrPick = false; App.lyrPickFrom = null; buildSubbar(); }
-    closePop(); closeEditors(); if (App.widthEdit) { App.widthEdit = false; App.selBar = null; } App.sel = []; App.selSlur = null; App.selHp = null; App.slurEdit = false; App.selMeasures = []; render(); return;
+    closePop(); closeEditors(); if (App.widthEdit) { App.widthEdit = false; App.selBar = null; } App.sel = []; App.selSlur = null; App.selDyn = null; App.selHp = null; App.slurEdit = false; App.selMeasures = []; render(); return;
   }
+  // 악보에서 누른 셈여림 글자: Delete = 그 셈여림만 지우기 (음표는 그대로)
+  if (App.selDyn && (k === 'Delete' || k === 'Backspace') && App.sel.includes(App.selDyn)) { e.preventDefault(); closePop(); setDyn('-'); toast(LG('셈여림을 지웠어요', 'Dynamic removed', '強弱を削除しました')); return; }
   // 고른 이음줄·붙임줄 (이음줄 모드 · 음표 모드): Delete = 지우기 · ←→ = 앞·뒤 음으로 옮기기 · T = 붙임줄↔이음줄
-  if (App.selSlur && (App.mode === 'slur' || App.mode === 'note')) {
+  if (App.selSlur &&(App.mode === 'slur' || App.mode === 'note')) {
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); return deleteSelSlur(); }
     if ((k === 'ArrowLeft' || k === 'ArrowRight') && !e.ctrlKey && !e.altKey) { e.preventDefault(); return slurStep('both', k === 'ArrowLeft' ? -1 : 1); }
     if (k === 't' || k === 'T') { e.preventDefault(); return toggleTieType(); }
@@ -5058,6 +5277,15 @@ function onKey(e) {
   if (App.mode === 'slur') {
     // 악상기호 탭: Delete = 고른 크레셴도 지우기 · ←→ = 다음 음표 고르기 · S/+ = 이음줄/붙임줄
     if (App.selHp && (k === 'Delete' || k === 'Backspace')) { e.preventDefault(); return deleteHairpin(); }
+    // 고른 음표: Delete = 셈여림 지우기 (없으면 템포·표현 글자 · 그것도 없으면 꾸밈 기호) — 음표는 그대로
+    if ((k === 'Delete' || k === 'Backspace') && App.sel.length) {
+      e.preventDefault();
+      const ns = selNotes();
+      if (ns.some(x => x.n.dyn)) { setDyn('-'); toast(LG('셈여림을 지웠어요', 'Dynamic removed', '強弱を削除しました')); }
+      else if (ns.some(x => x.n.text)) { editNotes(n => { n.text = ''; }); toast(LG('글자를 지웠어요', 'Text removed', '文字を削除しました')); }
+      else if (ns.some(x => (x.n.art || []).some(a => a !== 'x'))) { editNotes(n => { n.art = (n.art || []).filter(a => a === 'x'); }); toast(LG('꾸밈 기호를 지웠어요', 'Articulations removed', 'アーティキュレーションを削除しました')); }
+      return;
+    }
     if ((k === 'ArrowLeft' || k === 'ArrowRight') && App.sel.length) { e.preventDefault(); return navNote(k === 'ArrowLeft' ? -1 : 1, e.ctrlKey); }
     if ((k === 's' || k === 'S' || k === 'ㄴ') && App.sel.length) { e.preventDefault(); return slurTool(); }
     if ((k === '+' || e.code === 'NumpadAdd') && App.sel.length) { e.preventDefault(); addSlurNext('tie'); return render(); }
@@ -5322,6 +5550,7 @@ function init() {
   $('#filePdf').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) openScoreSource(fs); });
   $('#filePhoto').addEventListener('change', e => { const fs = [...e.target.files], add = e.target.dataset.add === '1'; e.target.value = ''; if (fs.length) { if (add && Pdf.photo) photoPdfAdd(fs); else openScoreSource(fs); } });
   initPdfResizer();
+  initPdfZoom();
   $('#fileMidi').addEventListener('change', e => {
     const f = e.target.files[0]; e.target.value = '';
     if (f) placeMidiFromFile(f);
