@@ -56,7 +56,7 @@ function lyrRowY(sys, row) { return sys.staffTop + 4 * L.SP + 25 + row * 21 + Ma
 
 /* ---------- 레이아웃 ---------- */
 function computeLayout(s, ctxs, opt) {
-  const lay = { pages: [], systems: [], meas: [], notes: {}, lyr: [], slurs: [], startY: 0 };
+  const lay = { pages: [], systems: [], meas: [], notes: {}, lyr: [], slurs: [], voltas: [], startY: 0 };
   const nSt = staffCount(s);
   const clefs = Array.from({ length: nSt }, (_, si) => staffClef(s, si));
   const names = (s.staves || []).map(x => x.name || '');
@@ -874,8 +874,11 @@ function renderScore(s, ctxs, lay, st) {
       const a = lay.meas[run.a], b = lay.meas[run.b];
       const yy = top - 34 - (sys.hasForm ? 0 : 0);
       const x1 = a.x + 3, x2 = b.x + b.w - 4;
-      out.push(`<path d="M${f1(x1)} ${f1(yy + 12)} V${f1(yy)} H${f1(x2)}${run.v === 1 ? ` V${f1(yy + 12)}` : ''}" fill="none" stroke="#222" stroke-width="1.1"/>` +
-        `<text x="${f1(x1 + 4)}" y="${f1(yy + 12)}" font-family="${font}" font-size="12" fill="#111">${run.v}.</text>`);
+      const vs = st.selVolta && st.selVolta.a === run.a, vc = vs ? '#2563eb' : '#222';   // 누른 괄호는 파랗게
+      out.push(`<path d="M${f1(x1)} ${f1(yy + 12)} V${f1(yy)} H${f1(x2)}${run.v === 1 ? ` V${f1(yy + 12)}` : ''}" fill="none" stroke="${vc}" stroke-width="${vs ? 1.8 : 1.1}"/>` +
+        `<text x="${f1(x1 + 4)}" y="${f1(yy + 12)}" font-family="${font}" font-size="12" fill="${vs ? vc : '#111'}">${run.v}.</text>`);
+      // 괄호 누르는 자리 (어느 탭에서나 누르면 1·2·3번 바꾸기 · 지우기 · 길이)
+      lay.voltas.push({ page: sys.page, x1: x1 - 4, x2: x2 + 4, y0: yy - 6, y1: yy + 14, a: run.a, b: run.b, v: run.v });
       run = null;
     };
     sys.idxs.forEach(i => {
