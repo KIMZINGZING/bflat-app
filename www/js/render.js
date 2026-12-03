@@ -852,6 +852,8 @@ function renderScore(s, ctxs, lay, st) {
     const c0 = ctxs[sys.idxs[0]];
     // 조표 자리는 가장 긴 줄에 맞춰요 (조옮김 악기 줄은 조표가 달라도 박자표가 세로로 나란히)
     const keyMax = Math.max(...tops.map((_, si) => Math.abs(ctxKey(c0, si))));
+    // 조표 자리 (우클릭 = 그 줄 조표 바꾸기) · 조표가 없어도(다장조) 음자리표와 박자표 사이를 누를 수 있게
+    { const kx = sys.x0 + (sys.clefs.some(clefWide) ? 44 : 38) - 4; sys.keyX = [kx, kx + Math.max(14, keyMax * 9 + 8)]; }
     tops.forEach((t, si) => {
       const clef = sys.clefs[si], kk = ctxKey(c0, si);
       out.push(svgClef(clef, sys.x0 + 4, t));
@@ -1027,8 +1029,10 @@ function drawMeasure(s, ctxs, lay, sys, i, k, out, o) {
     if (k > 0 && c.keyChanged) {
       const pk = c.prevKeys ? c.prevKeys[si] : c.prevKey, kk = ctxKey(c, si);
       out.push(svgKeyCancel(pk, kk, sys.clefs[si], px, t));
+      const px0 = px;
       px += Math.max(...tops.map((_, q) => { const a = c.prevKeys ? c.prevKeys[q] : c.prevKey, b = ctxKey(c, q); return ((Math.sign(a) !== Math.sign(b)) ? Math.abs(a) : Math.max(0, Math.abs(a) - Math.abs(b))) + Math.abs(b); })) * 9 + 8;   // 박자표는 줄마다 나란히
-    }
+      g.keyX = [px0 - 2, px - 2];        // 줄 중간 조 바꿈 자리 (우클릭 = 그 줄 조표 바꾸기)
+    } else if (si === 0) g.keyX = null;
     if (k > 0 && c.timeChanged) out.push(svgTime(c.num, c.den, px + 11, t));
   });
   // 세로줄 (피아노 두 줄은 이어서)
