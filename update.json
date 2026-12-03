@@ -96,10 +96,10 @@
   }
  },
  "apk": {
-  "versionCode": 5,
-  "versionName": "1.4",
+  "versionCode": 3,
+  "versionName": "1.2",
   "path": "BFlatStudio.apk",
-  "sha256": "cadfdd0241d82903b884a2409dd494d604cdc7d1c8180177ae85b44edcf02099",
-  "size": 2009313
+  "sha256": "fb4f61a4d6e63a70deb151dd5d1d9b2c54665889a77d88d2b2832d73b4fc64fc",
+  "size": 1919133
  }
 }
