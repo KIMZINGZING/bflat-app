@@ -104,7 +104,7 @@ function render() {
   // 한 줄에 다 안 들어가면(마디 여백을 줄여도 음표·가사·계이름이 겹치면) 그 줄을 나눠요
   //  (조옮김으로 ♭·♯ 계이름이 넓어졌을 때, 계이름을 켰을 때, 음표를 많이 넣었을 때)
   if (!App.blank && App.lay.systems.some(sy => sy.overflow && sy.idxs.length > 1 && !sy.packed) && refitLines(s, lopt)) App.lay = computeLayout(s, App.ctxs, lopt);
-  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, slurHandleR: isTouchUI() ? Math.max(6, 8 / App.zoom) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
+  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / App.zoom) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
   const pages = App.blank ? [] : renderScore(s, App.ctxs, App.lay, st);
   const z = App.zoom;
   // 열려 있는 코드·가사 입력칸은 다시 그려도 그대로 (마우스가 다른 마디로 가도 쓰던 글이 안 사라져요)
@@ -1127,6 +1127,8 @@ function pagePointAt(page, clientX, clientY) {
 function hit(p) {
   const lay = App.lay, SP = L.SP;
   const out = { page: p.page, x: p.x, y: p.y, sys: null, g: null, mi: null, note: null, bar: null };
+  // 1·2번 괄호 (오선 위 꺾쇠) — 줄 위쪽이라 어느 줄(시스템)에도 안 걸릴 수 있어서 먼저 봐요
+  out.volta = (lay.voltas || []).find(v => v.page === p.page && p.x >= v.x1 && p.x <= v.x2 && p.y >= v.y0 && p.y <= v.y1) || null;
   const sys = lay.systems.find(s => s.page === p.page && p.y >= s.top && p.y < s.bottom);
   if (!sys) return out;
   out.sys = sys;
@@ -1439,6 +1441,9 @@ function onMouseDown(e) {
   e.preventDefault();
   closeEditors();
   const h = hit(p);
+  // 1·2번 괄호 누르기 (어느 탭에서나) = 번호 바꾸기 · 지우기 · 길이 메뉴 (Delete = 지우기)
+  if (h.volta && App.mode !== 'harm') { voltaMenu(h.volta, e.clientX, e.clientY); return; }
+  if (App.selVolta) { App.selVolta = null; render(); }
   // 셈여림 글자(f, mp, cresc. …) 누르기 = 그 음표 고르기 + 바꾸기·지우기 메뉴 (Delete = 지우기)
   if (h.dyn && (App.mode === 'note' || App.mode === 'slur') && !(App.mode === 'note' && App.write && h.note)) { dynMenu(h.dyn, e.clientX, e.clientY); return; }
   if (App.selDyn) App.selDyn = null;
@@ -1721,6 +1726,7 @@ function onContext(e) {
   // 이음줄·붙임줄 위 우클릭 = 지우기 메뉴 (어느 모드에서나)
   const sg = slurGrab(p); if (sg) { slurMenu(sg.id, e.clientX, e.clientY); return; }
   const h = hit(p);
+  if (h.volta) { voltaMenu(h.volta, e.clientX, e.clientY); return; }   // 1·2번 괄호 위
   if (h.keySig) { keySigMenu(h.keySig.mi, h.keySig.si, e.clientX, e.clientY); return; }   // 조표 위 = 그 줄 조표 바꾸기
   if (h.dyn && App.mode !== 'harm') { dynMenu(h.dyn, e.clientX, e.clientY); return; }   // 셈여림 글자 위 = 바꾸기·지우기
   if (!h.g) return;
@@ -2060,13 +2066,53 @@ function measureMenu(idxs, x, y) {
     { v: 'dc', label: 'D.C.', on: has('dc') }, { v: 'dcalfine', label: 'D.C. al Fine', on: has('dcalfine') }, { v: 'dcalcoda', label: 'D.C. al Coda', on: has('dcalcoda') },
     { v: 'fine', label: 'Fine (끝)', on: has('fine') }, { v: 'clearMarks', label: '기호 지우기' }];
   popMenu(x, y + 8, items, v => {
+    // 괄호 없음 = 고른 마디가 걸친 괄호를 통째로 (여러 마디 괄호가 반만 남지 않게)
+    const spans = v === 'v0' ? idxs.map(voltaSpan).filter(Boolean) : [];
     commit(() => idxs.forEach(i => {
       const m = S().measures[i];
-      if (v[0] === 'v' && v.length === 2) m.volta = +v[1];
+      if (v === 'v0') { m.volta = 0; spans.forEach(([a, b]) => { for (let j = a; j <= b; j++) S().measures[j].volta = 0; }); }
+      else if (v[0] === 'v' && v.length === 2) m.volta = +v[1];
       else if (v === 'clearMarks') m.marks = [];
       else { m.marks = m.marks || []; if (m.marks.includes(v)) m.marks = m.marks.filter(k => k !== v); else { if (/^d[sc]/.test(v)) m.marks = m.marks.filter(k => !/^d[sc]/.test(k)); m.marks.push(v); } }
     }));
   }, idxs.length > 1 ? `${idxs[0] + 1}–${idxs[idxs.length - 1] + 1}마디` : `${idxs[0] + 1}마디`);
+}
+/** 괄호 하나(같은 번호가 이어진 마디들 · 줄이 바뀌어도 한 괄호) → [처음, 끝] 마디 */
+function voltaSpan(a) {
+  const ms = S().measures, v = ms[a] && ms[a].volta;
+  if (!v) return null;
+  let i = a, j = a;
+  while (i > 0 && ms[i - 1].volta === v) i--;
+  while (j + 1 < ms.length && ms[j + 1].volta === v) j++;
+  return [i, j];
+}
+function deleteVolta(a) {
+  const sp = voltaSpan(a); if (!sp) return;
+  commit(() => { for (let i = sp[0]; i <= sp[1]; i++) S().measures[i].volta = 0; });
+  App.selVolta = null; render();
+  toast(LG('괄호를 지웠어요', 'Ending bracket removed', '括弧を削除しました'));
+}
+/** 괄호(1. 2.)를 눌렀을 때: 번호 바꾸기 · 지우기 · 한 마디 늘리기/줄이기 */
+function voltaMenu(vt, x, y) {
+  const sp = voltaSpan(vt.a); if (!sp) return;
+  const [a, b] = sp, ms = S().measures, v = ms[a].volta;
+  App.selVolta = { a: vt.a }; App.sel = []; App.selSlur = null; App.selHp = null; App.selDyn = null;
+  render();
+  const items = [
+    { v: 'del', html: `🗑 ${esc(LG('괄호 지우기', 'Remove bracket', '括弧を削除'))} <kbd>Delete</kbd>` }, '-',
+    { v: 'n1', label: LG('1번 괄호 (1.)', '1st ending (1.)', '1番括弧 (1.)'), on: v === 1 },
+    { v: 'n2', label: LG('2번 괄호 (2.)', '2nd ending (2.)', '2番括弧 (2.)'), on: v === 2 },
+    { v: 'n3', label: LG('3번 괄호 (3.)', '3rd ending (3.)', '3番括弧 (3.)'), on: v === 3 }, '-',
+    { v: 'grow', label: LG('오른쪽으로 한 마디 늘리기', 'Extend by one measure', '右へ1小節のばす'), disabled: b + 1 >= ms.length || !!ms[b + 1].volta },
+    { v: 'shrink', label: LG('끝에서 한 마디 줄이기', 'Shorten by one measure', '最後の1小節を外す'), disabled: b === a }];
+  popMenu(x, y + 8, items, k => {
+    if (k === 'del') return deleteVolta(a);
+    commit(() => {
+      if (k[0] === 'n') for (let i = a; i <= b; i++) ms[i].volta = +k[1];
+      else if (k === 'grow') ms[b + 1].volta = v;
+      else if (k === 'shrink') ms[b].volta = 0;
+    });
+  }, `${a + 1}${b > a ? '–' + (b + 1) : ''}${LG('마디', ' · m', '小節')} · ${LG('괄호', 'Ending', '括弧')} ${v}.`);
 }
 function formMenu(mi, x, y) {
   const cur = S().measures[mi].form;
@@ -5315,8 +5361,10 @@ function onKey(e) {
   if (k === 'Escape') {
     if (App.mode === 'harm') { e.preventDefault(); return leaveHarm(); }
     if (App.lyrPick) { App.lyrPick = false; App.lyrPickFrom = null; buildSubbar(); }
-    closePop(); closeEditors(); if (App.widthEdit) { App.widthEdit = false; App.selBar = null; } App.sel = []; App.selSlur = null; App.selDyn = null; App.selHp = null; App.slurEdit = false; App.selMeasures = []; render(); return;
+    closePop(); closeEditors(); if (App.widthEdit) { App.widthEdit = false; App.selBar = null; } App.sel = []; App.selSlur = null; App.selDyn = null; App.selVolta = null; App.selHp = null; App.slurEdit = false; App.selMeasures = []; render(); return;
   }
+  // 악보에서 누른 1·2번 괄호: Delete = 괄호 지우기
+  if (App.selVolta && (k === 'Delete' || k === 'Backspace')) { e.preventDefault(); closePop(); return deleteVolta(App.selVolta.a); }
   // 악보에서 누른 셈여림 글자: Delete = 그 셈여림만 지우기 (음표는 그대로)
   if (App.selDyn && (k === 'Delete' || k === 'Backspace') && App.sel.includes(App.selDyn)) { e.preventDefault(); closePop(); setDyn('-'); toast(LG('셈여림을 지웠어요', 'Dynamic removed', '強弱を削除しました')); return; }
   // 고른 이음줄·붙임줄 (이음줄 모드 · 음표 모드): Delete = 지우기 · ←→ = 앞·뒤 음으로 옮기기 · T = 붙임줄↔이음줄
