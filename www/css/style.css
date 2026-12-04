@@ -131,6 +131,9 @@ body.no-omr #pdfPanel [data-act="pdfOmr"], body.no-omr #pdfPanel [data-act="pdfS
 #pages { display: flex; flex-direction: column; align-items: center; gap: 24px; min-width: min-content; padding: 0 20px; }
 .page { background: var(--paper, #fff); box-shadow: 0 2px 10px rgba(30,41,59,.12); position: relative; flex: none; }
 .page svg { display: block; }
+/* 악보집: 지금 고치지 않는 곡의 페이지 (누르면 그 곡으로) */
+.page.bpage { cursor: pointer; }
+.page.bpage:hover { outline: 2px solid rgba(37,99,235,.45); outline-offset: 2px; }
 .note.playing * { fill: var(--green) !important; stroke: var(--green) !important; }
 .note.playing ellipse[fill="#fff"] { fill: #fff !important; }
 .play-cursor { position: absolute; width: 3px; background: rgba(22,163,74,.75); border-radius: 2px; pointer-events: none; box-shadow: 0 0 6px rgba(22,163,74,.5); }
