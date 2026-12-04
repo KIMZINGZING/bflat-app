@@ -69,12 +69,16 @@ function computeLayout(s, ctxs, opt) {
   const shortW = hasNames && shorts.some(Boolean) ? Math.max(...shorts.map(n => textW(n, 13))) : 0;
   const indent1 = hasNames ? Math.min(170, Math.max(62, nameW + 18)) : 0, indentN = shortW ? Math.min(90, shortW + 16) : 0;
   lay.shorts = shorts;
-  let headH = 34;
+  // 줄 간격 줄이기 (0~1): 마지막 쪽에 한두 줄만 넘어갈 때 빈칸을 줄여 한 쪽 덜 쓰게 (fitLayout)
+  const tight = Math.max(0, Math.min(1, (opt && opt.tight) || 0));
+  const TOPM = L.TOPM - 16 * tight, BOTM = L.BOTM - 16 * tight;
+  lay.tight = tight; lay.topm = TOPM;
+  let headH = 34 - 10 * tight;
   if (s.title) headH += 52;
   const credN = creditLines(s).length;
   if (credN) headH += 14 + (credN - 1) * 16;
   lay.headH = headH;
-  let y = L.TOPM + headH, page = { index: 0, systems: [], h: 0 };
+  let y = TOPM + headH, page = { index: 0, systems: [], h: L.MAXH };
   lay.pages.push(page);
   const tied = tieSets(s);
   // 쉬는 마디가 2마디 이상 이어지면 한 마디에 숫자로 (마디 편집 모드에서는 다 펼쳐요)
@@ -175,7 +179,7 @@ function computeLayout(s, ctxs, opt) {
     let stemHi = 8;
     idxs.forEach(i => { stemHi = Math.max(stemHi, staffTopPos(s.measures[i], 0, clefs[0], ctxs[i])); });
     const chordDy = (m0HasChords(s, idxs) || hasRow2) ? Math.max(0, (stemHi - 9) * L.SP / 2) : 0;
-    const above0 = 40 + (hasRow2 ? 20 : 0) + (hasForm ? 24 : 0) + Math.max(ext[0].above, chordDy);
+    const above0 = 40 - 12 * tight + (hasRow2 ? 20 : 0) + (hasForm ? 24 : 0) + Math.max(ext[0].above, chordDy);
     // 계이름: 켠 줄마다, 이 줄(시스템)에서 화음이 가장 많이 쌓인 만큼 줄 수
     const solH = clefs.map((_, si) => {
       if (!solfaOn(s, si)) return 0;
@@ -197,18 +201,18 @@ function computeLayout(s, ctxs, opt) {
       if (si > 0) {
         const prevBelow = ext[si - 1].below + solH[si - 1] + (si === 1 ? verses.length * 21 : 0);
         const sameGrp = s.staves[si].grp && s.staves[si].grp === s.staves[si - 1].grp;
-        const gap = Math.max(sameGrp ? 46 : 40, 18 + prevBelow + ext[si].above + (si === 1 && verses.length ? 14 : 0));
+        const gap = Math.max((sameGrp ? 46 : 40) - 6 * tight, 18 - 6 * tight + prevBelow + ext[si].above + (si === 1 && verses.length ? 14 : 0));
         cy += 4 * L.SP + gap;
       }
       staffTops.push(cy);
     }
-    const belowLast = 30 + ext[nSt - 1].below + solH[nSt - 1] + (nSt === 1 ? verses.length * 21 : 0);
+    const belowLast = 30 - 14 * tight + ext[nSt - 1].below + solH[nSt - 1] + (nSt === 1 ? verses.length * 21 : 0);
     const h = (staffTops[nSt - 1] - y) + 4 * L.SP + belowLast;
-    if (page.systems.length && y + h > L.MAXH - L.BOTM) {
-      page.h = y + L.BOTM;
-      page = { index: lay.pages.length, systems: [], h: 0 };
+    if (page.systems.length && y + h > L.MAXH - BOTM) {
+      // 모든 쪽은 A4 크기 그대로 (PW:MAXH = 210:297)
+      page = { index: lay.pages.length, systems: [], h: L.MAXH };
       lay.pages.push(page);
-      const dy = L.TOPM - y; y = L.TOPM;
+      const dy = TOPM - y; y = TOPM;
       for (let si = 0; si < nSt; si++) staffTops[si] += dy;
     }
     const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: L.PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], solH, ext, overflow, hasChords: m0HasChords(s, idxs) };
@@ -254,7 +258,7 @@ function computeLayout(s, ctxs, opt) {
     page.systems.push(sys); lay.systems.push(sys);
     y += h;
   });
-  page.h = Math.max(y + L.BOTM, 300);
+  page.h = Math.max(L.MAXH, y + BOTM);
   lay.tied = tied;
   return lay;
 }
@@ -513,6 +517,39 @@ function refitLines(s, opt) {
   }
   return changed;
 }
+/**
+ * 애매하게 넘친 쪽 줄이기: 마지막 쪽에 한두 줄만 넘어가면
+ *  1) 줄 사이 빈칸·위아래 여백을 조금씩 줄여서 (필요한 만큼만) 한 쪽 덜 쓰게
+ *  2) 그래도 안 되면 (relines) 음표가 겹치지 않는 선에서 한 줄에 마디를 더 넣어 줄 수를 줄여요 (s.lines 를 바꿔요)
+ * 줄여도 쪽 수가 그대로면 원래 모양(lay) 그대로
+ */
+function fitLayout(s, ctxs, lay, opt, relines) {
+  opt = opt || {};
+  const nP = lay.pages.length;
+  if (nP < 2) return lay;
+  const last = lay.pages[nP - 1].systems;
+  const lastH = last.reduce((a, sy) => a + sy.h, 0);
+  const prev = lay.pages[nP - 2].systems, prevFree = L.MAXH - L.BOTM - prev[prev.length - 1].bottom;
+  const at = t => computeLayout(s, ctxs, Object.assign({}, opt, { tight: t }));
+  const LEVELS = [0.25, 0.5, 0.75, 1];
+  // 1) 간격만 줄이기 — 모자란 높이가 줄일 수 있는 높이(줄마다 ~26 + 위아래·제목 ~42) 안일 때만 해 봐요
+  if (lastH - prevFree <= lay.systems.length * 26 + 42 + 8) {
+    for (const t of LEVELS) { const l2 = at(t); if (l2.pages.length < nP) return l2; }
+  }
+  // 2) 줄 수 줄이기 (마지막 쪽이 한두 줄뿐일 때 · 사용자가 마디 폭을 정한 악보는 그대로)
+  if (!relines || last.length > 2 || s.measures.some(m => m.width > 0)) return lay;
+  const old = s.lines.slice(), nM = s.measures.length, nL = lay.systems.length;
+  for (let k = nL - 1; k >= Math.max(1, Math.ceil(nL * 0.6)); k--) {
+    s.lines = Array.from({ length: k }, (_, q) => Math.floor(nM / k) + (q < nM % k ? 1 : 0));
+    for (const t of [0].concat(LEVELS)) {
+      const l2 = at(t);
+      if (l2.systems.some(sy => sy.overflow)) break;          // 음표가 겹치면 이 줄 수는 안 돼요
+      if (l2.pages.length < nP) return l2;
+    }
+  }
+  s.lines = old;
+  return lay;
+}
 /* ---------- 계이름 ---------- */
 const SOLFA_KO = ['도', '레', '미', '파', '솔', '라', '시'];
 // 계이름 글자는 화면 언어에 맞춰요 (한국어 도레미 · English Do Re Mi · 日本語 ドレミ)
@@ -748,7 +785,7 @@ function renderScore(s, ctxs, lay, st) {
   const SP = L.SP;
   const P = pages[0].parts;
   // 머리말
-  let hy = L.TOPM;
+  let hy = lay.topm !== undefined ? lay.topm : L.TOPM;
   if (s.title) { P.push(`<text x="${L.PW / 2}" y="${hy + 30}" text-anchor="middle" font-family="${font}" font-size="26" font-weight="700" fill="#111">${esc(s.title)}</text>`); hy += 52; }
   // 작곡가 · 작사가 · 아티스트 · 찬송가: 모두 오른쪽 위에 위에서부터 차례로
   const cred = creditLines(s);
