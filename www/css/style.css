@@ -271,8 +271,9 @@ body.touch .ed-ok { padding: 7px 12px; font-size: 14px; }
 .hymn-no { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 15px; font-weight: 700; }
 .hymn-no .inp { width: 84px; text-align: center; font-size: 16px; }
 .ts-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin: 2px 0 8px; }
-.ts-box { aspect-ratio: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: .95; border: 1.5px solid var(--line2); border-radius: 9px; background: var(--card); color: var(--ink); cursor: pointer; padding: 2px; }
-.ts-box b { font-size: 17px; font-family: Georgia, 'Times New Roman', serif; }
+.ts-box { aspect-ratio: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1; border: 1.5px solid var(--line2); border-radius: 9px; background: var(--card); color: var(--ink); cursor: pointer; padding: 2px; font-family: inherit; }
+.ts-box b { font-size: 16px; font-family: inherit; }
+.ts-box i { display: block; width: 58%; max-width: 22px; height: 2px; border-radius: 1px; background: currentColor; }
 .ts-box span { font-size: 12px; }
 .ts-box.on { border-color: var(--blue); color: var(--blue); background: var(--blue-l); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
 .ts-own { display: flex; align-items: center; gap: 10px; margin: -2px 0 10px; }
