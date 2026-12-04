@@ -2642,20 +2642,21 @@ function convertType(s, newT, staves) {
   // 줄마다 켠 계이름도 새 줄 차례로
   if (s.solfa && s.solfa.staves) { const old = s.solfa.staves; s.solfa.staves = map.map(k => k >= 0 ? !!old[k] : false); }
 }
-const TYPE_LIST = [['single', '오선', '한 줄 악보 · 멜로디·리드시트'], ['grand', '큰보표', '피아노 악보 (높은음 + 낮은음)'], ['voicePiano', '피아노 + 노래', '3단: 노래 한 줄 + 피아노 큰보표'], ['instPiano', '피아노 + 악기', '3단: 악기 한 줄 + 피아노 큰보표'], ['ensemble', '앙상블 (2~5중주)', '듀오 · 트리오 · 콰르텟 · 퀸텟 — 악기마다 한 줄']];
+const TYPE_LIST = [['hymn', '찬송가', '큰보표 (높은음 + 낮은음) · 4절 가사 · 웬만하면 한 장에'], ['single', '오선', '한 줄 악보 · 멜로디·리드시트'], ['grand', '큰보표', '피아노 악보 (높은음 + 낮은음)'], ['voicePiano', '피아노 + 노래', '3단: 노래 한 줄 + 피아노 큰보표'], ['instPiano', '피아노 + 악기', '3단: 악기 한 줄 + 피아노 큰보표'], ['ensemble', '앙상블 (2~5중주)', '듀오 · 트리오 · 콰르텟 · 퀸텟 — 악기마다 한 줄']];
 /** 1단계: 악보 종류 고르기 (오선 / 큰보표 / 피아노+노래 / 피아노+악기) · edit = 곡 정보 */
 function scoreTypeDialog(startup, edit) {
-  const cur = edit ? curType(S()) : null;
+  const cur = edit ? (S().preset === 'hymn' ? 'hymn' : curType(S())) : null;
   const btns = startup
     ? `<button class="btn" id="tOpen">열기…</button><button class="btn" id="tLib">내 악보함</button><button class="btn" id="tPhoto">${LG('사진 → PDF', 'Photo → PDF', '写真 → PDF')}</button>${App.saved ? '<button class="btn" id="tCont">이전 작업 이어서</button>' : ''}<span class="grow"></span>`
     : `<span class="grow"></span>${edit ? `<button class="btn primary" id="tKeep">이 종류 그대로 →</button>` : ''}<button class="btn" data-close>취소</button>`;
   modal(`<h2>${edit ? '곡 정보 · 악보 종류' : '어떤 악보를 만들까요?'}</h2>
   ${edit ? '<p class="muted small">지금 종류(파란 테두리)를 그대로 고르거나, 다른 종류로 바꿀 수 있어요. 써 둔 음표는 맞는 줄로 옮겨져요.</p>' : ''}
-  <div class="type-grid">${TYPE_LIST.map(([k, t, d]) => `<button class="type-card${k === cur ? ' cur' : ''}${k === 'ensemble' ? ' wide' : ''}" data-type="${k}">${typePreview(k)}<b>${t}${k === cur ? ' <small>· 지금</small>' : ''}</b><span>${d}</span></button>`).join('')}</div>
+  <div class="type-grid">${TYPE_LIST.map(([k, t, d]) => `<button class="type-card${k === cur ? ' cur' : ''}${k === 'ensemble' || k === 'hymn' ? ' wide' : ''}${k === 'hymn' ? ' hymn' : ''}" data-type="${k}">${typePreview(k === 'hymn' ? 'grand' : k)}<b>${LG(t, k === 'hymn' ? 'Hymn' : t, k === 'hymn' ? '賛美歌' : t)}${k === cur ? ' <small>· 지금</small>' : ''}</b><span>${k === 'hymn' ? LG(d, 'Grand staff (treble + bass) · 4 verses · fits on one page', '大譜表 (ト音 + ヘ音) · 4番まで · なるべく1ページに') : d}</span></button>`).join('')}</div>
   <div class="modal-btns">${btns}</div>`, md => {
-    // 앙상블은 먼저 편성(악기·음자리표)을 고르는 창으로
-    $$('[data-type]', md).forEach(b => b.addEventListener('click', () => b.dataset.type === 'ensemble' ? ensembleDialog(startup, edit) : newScoreDialog(startup, b.dataset.type, edit)));
-    const keep = $('#tKeep', md); if (keep) keep.addEventListener('click', () => cur === 'ensemble' ? ensembleDialog(false, true) : newScoreDialog(false, cur, true));
+    // 앙상블은 먼저 편성(악기·음자리표)을 고르는 창으로 · 찬송가는 찬송가 전용 창으로
+    const go = (k, ed) => k === 'ensemble' ? ensembleDialog(startup, ed) : k === 'hymn' ? hymnDialog(startup, ed) : newScoreDialog(startup, k, ed);
+    $$('[data-type]', md).forEach(b => b.addEventListener('click', () => go(b.dataset.type, edit)));
+    const keep = $('#tKeep', md); if (keep) keep.addEventListener('click', () => cur === 'ensemble' ? ensembleDialog(false, true) : cur === 'hymn' ? hymnDialog(false, true) : newScoreDialog(false, cur, true));
     if (startup) {
       $('#tOpen', md).addEventListener('click', () => openDialog());
       $('#tLib', md).addEventListener('click', () => libraryDialog());   // 닫으면 다시 이 창으로 (closeModal)
@@ -2880,7 +2881,7 @@ function newScoreDialog(startup, type, edit, parts) {
       const clef = type === 'grand' ? 'treble' : ens ? ensembleStaves(parts)[0].clef : (clefBase === 'c' ? 'c' + cLine : clefBase);
       const inst = $('#nInst', md) ? $('#nInst', md).value.trim() : '';
       const vals = { title: $('#nTitle', md).value.trim(), composer: $('#nComp', md).value.trim(), lyricist: $('#nLyr', md).value.trim(), artist: $('#nArtist', md).value.trim(), hymn: $('#nHymn', md).value.trim(), num: +$('#nNum', md).value || 4, den: +$('#nDen', md).value, mpl: Math.max(1, +$('#nMpl', md).value || 4), key: +$('#nKey', md).value, tempo: tempoInput($('#nTempo', md).value), tempoText: $('#nTerm', md).value.trim(), swing: $('#nSwing', md).checked, lyricLines: +$('#nLL', md).value };
-      if (edit) { applyScoreEdit(type, vals, clef, inst, parts); closeModal(); return; }
+      if (edit) { delete S().preset; applyScoreEdit(type, vals, clef, inst, parts); closeModal(); return; }
       stopPlay();
       App.s = newScore(Object.assign({ type, instName: inst, clef, parts, lines: Math.max(1, +$('#nLines', md).value || 4) }, vals));
       if (type !== 'grand' && !ens) { App.s.staves[0].clef = clef; App.s.clef = clef; }
@@ -2889,6 +2890,92 @@ function newScoreDialog(startup, type, edit, parts) {
       leaveBlank(); closeModal(); buildSubbar(); changed();
     });
   }, '', startup);
+}
+/* ---------- 찬송가 ----------
+ * 찬송가 전용 새 악보 · 곡 정보 창: 큰보표(기본) · 높은음자리표 · 낮은음자리표 중에서
+ * 빠르기말(한글) · 찬송가 몇 장 · 자주 쓰는 박자 칸 + 직접 정하는 박자 · 조표 · 한 줄 마디 수 · 줄 수 · 가사 줄 수(기본 4절)
+ * 악보에는 s.preset = 'hymn' 으로 남아서 곡 정보를 열면 이 창으로 와요 */
+const HYMN_TEMPI = [['아주 느리게', 'Very slowly', 'とても遅く', 50], ['느리게', 'Slowly', '遅く', 63], ['조금 느리게', 'Rather slowly', 'やや遅く', 76], ['보통 빠르게', 'Moderately', '中くらいの速さで', 92], ['조금 빠르게', 'Rather fast', 'やや速く', 108], ['빠르게', 'Fast', '速く', 120]];
+const HYMN_TIMES = ['4/4', '3/4', '2/4', '2/2', '3/2', '6/4', '6/8', '9/8', '12/8'];
+/** "찬송가 126장" · "새찬송가 23" · "126" → 126 (없으면 '') */
+function hymnNo(t) { const m = String(t || '').match(/(\d+)/); return m ? m[1] : ''; }
+function hymnDialog(startup, edit) {
+  const s0 = edit ? S() : null, cur = edit ? curType(s0) : null;
+  // 예전 악보는 작곡가 칸에 "찬송가 126"이라고 적어 둔 것도 있어요 → 장 칸으로 옮겨요
+  const compIsHymn = s0 && !s0.hymn && /^\s*(새)?찬송가\s*\d+/.test(s0.composer || '');
+  const v = edit ? {
+    title: s0.title || '', no: hymnNo(s0.hymn || (compIsHymn ? s0.composer : '')), term: s0.tempoText || '', tempo: s0.tempo || '',
+    num: s0.time.num, den: s0.time.den, key: s0.key, mpl: s0.lines[0] || 4, ll: s0.lyricLines || 4,
+    staff: cur === 'single' ? (staffClef(s0, 0) === 'bass' ? 'bass' : 'treble') : 'grand'
+  } : { title: '', no: '', term: '보통 빠르게', tempo: 92, num: 4, den: 4, key: 0, mpl: 4, lines: 4, ll: 4, staff: 'grand' };
+  const staffType = st => st === 'grand' ? 'grand' : 'single';
+  const lossOf = st => edit && staffType(st) !== cur ? typeLoss(s0, staffType(st)) : 0;
+  const tsBox = t => { const [a, b] = t.split('/'); return `<button type="button" class="ts-box${t === v.num + '/' + v.den ? ' on' : ''}" data-hts="${t}" title="${t}"><b>${a}</b><b>${b}</b></button>`; };
+  const custom = !HYMN_TIMES.includes(v.num + '/' + v.den);
+  const staffOpt = (k, g, t) => `<button type="button" class="clef-opt${v.staff === k ? ' on' : ''}" data-hstaff="${k}"><span class="mus">${g}</span><span>${t}</span></button>`;
+  modal(`<h2>${edit ? LG('곡 정보', 'Score info', '曲情報') : LG('새 악보', 'New score', '新しい楽譜')} <span class="type-tag">${LG('찬송가', 'Hymn', '賛美歌')}</span></h2>
+  <label class="fld">${LG('제목', 'Title', 'タイトル')}<input class="inp" id="hTitle" placeholder="${esc(LG('예: 천사 찬송하기를', 'e.g. Hark! The Herald Angels Sing', '例: 天なる神には'))}" value="${esc(v.title)}"></label>
+  <div class="row2 hymn-top">
+    <div class="fld">${LG('빠르기말', 'Tempo', '速度')} <span class="muted small">${LG('악보 왼쪽 위', 'top left', '左上')}</span>
+      <div class="chips h-tempi">${HYMN_TEMPI.map(t => `<button type="button" class="chip${v.term === t[0] ? ' on' : ''}" data-hterm="${t[0]}" data-bpm="${t[3]}">${LG(t[0], t[1], t[2])}</button>`).join('')}</div>
+      <div class="h-term-row"><input class="inp" id="hTerm" value="${esc(v.term)}" placeholder="${esc(LG('직접 쓰기 (비우면 안 적어요)', 'Type your own (blank = none)', '直接入力 (空欄 = なし)'))}"><span class="muted small">♩=</span><input class="inp" id="hTempo" type="number" min="10" max="400" value="${v.tempo}" placeholder="${esc(LG('미정', '—', '未定'))}" title="${esc(LG('재생 빠르기 (비우면 악보에 숫자를 안 적어요)', 'Playback tempo (blank = not printed)', '再生テンポ (空欄 = 表示しない)'))}"></div>
+    </div>
+    <label class="fld">${LG('찬송가', 'Hymn', '賛美歌')} <span class="muted small">${LG('악보 오른쪽 위', 'top right', '右上')}</span>
+      <span class="hymn-no">${LG('찬송가', 'Hymn', '賛美歌')} <input class="inp" id="hNo" inputmode="numeric" value="${esc(v.no)}" placeholder="126"> ${LG('장', '', '番')}</span></label>
+  </div>
+  <div class="fld">${LG('박자', 'Time signature', '拍子')}</div>
+  <div class="ts-grid">${HYMN_TIMES.map(tsBox).join('')}<button type="button" class="ts-box ts-custom${custom ? ' on' : ''}" data-hts="custom"><span>${LG('직접', 'Custom', '指定')}</span></button></div>
+  <div class="ts-own"${custom ? '' : ' hidden'}><span class="tsig"><input class="inp" id="hNum" type="number" min="1" max="16" value="${v.num}"> / <select class="inp" id="hDen">${[2, 4, 8, 16].map(d => `<option${d === v.den ? ' selected' : ''}>${d}</option>`).join('')}</select></span><span class="muted small">${LG('예: 5/4 · 7/8', 'e.g. 5/4 · 7/8', '例: 5/4 · 7/8')}</span></div>
+  <div class="fld">${LG('악보', 'Staff', '譜表')} <span class="muted small">${LG('악기에 맞게 바꿀 수 있어요', 'change it to suit the instrument', '楽器に合わせて変えられます')}</span></div>
+  <div class="clef-row">${staffOpt('grand', '𝄞𝄢', LG('큰보표', 'Grand staff', '大譜表'))}${staffOpt('treble', '𝄞', LG('높은음자리표', 'Treble clef', 'ト音記号'))}${staffOpt('bass', '𝄢', LG('낮은음자리표', 'Bass clef', 'ヘ音記号'))}</div>
+  <div class="row4">
+    <label class="fld">${LG('조표', 'Key', '調号')}<select class="inp" id="hKey">${keyOptions(v.key)}</select></label>
+    <label class="fld">${LG('한 줄 마디 수', 'Measures per line', '1段の小節数')}<input class="inp" id="hMpl" type="number" min="1" max="12" value="${v.mpl}"></label>
+    ${edit ? `<div class="fld"><span>${LG('줄 수', 'Lines', '段数')}</span><span class="muted small" style="padding-top:8px">${s0.lines.length}${LG('줄', '', '段')} · ${s0.measures.length}${LG('마디', ' meas.', '小節')}</span></div>` : `<label class="fld">${LG('줄 수', 'Lines', '段数')}<input class="inp" id="hLines" type="number" min="1" max="60" value="${v.lines}"></label>`}
+    <label class="fld">${LG('가사 줄 수', 'Verses', '歌詞の段数')}<select class="inp" id="hLL">${Array.from({ length: Math.max(MAX_VERSES, v.ll) }, (_, k) => k + 1).map(n => `<option value="${n}"${n === v.ll ? ' selected' : ''}>${n}${LG('절', '', '番')}</option>`).join('')}</select></label>
+  </div>
+  <p class="muted small">${LG('엄청 긴 곡이 아니면 크기·간격·한 줄 마디 수를 알아서 맞춰 A4 한 장에 그려요.', 'Unless the song is very long, size, spacing and measures per line are adjusted to fit one A4 page.', 'とても長い曲でなければ、大きさ・間隔・1段の小節数を自動で合わせてA4 1ページに収めます。')}</p>
+  <p class="warn" id="hLoss" hidden></p>
+  ${!startup && !edit ? `<p class="warn">${LG('지금 악보 대신 새 악보를 열어요. 남기려면 먼저 저장하세요.', 'This replaces the current score. Save it first to keep it.', '今の楽譜の代わりに新しい楽譜を開きます。残すには先に保存してください。')}</p>` : ''}
+  <div class="modal-btns"><button class="btn" id="hBack">← ${LG('종류 다시 고르기', 'Choose type again', '種類を選び直す')}</button><span class="grow"></span>${startup ? '' : `<button class="btn" data-close>${LG('취소', 'Cancel', 'キャンセル')}</button>`}<button class="btn primary" data-ok>${edit ? LG('저장', 'Save', '保存') : LG('악보 만들기', 'Create score', '楽譜を作る')}</button></div>`, md => {
+    let staff = v.staff, ts = custom ? 'custom' : v.num + '/' + v.den;
+    const showLoss = () => { const l = lossOf(staff), w = $('#hLoss', md); w.hidden = !l; w.textContent = l ? LG(`바꾸면 없어지는 줄의 음표 ${l}개가 사라져요.`, `${l} notes on the removed staff will be lost.`, `なくなる譜表の音符 ${l}個が消えます。`) : ''; };
+    $$('[data-hts]', md).forEach(b => b.addEventListener('click', () => {
+      ts = b.dataset.hts;
+      $$('[data-hts]', md).forEach(x => x.classList.toggle('on', x === b));
+      $('.ts-own', md).hidden = ts !== 'custom';
+      if (ts !== 'custom') { const [a, d] = ts.split('/'); $('#hNum', md).value = a; $('#hDen', md).value = d; }
+    }));
+    $$('[data-hstaff]', md).forEach(b => b.addEventListener('click', () => { staff = b.dataset.hstaff; $$('[data-hstaff]', md).forEach(x => x.classList.toggle('on', x === b)); showLoss(); }));
+    // 빠르기말 칸: 누르면 글자와 재생 빠르기(♩=)를 같이 채워요 · 직접 써도 돼요
+    $$('[data-hterm]', md).forEach(b => b.addEventListener('click', () => {
+      $('#hTerm', md).value = b.dataset.hterm; $('#hTempo', md).value = b.dataset.bpm;
+      $$('[data-hterm]', md).forEach(x => x.classList.toggle('on', x === b));
+    }));
+    $('#hTerm', md).addEventListener('input', e => $$('[data-hterm]', md).forEach(x => x.classList.toggle('on', x.dataset.hterm === e.target.value.trim())));
+    $('#hBack', md).addEventListener('click', () => scoreTypeDialog(startup, edit));
+    showLoss();
+    md.querySelector('[data-ok]').addEventListener('click', () => {
+      const type = staffType(staff), clef = staff === 'bass' ? 'bass' : 'treble';
+      const no = $('#hNo', md).value.trim();
+      const vals = {
+        title: $('#hTitle', md).value.trim(),
+        composer: edit ? (compIsHymn ? '' : s0.composer) : '', lyricist: edit ? s0.lyricist : '', artist: edit ? (s0.artist || '') : '',
+        hymn: !no ? '' : /^\d+$/.test(no) ? `찬송가 ${no}장` : no,
+        num: Math.max(1, Math.min(16, +$('#hNum', md).value || 4)), den: +$('#hDen', md).value || 4,
+        mpl: Math.max(1, +$('#hMpl', md).value || 4), key: +$('#hKey', md).value,
+        tempo: tempoInput($('#hTempo', md).value), tempoText: $('#hTerm', md).value.trim(), swing: edit ? !!s0.swing : false, lyricLines: +$('#hLL', md).value
+      };
+      if (edit) { applyScoreEdit(type, vals, clef, '', null); S().preset = 'hymn'; closeModal(); return; }
+      stopPlay();
+      App.s = newScore(Object.assign({ type, clef, lines: Math.max(1, +$('#hLines', md).value || 4) }, vals));
+      App.s.preset = 'hymn';
+      if (type !== 'grand') { App.s.staves[0].clef = clef; App.s.clef = clef; }
+      History.clear(); App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.nativePath = null; App.staff = 0; App.head = null; App.libId = null;
+      if (Native()) Native().set_title(App.s.title);
+      leaveBlank(); closeModal(); buildSubbar(); changed();
+    });
+  }, 'hymn-modal', startup);
 }
 /** 곡 정보 저장 (종류 바꾸기 포함) */
 function applyScoreEdit(type, vals, clef, inst, parts) {
