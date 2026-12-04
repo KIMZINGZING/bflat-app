@@ -134,6 +134,18 @@ body.no-omr #pdfPanel [data-act="pdfOmr"], body.no-omr #pdfPanel [data-act="pdfS
 /* 악보집: 지금 고치지 않는 곡의 페이지 (누르면 그 곡으로) */
 .page.bpage { cursor: pointer; }
 .page.bpage:hover { outline: 2px solid rgba(37,99,235,.45); outline-offset: 2px; }
+/* 악보집: 곡마다 제목줄 (지금 고치는 곡 = 파란색) */
+.bhead { display: flex; align-items: center; gap: 10px; max-width: 100%; box-sizing: border-box; flex: none; margin-bottom: -14px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--ink2); font-size: 14px; cursor: pointer; }
+.bhead b { min-width: 24px; height: 24px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; background: var(--line2); color: var(--ink); font-size: 13px; }
+.bhead .bt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); }
+.bhead .bs { font-size: 12px; white-space: nowrap; }
+.bhead:hover { border-color: #93b4f5; }
+.bhead.cur { border-color: var(--blue); background: var(--blue-l); color: var(--blue-d); cursor: default; }
+.bhead.cur b { background: var(--blue); color: #fff; }
+.bhead.cur .bs { font-weight: 700; }
+.book-target { margin: 0 0 10px; padding: 10px 12px 2px; border: 1px solid var(--line2); border-radius: 10px; }
+.book-target .chips { margin-bottom: 8px; }
+.book-target .chk { margin-bottom: 8px; }
 .note.playing * { fill: var(--green) !important; stroke: var(--green) !important; }
 .note.playing ellipse[fill="#fff"] { fill: #fff !important; }
 .play-cursor { position: absolute; width: 3px; background: rgba(22,163,74,.75); border-radius: 2px; pointer-events: none; box-shadow: 0 0 6px rgba(22,163,74,.5); }
@@ -141,6 +153,7 @@ body.no-omr #pdfPanel [data-act="pdfOmr"], body.no-omr #pdfPanel [data-act="pdfS
 .ovl.rubber { border: 1.5px dashed var(--blue); background: rgba(37,99,235,.07); }
 .ovl.dropHint { background: rgba(37,99,235,.15); border: 2px solid var(--blue); border-radius: 4px; }
 body.writing #pages .page { cursor: crosshair; }
+body.dyn-picking #pages .page:not(.bpage) { cursor: copy; }
 
 /* 입력칸 */
 .editor { position: absolute; z-index: 20; background: var(--card); border: 1.5px solid var(--blue); border-radius: 8px; padding: 4px 6px 6px; box-shadow: 0 6px 18px rgba(30,64,175,.18); }
@@ -481,7 +494,7 @@ body.blank .modal-btns .grow { flex: 1; }
 @media print {
   @page { size: A4; margin: 8mm; }
   body { display: block; overflow: visible; background: var(--card); height: auto; }
-  #topbar, #subbar, #status, #toast, #popRoot, #modalRoot, .editor, .count-btn, .play-cursor, .ovl, #pdfPanel { display: none !important; }
+  #topbar, #subbar, #status, #toast, #popRoot, #modalRoot, .editor, .count-btn, .play-cursor, .ovl, #pdfPanel, .bhead { display: none !important; }
   /* 악보만: 휴대폰·태블릿의 떠 있는 상자(음표 패드 · ▲▼ 패드 · 📄 원본 · 이음줄 막대 등)는 PDF 모든 쪽에 찍혀서 숨겨요 */
   body > *:not(#workArea), #touchPad, #touchPadShow, #pdfShow, .slur-bar, .pop, .modal-back { display: none !important; }
   #workArea { display: block !important; position: static !important; width: auto !important; height: auto !important; overflow: visible !important; }
