@@ -59,23 +59,80 @@ function docIn(o) {
 function makeBook(songs, title) {
   return docIn({ bflatBook: 1, title, cur: 0, songs: songs.map(x => { const c = JSON.parse(JSON.stringify(x)); delete c._bk; return c; }) });
 }
-/** 악보집의 다른 곡으로 */
-function bookSwitch(k) {
+/** 악보집의 다른 곡으로 (되돌리기는 곡마다 따로 기억해요 · 화면은 그 곡 제목줄이 같은 자리에 남게) */
+function bookSwitch(k, quiet) {
   const b = curBook(); if (!b || k === b.cur || !b.songs[k]) return;
   closeEditors(); closePop(); stopPlay();
+  const hd = $(`#pages .bhead[data-bsong="${k}"]`), y0 = hd ? hd.getBoundingClientRect().top : null;
   b.songs[b.cur] = App.s; _bookPages.delete(App.s);   // 고친 곡은 다시 그려요
+  const H = b._hist = b._hist || {};
+  H[b.cur] = { stack: History.stack, redo: History.redoStack };
   b.cur = k; App.s = b.songs[k];
-  History.clear();
+  History.clear(); if (H[k]) { History.stack = H[k].stack; History.redoStack = H[k].redo; }
   App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.staff = 0; App.head = null; App.hc = null; App.selSlur = null; App.selHp = null; App.selBar = null; App.chordEdit = null;
   buildSubbar(); changed();
-  toast(LG(`${k + 1}번째 곡을 고쳐요 — ${App.s.title || ''}`, `Editing song ${k + 1} — ${App.s.title || ''}`, `${k + 1}曲目を編集 — ${App.s.title || ''}`));
+  const hd2 = $(`#pages .bhead[data-bsong="${k}"]`);
+  if (hd2 && y0 !== null) $('#scroller').scrollTop += hd2.getBoundingClientRect().top - y0;
+  if (!quiet) toast(LG(`${k + 1}번째 곡을 고쳐요 — ${App.s.title || ''}`, `Editing song ${k + 1} — ${App.s.title || ''}`, `${k + 1}曲目を編集 — ${App.s.title || ''}`));
+}
+/** 화면 가운데쯤 보이는 곡 번호 (악보집이 아니면 -1) */
+function bookInView() {
+  const b = curBook(); if (!b) return -1;
+  const sr = $('#scroller').getBoundingClientRect(), mid = sr.top + sr.height * 0.4;
+  let best = -1, bestD = Infinity;
+  $$('#pages > .page').forEach(pg => {
+    const r = pg.getBoundingClientRect(), k = pg.dataset.bsong !== undefined ? +pg.dataset.bsong : b.cur;
+    const d = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
+    if (d < bestD) { bestD = d; best = k; }
+  });
+  return best;
+}
+/** 도구(계이름·조옮김·곡 정보…)를 열 때: 지금 고치는 곡이 화면에 안 보이면 보고 있는 곡으로 (맨 위 곡만 바뀌지 않게) */
+function bookFollowView() {
+  const b = curBook(); if (!b) return;
+  const sr = $('#scroller').getBoundingClientRect();
+  const curSeen = $$('#pages > .page:not(.bpage)').some(pg => { const r = pg.getBoundingClientRect(); return r.bottom > sr.top + 40 && r.top < sr.bottom - 40; });
+  if (curSeen) return;
+  const k = bookInView(); if (k >= 0 && k !== b.cur) bookSwitch(k);
+}
+function bookScrollTo(k) { const hd = $(`#pages .bhead[data-bsong="${k}"]`); if (hd) $('#scroller').scrollBy({ top: hd.getBoundingClientRect().top - $('#scroller').getBoundingClientRect().top - 8 }); }
+/** 악보집 모든 곡에 똑같이 고치기: 지금 곡은 commit(되돌리기 한 번), 다른 곡은 그 곡의 되돌리기 기록에 남겨요 */
+function bookEach(fn) {
+  const b = curBook(); if (!b) return commit(() => fn(App.s));
+  const prev = App.s, H = b._hist = b._hist || {};
+  try {
+    b.songs.forEach((so, k) => {
+      if (k === b.cur) return;
+      const h = H[k] = H[k] || { stack: [], redo: [] };
+      h.stack.push(JSON.stringify(so)); if (h.stack.length > 300) h.stack.shift(); h.redo = [];
+      App.s = so;
+      fn(so);
+      _bookPages.delete(so);
+    });
+  } finally { App.s = prev; }
+  return commit(() => fn(App.s));
+}
+/** 악보집이면 창 위에: 고칠 곡 고르기 (누르면 그 곡으로 바꾸고 창을 다시 열어요) + "모든 곡에 똑같이" */
+function bookTargetHtml(allLabel) {
+  const b = curBook(); if (!b) return '';
+  return `<div class="book-target"><div class="fld">${LG('고칠 곡', 'Song to edit', '編集する曲')}</div>
+    <div class="chips">${b.songs.map((so, k) => `<button type="button" class="chip${k === b.cur ? ' on' : ''}" data-bt="${k}" data-notr>${k + 1}. ${esc(so.title || LG('제목 없음', 'Untitled', '無題'))}</button>`).join('')}</div>
+    ${allLabel ? `<label class="chk"><input type="checkbox" id="btAll"> ${allLabel}</label>` : ''}</div>`;
+}
+function bookTargetWire(md, reopen) {
+  $$('[data-bt]', md).forEach(c => c.addEventListener('click', () => {
+    const k = +c.dataset.bt, b = curBook(); if (!b || k === b.cur) return;
+    bookSwitch(k, true); bookScrollTo(k); reopen();
+  }));
+  return () => { const x = $('#btAll', md); return !!(x && x.checked); };
 }
 const _bookPages = new WeakMap();
 /** 악보집의 다른 곡 페이지 (고치지 않는 곡이라 인쇄 모양으로 · 바뀌지 않으면 다시 안 그려요) */
 function bookSongPages(so, lopt) {
   const key = `${App.settings.scoreFont}|${lopt.noMr}|${lopt.lyrAll}`;
   const c = _bookPages.get(so); if (c && c.key === key) return c.pages;
-  const cx = computeContexts(so), ly = layoutScore(so, cx, lopt, !lopt.noMr && !lopt.lyrAll, false);
+  // 계이름을 켜서 한 줄이 넘치면 그 줄을 나눠요 (고칠 때와 같은 모양)
+  const cx = computeContexts(so), ly = layoutScore(so, cx, lopt, !lopt.noMr && !lopt.lyrAll, !lopt.noMr && !lopt.lyrAll);
   const pages = renderScore(so, cx, ly, { sel: [], selMeasures: [], mode: 'print', write: false, verse: 0, playStart: { m: 0, t: 0 }, slurHandleR: 4, widthEdit: false, scoreFont: App.settings.scoreFont, staff: 0 });
   _bookPages.set(so, { key, pages });
   return pages;
@@ -165,9 +222,11 @@ function render() {
   const bk = App.blank ? null : curBook();
   if (bk) bk.songs[bk.cur] = s;
   const tip = esc(LG('눌러서 이 곡 고치기', 'Click to edit this song', 'クリックでこの曲を編集'));
+  // 곡마다 제목줄: 지금 고치는 곡 / 눌러서 고치기 (인쇄할 때는 안 나와요)
+  const head = (so, k) => App.mode === 'print' ? '' : `<div class="bhead${k === bk.cur ? ' cur' : ''}" data-bsong="${k}" style="width:${f1(L.PW * z)}px"><b>${k + 1}</b><span class="bt" data-notr>${esc(so.title || LG('제목 없음', 'Untitled', '無題'))}</span><span class="bs">${k === bk.cur ? LG('✎ 지금 고치는 곡', '✎ Editing now', '✎ 編集中') : LG('눌러서 이 곡 고치기', 'Click to edit', 'クリックで編集')}</span></div>`;
   $('#pages').innerHTML = !bk ? pages.map(p => pageHtml(p)).join('')
-    : bk.songs.map((so, k) => k === bk.cur ? pages.map(p => pageHtml(p)).join('')
-      : bookSongPages(so, lopt).map(p => pageHtml(p, `data-bsong="${k}" title="${tip}"`)).join('')).join('');
+    : bk.songs.map((so, k) => head(so, k) + (k === bk.cur ? pages.map(p => pageHtml(p)).join('')
+      : bookSongPages(so, lopt).map(p => pageHtml(p, `data-bsong="${k}" title="${tip}"`)).join(''))).join('');
   keep.forEach(k => {
     if (!k.el._place || !k.el._place()) { if (k.el._save) k.el._save(); return; }
     const i = k.el.querySelector('input');
@@ -176,6 +235,7 @@ function render() {
   if (!App.blank) drawCountButtons();
   document.body.dataset.mode = App.mode;
   document.body.classList.toggle('writing', App.write);
+  document.body.classList.toggle('dyn-picking', !!App.dynPick && App.mode === 'slur');
   updateStatus();
   updateSlurBar();
 }
@@ -213,7 +273,7 @@ function updateStatus() {
   const dynS = $('#selDyn'); if (dynS) { dynS.disabled = !has; dynS.value = has && ns[0] && ns[0].n.dyn ? ns[0].n.dyn : ''; }
   const wb = $('#bWrite'); if (wb) { wb.classList.toggle('on', App.write); wb.innerHTML = `✎ 쓰기 모드 ${App.write ? '켬' : '끔'}`; }
   const tb = $('#bTieToggle'); if (tb) { const sl = S().slurs.find(x => x.id === App.selSlur); tb.disabled = !sl; tb.textContent = sl && sl.type === 'tie' ? '이음줄로 바꾸기' : '붙임줄로 바꾸기'; }
-  const td = $('#bSlurDel'); if (td) td.disabled = !App.selSlur && !App.selHp;
+  const td = $('#bSlurDel'); if (td) td.disabled = !App.selSlur && !App.selHp && !(App.selDyn && App.sel.includes(App.selDyn));
   $$('[data-verse]').forEach(b => b.classList.toggle('on', +b.dataset.verse === App.verse));
   $$('[data-lyrunit]').forEach(b => b.classList.toggle('on', b.dataset.lyrunit === App.lyrUnit));
   const we = $('#bWidthEdit'); if (we) we.classList.toggle('on', App.widthEdit);
@@ -230,7 +290,7 @@ function setMode(m) {
   const from = App.mode;
   App.mode = m;
   App.selSlur = null; App.selHp = null; App.chordEdit = null;
-  App.head = null; App.lastTone = null; App.lyrPick = false; App.lyrPickFrom = null;
+  App.head = null; App.lastTone = null; App.lyrPick = false; App.lyrPickFrom = null; App.dynPick = null;
   if (m === 'harm') {
     App.write = false;
     // 화음 탭: 고른 음표의 박에서 화음 넣을 자리(커서) 시작
@@ -275,7 +335,7 @@ function buildSubbar() {
     <button class="btn need-sel" id="bTri" data-act="tri" title="셋잇단 (T)">셋잇단</button>
     <div class="seg">${[[-1, '♭', '플랫 (반음 내림)'], [0, '♮', '제자리표'], [1, '♯', '샵 (반음 올림)']].map(([a, g, t]) => `<button class="btn need-sel art acc" data-act="acc" data-acc="${a}" title="${t} — 고른 음표에 · 다시 누르면 조표대로">${g}</button>`).join('')}</div>
     </div><div class="sub-row">
-    <select id="selDyn" class="btn need-sel" title="${T('셈여림 — 고른 음표에', 'Dynamics — on the selected note', '強弱 — 選んだ音符に')}"><option value="">${T('셈여림', 'Dynamics', '強弱')}</option>${DYN_GROUPS.map(([gl, list]) => `<optgroup label="${esc(LG(...gl))}">${list.map(([d, ko, en, ja]) => `<option value="${esc(d)}">${esc(d)} · ${esc(LG(ko, en, ja))}</option>`).join('')}</optgroup>`).join('')}<option value="-">${T('지우기', 'Remove', '削除')}</option></select>
+    <div class="seg"><button class="btn${App.dynPick ? ' on' : ''}" id="bDyn" data-act="dynPal" title="${T('셈여림 — 고른 뒤 악보에서 넣을 자리를 눌러요 (여러 곳 계속 · Esc = 끝)', 'Dynamics — pick one, then click where it goes (keep clicking · Esc = done)', '強弱 — 選んでから楽譜で入れる場所を押す (続けて · Esc = 終了)')}">${App.dynPick ? (App.dynPick === '-' ? `🗑 ${T('지우개', 'Eraser', '消しゴム')}` : `${T('셈여림', 'Dynamics', '強弱')}: <b class="dyn-g">${esc(App.dynPick)}</b>`) : T('셈여림', 'Dynamics', '強弱')} ▾</button>${App.dynPick ? `<button class="btn" data-act="dynOff" title="${T('넣기 끝 (Esc)', 'Stop (Esc)', '終了 (Esc)')}">✕</button>` : ''}</div>
     <div class="seg"><button class="btn need-sel art hp" data-act="hp" data-hp="cresc" title="${T('크레셴도 (점점 세게) — 고른 음표 처음~끝 · 끝 ○ 을 끌어 길이를 바꿔요', 'Crescendo (gradually louder) — over the selected notes · drag an end ○ to change the length', 'クレシェンド — 選んだ音符の最初〜最後 · 端の○をドラッグで長さ')}">${HP_ICON.cresc}</button><button class="btn need-sel art hp" data-act="hp" data-hp="dim" title="${T('데크레셴도 (점점 여리게) — 고른 음표 처음~끝 · 끝 ○ 을 끌어 길이를 바꿔요', 'Decrescendo (gradually softer) — over the selected notes · drag an end ○ to change the length', 'デクレシェンド — 選んだ音符の最初〜最後 · 端の○をドラッグで長さ')}">${HP_ICON.dim}</button></div>
     <button class="btn need-sel" data-act="text" title="템포·표현 글자 (rit., Swing, ♩=100 …)">글자…</button>
     <span class="sep"></span>
@@ -920,6 +980,39 @@ function addSlurNext(type) {
 }
 function toggleArt(k) { if (!App.sel.length) return; const all = selNotes().every(x => (x.n.art || []).includes(k)); editNotes(n => { n.art = (n.art || []).filter(a => a !== k); if (!all) n.art.push(k); }); }
 function setDyn(v) { editNotes(n => { n.dyn = v === '-' ? '' : v; }); if (v === '-') App.selDyn = null; }
+/** 셈여림 표 (악상기호 탭 [셈여림 ▾]): 고르면 "넣기" 상태 → 악보에서 누른 자리에 들어가요 (계속 · Esc = 끝)
+ *  음표를 먼저 골라 두었으면 그 음표에도 바로 넣어요 · 🗑 = 지우개 (누른 셈여림을 지워요) */
+function dynPalette(btn) {
+  const r = btn.getBoundingClientRect(), cur = App.dynPick;
+  const items = [{ v: '-', html: `🗑 <b>${esc(LG('셈여림 지우개', 'Dynamic eraser', '強弱消しゴム'))}</b><span class="muted">${esc(LG('누른 셈여림을 지워요', 'click a dynamic to remove it', '押した強弱を削除'))}</span>`, on: cur === '-' }];
+  if (cur) items.push({ v: 'off', html: `✕ ${esc(LG('넣기 끝', 'Stop placing', '入力を終了'))} <kbd>Esc</kbd>` });
+  items.push('-');
+  DYN_GROUPS.forEach(([, list], gi) => { if (gi) items.push('-'); list.forEach(([d, ko, en, ja]) => items.push({ v: d, html: `<b class="dyn-g">${esc(d)}</b><span class="muted">${esc(LG(ko, en, ja))}</span>`, on: d === cur })); });
+  const pop = popMenu(r.left, r.bottom + 4, items, v => dynPickSet(v === 'off' ? null : v), LG('셈여림 — 고른 뒤 악보에서 넣을 자리를 누르세요', 'Dynamics — pick one, then click where it goes', '強弱 — 選んでから楽譜で入れる場所を押す'));
+  pop.classList.add('dyn-pop');
+}
+function dynPickSet(v) {
+  App.dynPick = v || null;
+  if (v && v !== '-' && App.sel.length) {
+    setDyn(v);
+    toast(LG(`고른 음표에 ${v} 넣었어요 · 다른 자리를 누르면 거기에도 넣어요 · Esc = 끝`, `${v} added to the selected notes · click elsewhere to add more · Esc = done`, `選んだ音符に ${v} · 他の場所を押すとそこにも · Esc = 終了`), 3600);
+  } else if (v === '-') toast(LG('지우개: 지울 셈여림(또는 그 음표)을 누르세요 · Esc = 끝', 'Eraser: click a dynamic (or its note) to remove it · Esc = done', '消しゴム: 消す強弱を押す · Esc = 終了'), 3600);
+  else if (v) toast(LG(`${v} — 악보에서 넣을 자리(음표)를 누르세요 · 여러 곳 계속 · Esc = 끝`, `${v} — click where it goes (a note) · keep clicking for more · Esc = done`, `${v} — 楽譜で入れる場所(音符)を押す · 続けて何か所でも · Esc = 終了`), 3600);
+  buildSubbar(); render();
+}
+/** 넣기 상태에서 악보를 눌렀을 때: 누른 음표(빈 곳이면 그 줄 가장 가까운 음표)에 셈여림 넣기·지우기 */
+function dynAt(h, p) {
+  let g = h.dyn || h.note;
+  if (!g && h.sys) {
+    let bd = 1e9;
+    for (const i of h.sys.idxs) (App.lay.meas[i].notesGeo || []).forEach(n => { if (n.si !== h.si || n.ov) return; const d = Math.abs(n.x - p.x); if (d < bd) { bd = d; g = n; } });
+  }
+  const f = g && findNote(g.id); if (!f) return;
+  const v = App.dynPick === '-' ? '' : App.dynPick;
+  App.sel = [g.id]; App.anchor = g.id; App.staff = f.si; App.selDyn = v ? g.id : null; App.selSlur = null; App.selHp = null;
+  if ((f.n.dyn || '') === v) { render(); return; }
+  commit(() => { f.n.dyn = v; });
+}
 /** 악보의 셈여림 글자를 눌렀을 때: 그 음표를 고르고 바꾸기·지우기 메뉴 */
 function dynMenu(g, x, y) {
   App.sel = [g.id]; App.anchor = g.id; App.head = null; App.selMeasures = []; App.selSlur = null; App.selHp = null;
@@ -1505,6 +1598,8 @@ function onMouseDown(e) {
   // 1·2번 괄호 누르기 (어느 탭에서나) = 번호 바꾸기 · 지우기 · 길이 메뉴 (Delete = 지우기)
   if (h.volta && App.mode !== 'harm') { voltaMenu(h.volta, e.clientX, e.clientY); return; }
   if (App.selVolta) { App.selVolta = null; render(); }
+  // 셈여림 넣기 중 (악상기호 탭에서 셈여림을 고른 뒤): 누른 자리 음표에 넣기 · 지우개면 지우기
+  if (App.dynPick && App.mode === 'slur' && (h.dyn || h.sys)) { dynAt(h, p); return; }
   // 셈여림 글자(f, mp, cresc. …) 누르기 = 그 음표 고르기 + 바꾸기·지우기 메뉴 (Delete = 지우기)
   if (h.dyn && (App.mode === 'note' || App.mode === 'slur') && !(App.mode === 'note' && App.write && h.note)) { dynMenu(h.dyn, e.clientX, e.clientY); return; }
   if (App.selDyn) App.selDyn = null;
@@ -2649,11 +2744,12 @@ function scoreTypeDialog(startup, edit) {
   const btns = startup
     ? `<button class="btn" id="tOpen">열기…</button><button class="btn" id="tLib">내 악보함</button><button class="btn" id="tPhoto">${LG('사진 → PDF', 'Photo → PDF', '写真 → PDF')}</button>${App.saved ? '<button class="btn" id="tCont">이전 작업 이어서</button>' : ''}<span class="grow"></span>`
     : `<span class="grow"></span>${edit ? `<button class="btn primary" id="tKeep">이 종류 그대로 →</button>` : ''}<button class="btn" data-close>취소</button>`;
-  modal(`<h2>${edit ? '곡 정보 · 악보 종류' : '어떤 악보를 만들까요?'}</h2>
+  modal(`<h2>${edit ? '곡 정보 · 악보 종류' : '어떤 악보를 만들까요?'}</h2>${edit && !startup ? bookTargetHtml('') : ''}
   ${edit ? '<p class="muted small">지금 종류(파란 테두리)를 그대로 고르거나, 다른 종류로 바꿀 수 있어요. 써 둔 음표는 맞는 줄로 옮겨져요.</p>' : ''}
   <div class="type-grid">${TYPE_LIST.map(([k, t, d]) => `<button class="type-card${k === cur ? ' cur' : ''}${k === 'ensemble' || k === 'hymn' ? ' wide' : ''}${k === 'hymn' ? ' hymn' : ''}" data-type="${k}">${typePreview(k === 'hymn' ? 'grand' : k)}<b>${LG(t, k === 'hymn' ? 'Hymn' : t, k === 'hymn' ? '賛美歌' : t)}${k === cur ? ' <small>· 지금</small>' : ''}</b><span>${k === 'hymn' ? LG(d, 'Grand staff (treble + bass) · 4 verses · fits on one page', '大譜表 (ト音 + ヘ音) · 4番まで · なるべく1ページに') : d}</span></button>`).join('')}</div>
   <div class="modal-btns">${btns}</div>`, md => {
     // 앙상블은 먼저 편성(악기·음자리표)을 고르는 창으로 · 찬송가는 찬송가 전용 창으로
+    if (edit && !startup) bookTargetWire(md, () => scoreTypeDialog(false, true));
     const go = (k, ed) => k === 'ensemble' ? ensembleDialog(startup, ed) : k === 'hymn' ? hymnDialog(startup, ed) : newScoreDialog(startup, k, ed);
     $$('[data-type]', md).forEach(b => b.addEventListener('click', () => go(b.dataset.type, edit)));
     const keep = $('#tKeep', md); if (keep) keep.addEventListener('click', () => cur === 'ensemble' ? ensembleDialog(false, true) : cur === 'hymn' ? hymnDialog(false, true) : newScoreDialog(false, cur, true));
@@ -3013,24 +3109,35 @@ function applyScoreEdit(type, vals, clef, inst, parts) {
 }
 /** 곡 정보 = 처음 창(악보 종류)부터 */
 function infoDialog() { scoreTypeDialog(false, true); }
+/** 곡 하나를 조 nk 로 (dir = near/up/down) · S() 가 그 곡이어야 해요 */
+function transposeSong(s, nk, dir) {
+  const iv = keyInterval(s.key, nk, dir), delta = nk - s.key;
+  transposeMeasures(0, s.measures.length, iv.semis, iv.d);
+  s.key = nk;
+  s.measures.forEach(m => { if (m.key !== null && m.key !== undefined) { let k = m.key + delta; while (k > 7) k -= 12; while (k < -7) k += 12; m.key = k; } });
+}
 function transposeDialog() {
-  const s = S();
-  modal(`<h2>조옮김 (곡 전체)</h2><p class="muted">음표 · 코드 · 조표를 함께 옮겨요. 지금 조: <b>${KEY_NAMES[s.key]}</b></p>
+  const s = S(), bk = curBook();
+  modal(`<h2>조옮김 (곡 전체)</h2>${bookTargetHtml(bk ? LG(`악보집의 모든 곡(${bk.songs.length}곡)을 같은 만큼 옮기기`, `Move all ${bk.songs.length} songs by the same interval`, `楽譜集の全${bk.songs.length}曲を同じだけ移調`) : '')}
+  <p class="muted">음표 · 코드 · 조표를 함께 옮겨요. 지금 조: <b>${KEY_NAMES[s.key]}</b></p>
   <div class="row2"><label class="fld">새 조<select class="inp" id="tKey">${keyOptions(s.key)}</select></label>
   <label class="fld">방향<select class="inp" id="tDir"><option value="near">가까운 쪽</option><option value="up">위로</option><option value="down">아래로</option></select></label></div>
   <p class="muted" id="tInfo"></p>
   <div class="modal-btns"><button class="btn" data-close>취소</button><button class="btn primary" data-ok>옮기기</button></div>`, md => {
+    const allOn = bookTargetWire(md, transposeDialog);
     const info = () => { const iv = keyInterval(s.key, +$('#tKey', md).value, $('#tDir', md).value); $('#tInfo', md).textContent = `반음 ${iv.semis > 0 ? '+' : ''}${iv.semis}개 옮겨요`; };
     $('#tKey', md).addEventListener('change', info); $('#tDir', md).addEventListener('change', info); info();
     md.querySelector('[data-ok]').addEventListener('click', () => {
-      const nk = +$('#tKey', md).value, iv = keyInterval(s.key, nk, $('#tDir', md).value);
-      const delta = nk - s.key;
-      commit(() => {
-        transposeMeasures(0, s.measures.length, iv.semis, iv.d);
-        s.key = nk;
-        s.measures.forEach(m => { if (m.key !== null && m.key !== undefined) { let k = m.key + delta; while (k > 7) k -= 12; while (k < -7) k += 12; m.key = k; } });
-      });
-      closeModal(); toast('조옮김 했어요');
+      const nk = +$('#tKey', md).value, dir = $('#tDir', md).value, iv = keyInterval(s.key, nk, dir);
+      if (allOn()) {
+        // 다른 곡: 같은 5도 수만큼 · 같은 방향으로 (반음 수가 지금 곡과 같아요)
+        const delta = nk - s.key, d2 = iv.semis > 0 ? 'up' : iv.semis < 0 ? 'down' : 'near';
+        bookEach(so => { if (so === s) transposeSong(so, nk, dir); else if (iv.semis) transposeSong(so, shiftKey(so.key, -delta), d2); });
+        closeModal(); toast(LG(`모든 곡을 반음 ${iv.semis > 0 ? '+' : ''}${iv.semis}개 옮겼어요`, `All songs moved ${iv.semis > 0 ? '+' : ''}${iv.semis} semitones`, `全曲を半音${iv.semis > 0 ? '+' : ''}${iv.semis}移調しました`));
+        return;
+      }
+      commit(() => transposeSong(s, nk, dir));
+      closeModal(); toast(bk ? LG(`${bk.cur + 1}번째 곡을 조옮김 했어요`, `Song ${bk.cur + 1} transposed`, `${bk.cur + 1}曲目を移調しました`) : '조옮김 했어요');
     });
   });
 }
@@ -3656,7 +3763,8 @@ function solfaDialog() {
     if (isPianoStaff(st)) return `${st.clef === 'bass' ? '피아노 왼손' : '피아노 오른손'} (${cl})`;
     return `${st.name || '윗줄'} (${cl})`;
   };
-  modal(`<h2>계이름 적기</h2>
+  const bk = curBook();
+  modal(`<h2>계이름 적기</h2>${bookTargetHtml(bk ? LG(`악보집의 모든 곡(${bk.songs.length}곡)에 똑같이`, `Same for all ${bk.songs.length} songs`, `楽譜集の全${bk.songs.length}曲に同じく`) : '')}
   <p class="muted small">음표 아래에 계이름을 적어요. 줄마다 따로 켜고 끌 수 있어요. PDF 악보는 "PDF 악보 → 자동 인식 → 악보로"로 바꾼 다음 켜면 돼요.</p>
   <div class="sol-list">${Array.from({ length: n }, (_, si) => `<label class="sol-row"><input type="checkbox" data-sol="${si}"${sol.staves && sol.staves[si] ? ' checked' : ''}><span class="mus">${clefGlyph(staffClef(s, si))}</span><span>${esc(rowLabel(si))}</span></label>`).join('')}</div>
   <div class="row2" style="margin-top:6px"><button class="btn" id="solAll">모두 켜기</button><button class="btn" id="solNone">모두 끄기</button></div>
@@ -3664,9 +3772,14 @@ function solfaDialog() {
   <div class="clef-row"><button type="button" class="clef-opt${sol.style !== 'abc' ? ' on' : ''}" data-solstyle="ko"><b>도 레 미</b><span class="muted small">한글 · 파# 시♭</span></button><button type="button" class="clef-opt${sol.style === 'abc' ? ' on' : ''}" data-solstyle="abc"><b>C D E</b><span class="muted small">음이름 · F# B♭</span></button></div>
   <p class="muted small">C = 도로 적어요 (고정도). 조표나 임시표로 올리거나 내린 음은 #·♭을 붙여요. 화음은 높은 음부터 아래로 쌓아요.</p>
   <div class="modal-btns"><button class="btn primary" data-close>닫기</button></div>`, md => {
-    const apply = fn => { commit(() => { s.solfa = s.solfa || { staves: [], style: 'ko' }; fn(s.solfa); }); };
-    $$('[data-sol]', md).forEach(cb => cb.addEventListener('change', () => apply(sf => { sf.staves[+cb.dataset.sol] = cb.checked; })));
-    $('#solAll', md).addEventListener('click', () => { $$('[data-sol]', md).forEach(cb => cb.checked = true); apply(sf => { for (let k = 0; k < n; k++) sf.staves[k] = true; }); });
+    const allOn = bookTargetWire(md, solfaDialog);
+    // "모든 곡에 똑같이"면 곡마다 (줄 수는 곡마다 달라서: 있는 줄만)
+    const apply = fn => {
+      const one = so => { so.solfa = so.solfa || { staves: [], style: 'ko' }; fn(so.solfa, staffCount(so)); };
+      if (allOn()) bookEach(one); else commit(() => one(s));
+    };
+    $$('[data-sol]', md).forEach(cb => cb.addEventListener('change', () => apply((sf, nn) => { if (+cb.dataset.sol < nn) sf.staves[+cb.dataset.sol] = cb.checked; })));
+    $('#solAll', md).addEventListener('click', () => { $$('[data-sol]', md).forEach(cb => cb.checked = true); apply((sf, nn) => { for (let k = 0; k < nn; k++) sf.staves[k] = true; }); });
     $('#solNone', md).addEventListener('click', () => { $$('[data-sol]', md).forEach(cb => cb.checked = false); apply(sf => { sf.staves = []; }); });
     $$('[data-solstyle]', md).forEach(b => b.addEventListener('click', () => { $$('[data-solstyle]', md).forEach(x => x.classList.toggle('on', x === b)); apply(sf => { sf.style = b.dataset.solstyle; }); }));
   });
@@ -5491,6 +5604,7 @@ function onKey(e) {
   if (k === 'Escape') {
     if (App.mode === 'harm') { e.preventDefault(); return leaveHarm(); }
     if (App.lyrPick) { App.lyrPick = false; App.lyrPickFrom = null; buildSubbar(); }
+    if (App.dynPick) { App.dynPick = null; buildSubbar(); }
     closePop(); closeEditors(); if (App.widthEdit) { App.widthEdit = false; App.selBar = null; } App.sel = []; App.selSlur = null; App.selDyn = null; App.selVolta = null; App.selHp = null; App.slurEdit = false; App.selMeasures = []; render(); return;
   }
   // 악보에서 누른 1·2번 괄호: Delete = 괄호 지우기
@@ -5612,6 +5726,8 @@ function topMenu(act, btn) {
 }
 /* ---------- 버튼 ---------- */
 function onAction(act, btn, e) {
+  // 악보집: 곡을 고치는 도구는 지금 화면에 보이는 곡에 (맨 위 곡만 바뀌지 않게)
+  if (['info', 'transpose', 'solfa', 'midiIn'].includes(act)) bookFollowView();
   switch (act) {
     case 'new': return scoreTypeDialog();
     case 'open': return openDialog();
@@ -5667,7 +5783,10 @@ function onAction(act, btn, e) {
     case 'fillWorked': return fillRests(true);
     case 'toMeasure': return setMode('measure');
     case 'toggleTie': return toggleTieType();
-    case 'delSlur': if (App.selHp) return deleteHairpin(); commit(() => S().slurs = S().slurs.filter(x => x.id !== App.selSlur)); App.selSlur = null; render(); return;
+    case 'dynPal': return dynPalette(btn);
+    case 'dynOff': return dynPickSet(null);
+    case 'delSlur': if (App.selDyn && App.sel.includes(App.selDyn)) { setDyn('-'); toast(LG('셈여림을 지웠어요', 'Dynamic removed', '強弱を削除しました')); return; }
+      if (App.selHp) return deleteHairpin(); commit(() => S().slurs = S().slurs.filter(x => x.id !== App.selSlur)); App.selSlur = null; render(); return;
     case 'mAdd': return addMeasureAfter(Math.max(...App.selMeasures));
     case 'mDel': commit(() => deleteMeasures(App.selMeasures)); App.selMeasures = []; render(); return;
     case 'lineBefore': return addLine(false);
@@ -5720,9 +5839,9 @@ function init() {
   });
   const pages = $('#pages');
   // 악보집의 다른 곡 페이지: 고치기 대신 누르면 그 곡으로 바꿔요 (먼저 받아서 아래 편집 처리로 안 가게)
-  const bookBlock = e => { if (e.target.closest && e.target.closest('.bpage')) e.stopPropagation(); };
+  const bookBlock = e => { if (e.target.closest && e.target.closest('.bpage, .bhead')) e.stopPropagation(); };
   ['mousedown', 'dblclick', 'contextmenu', 'touchstart', 'touchend'].forEach(t => pages.addEventListener(t, bookBlock, { capture: true, passive: true }));
-  pages.addEventListener('click', e => { const bp = e.target.closest && e.target.closest('.bpage'); if (bp) { e.stopPropagation(); bookSwitch(+bp.dataset.bsong); } }, true);
+  pages.addEventListener('click', e => { const bp = e.target.closest && e.target.closest('.bpage, .bhead'); if (bp) { e.stopPropagation(); bookSwitch(+bp.dataset.bsong); } }, true);
   pages.addEventListener('mousedown', onMouseDown);
   $('#scroller').addEventListener('mousedown', e => { if (!e.target.closest('.page[data-page]')) onMouseDown(e); });
   window.addEventListener('mousemove', onMouseMove);
