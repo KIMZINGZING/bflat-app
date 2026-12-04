@@ -259,6 +259,25 @@ body.touch .ed-ok { padding: 7px 12px; font-size: 14px; }
 .type-card.wide svg { grid-row: 1 / span 2; margin-bottom: 0; }
 .type-card.wide b { align-self: end; text-align: left; }
 .type-card.wide span { align-self: start; text-align: left; }
+/* 찬송가: 맨 위 넓은 칸 · 전용 창 (빠르기말 · 장 · 박자 네모칸) */
+.type-card.hymn { border-color: #93b4f5; background: linear-gradient(180deg, var(--blue-l), var(--card) 70%); }
+.type-card.hymn b { color: var(--blue-d); }
+.hymn-modal { width: min(620px, calc(100vw - 24px)); }
+.hymn-top { align-items: start; }
+.h-tempi { margin: 4px 0 6px; }
+.h-term-row { display: flex; align-items: center; gap: 6px; }
+.h-term-row #hTerm { flex: 1; min-width: 0; }
+.h-term-row #hTempo { width: 64px; }
+.hymn-no { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 15px; font-weight: 700; }
+.hymn-no .inp { width: 84px; text-align: center; font-size: 16px; }
+.ts-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin: 2px 0 8px; }
+.ts-box { aspect-ratio: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: .95; border: 1.5px solid var(--line2); border-radius: 9px; background: var(--card); color: var(--ink); cursor: pointer; padding: 2px; }
+.ts-box b { font-size: 17px; font-family: Georgia, 'Times New Roman', serif; }
+.ts-box span { font-size: 12px; }
+.ts-box.on { border-color: var(--blue); color: var(--blue); background: var(--blue-l); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+.ts-own { display: flex; align-items: center; gap: 10px; margin: -2px 0 10px; }
+.ts-own[hidden] { display: none; }
+@media (max-width: 560px) { .ts-grid { grid-template-columns: repeat(5, 1fr); } }
 /* 새 악보: 박자 줄 오른쪽 스윙 */
 .ts-row { align-items: center; }
 .swing-chip { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line2); border-radius: 99px; padding: 1px 12px 1px 8px; cursor: pointer; font-size: 13px; background: var(--card); }
