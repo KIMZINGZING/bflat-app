@@ -438,7 +438,7 @@ const Auth = {
       msg(LG('비밀번호를 바꿨어요 ✓ 다른 기기에서는 새 비밀번호로 다시 로그인해 주세요', 'Password changed ✓ Log in again on your other devices with the new password', 'パスワードを変更しました ✓ 他の端末では新しいパスワードで再ログインしてください'));
     });
     el.querySelector('#acOut').addEventListener('click', () => {
-      try { if (!App.blank) localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); } catch (e) { }
+      try { if (!App.blank) localStorage.setItem('bflat.autosave', JSON.stringify(typeof docOut === 'function' ? docOut() : App.s)); } catch (e) { }
       this.set(null); closeModal(); this.show('login', () => { });
     });
     el.querySelector('#acDel').addEventListener('click', async () => {
