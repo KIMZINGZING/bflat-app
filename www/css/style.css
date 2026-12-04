@@ -260,11 +260,19 @@ body.touch .ed-ok { padding: 7px 12px; font-size: 14px; }
 .type-card.wide b { align-self: end; text-align: left; }
 .type-card.wide span { align-self: start; text-align: left; }
 /* 찬송가: 맨 위 넓은 칸 · 전용 창 (빠르기말 · 장 · 박자 네모칸) */
-.type-card.hymn { border-color: #93b4f5; background: linear-gradient(180deg, var(--blue-l), var(--card) 70%); }
-.type-card.hymn b { color: var(--blue-d); }
 .hymn-modal { width: min(620px, calc(100vw - 24px)); }
 .hymn-top { align-items: start; }
-.h-tempi { margin: 4px 0 6px; }
+.hymn-top > .fld { flex: 1; min-width: 0; }
+/* 빠르기말 6개: 두 개씩 세 줄 (2 · 2 · 2) */
+.h-tempi { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 6px; }
+.h-tempi .chip { text-align: center; white-space: nowrap; padding: 4px 6px; }
+/* 휴대폰: 빠르기말 · 찬송가 장 칸을 위아래로 (빠르기말 칸이 넓어져서 글자가 안 잘려요) */
+@media (max-width: 560px) {
+  .hymn-top { flex-direction: column; gap: 4px; } .hymn-top > .fld { width: 100%; }
+  /* 조표 · 한 줄 마디 수 · 줄 수 · 가사 줄 수: 두 개씩 두 줄 */
+  .hymn-modal .row4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .hymn-modal .row4 > .fld { min-width: 0; }
+}
 .h-term-row { display: flex; align-items: center; gap: 6px; }
 .h-term-row #hTerm { flex: 1; min-width: 0; }
 .h-term-row #hTempo { width: 64px; }
@@ -543,6 +551,8 @@ body.slurbar-on #scroller { padding-bottom: 190px; }
   .modal { width: auto !important; max-width: 96vw; max-height: 90vh; overflow-y: auto; }
   .type-grid { grid-template-columns: 1fr; }
   .type-card.wide { grid-column: auto; display: flex; flex-direction: column; }
+  .type-card.wide b, .type-card.wide span { align-self: center; text-align: center; }
+  .type-card.wide svg { margin-bottom: 4px; }
   .row2, .row3, .row4 { flex-wrap: wrap; }
   .ens-row { flex-wrap: wrap; }
   #pdfPanel { position: fixed; inset: 0; width: 100% !important; z-index: 30; }
