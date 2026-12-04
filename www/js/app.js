@@ -5669,7 +5669,10 @@ function init() {
     if (/\.midi?$/.test(nm)) { const p = pagePoint(e); const h = p ? hit(p) : null; if (h && h.g) { const t = Math.round(h.t / 12) * 12; loadMidiFile(f, h.mi, Math.min(t, App.ctxs[h.mi].cap - 12)); } else loadMidiFile(f, 0, 0); }
     else openFile(f);
   });
-  window.addEventListener('beforeunload', () => { if (App.blank) return; try { localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); } catch (e) { } });
+  // 창을 닫거나 (휴대폰) 다른 앱으로 갈 때: 자동 저장을 바로 해 둬요 — 휴대폰은 뒤에 있는 앱 화면을 메모리 때문에 꺼 버릴 수 있어서
+  window.__bflatFlush = () => { if (App.blank) return; try { localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); } catch (e) { } };
+  window.addEventListener('beforeunload', window.__bflatFlush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) window.__bflatFlush(); });
   buildSubbar();
   render();
   // 첫 화면: (처음이면 회원 가입·로그인 → ) 백지 + 새 악보 창 (지난 작업은 "이전 작업 이어서"로)
