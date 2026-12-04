@@ -1,6 +1,6 @@
 {
- "version": "49a1e123643a",
- "built": "2026-12-04 22:57",
+ "version": "561776d3a5ef",
+ "built": "2026-12-04 23:11",
  "files": {
   "assets/apple-touch-icon.png": {
    "sha256": "e9aca0c2fe30a5f6300661decbd1d578c00c7c0cead84b40374e696224d6712f",
@@ -27,8 +27,8 @@
    "size": 1379
   },
   "css/style.css": {
-   "sha256": "92af802a064703e5d91de8bb0675fdec7ef5f12da06afbf4369e93663362c56e",
-   "size": 49399
+   "sha256": "c14caa7b2e306687a33560df1ad749ad22c0ba585a8736109811aa0fa4079544",
+   "size": 50906
   },
   "fonts/Griun_Yeeun-Rg.ttf": {
    "sha256": "866cfc5bfb52eacf4e39059524d719775895856eb94f170bcc4f4c89b2ae1aaa",
@@ -39,8 +39,8 @@
    "size": 6602
   },
   "js/app.js": {
-   "sha256": "89d651565eee1ffc9c39c88913f37c609214b3c6928b8770c3dce861bfda77aa",
-   "size": 461988
+   "sha256": "d38e9f58194c8e6521bc9d8aeefb8628190e1af9e046553742e526e9cca71baf",
+   "size": 473150
   },
   "js/audio.js": {
    "sha256": "1214c19929c8703b5d3c25e5ba6a14ede3023229af04b9f845fb5d4181a710cd",
@@ -96,10 +96,10 @@
   }
  },
  "apk": {
-  "versionCode": 3,
-  "versionName": "1.2",
+  "versionCode": 6,
+  "versionName": "1.5",
   "path": "BFlatStudio.apk",
-  "sha256": "fb4f61a4d6e63a70deb151dd5d1d9b2c54665889a77d88d2b2832d73b4fc64fc",
-  "size": 1919133
+  "sha256": "c0372f7c6a2eab578cf5643631d8f03791e8af34e59c7a2e4312696139bb7c98",
+  "size": 2017505
  }
 }
