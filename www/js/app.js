@@ -3216,6 +3216,12 @@ const Lib = {
     if (typeof App !== 'undefined' && App.libId === id && App.s) { App.s.title = name; if (Native()) Native().set_title(name); render(); }
     if (typeof Cloud !== 'undefined') Cloud.soon();
   },
+  /** 복사하기 = 같은 악보를 새 이름으로 하나 더 (원본은 그대로 · 다른 기기로도 같이 가요) */
+  async copy(id, name) {
+    const s = await this.load(id);
+    s.title = name;
+    return await this.save(s, null);
+  },
 };
 /* ---------- 내 악보함 휴지통 ----------
  * 지운 악보를 30일 동안 보관해요 (이 기기 저장공간 · IndexedDB) → 되살리기 · 완전히 지우기 · 휴지통 비우기
@@ -3308,7 +3314,7 @@ async function libSave(asNew) {
 }
 /* ---------- 내 악보함 목록 (가나다 묶음) ----------
  * 곡목 첫 글자의 초성(ㄱ~ㅎ)으로 묶고, 왼쪽 초성 줄을 누르면 그 묶음으로 · 검색 = 곡목·작곡가 (초성만 써도 돼요: ㄴㄱ → 나 같은…)
- * 줄마다: 곡목 · 작곡가 · 마디 수 · 고친 날짜 · ⋯ (열기 · 이름 바꾸기 · 휴지통으로) · 줄을 누르면 열기 */
+ * 줄마다: 곡목 · 작곡가 · 마디 수 · 고친 날짜 · ⋯ (열기 · 이름 바꾸기 · 복사하기 · 휴지통으로) · 줄을 누르면 열기 */
 const CHO = ['ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
 const CHO_BASE = { 'ㄲ': 'ㄱ', 'ㄸ': 'ㄷ', 'ㅃ': 'ㅂ', 'ㅆ': 'ㅅ', 'ㅉ': 'ㅈ' };
 const LIB_INDEX = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ', 'A', '#'];
@@ -3440,7 +3446,7 @@ async function libraryDialog(fromSync) {
     const menu = (btn, it) => {
       closeMenu();
       const m = document.createElement('div'); m.className = 'lc-menu';
-      m.innerHTML = `<button data-a="open">📂 ${LG('열기', 'Open', '開く')}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
+      m.innerHTML = `<button data-a="open">📂 ${LG('열기', 'Open', '開く')}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="dup">⧉ ${LG('복사하기', 'Duplicate', '複製')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
       md.appendChild(m);
       const r = btn.getBoundingClientRect(), mr = md.getBoundingClientRect();
       m.style.top = (r.bottom - mr.top + md.scrollTop + 2) + 'px'; m.style.right = (mr.right - r.right) + 'px';
@@ -3450,6 +3456,21 @@ async function libraryDialog(fromSync) {
         closeMenu();
         if (a.dataset.a === 'open') return open(it);
         if (a.dataset.a === 'ren') return askText(LG('악보 이름', 'Score name', '楽譜の名前'), '', it.name, async v => { v = v.trim(); if (!v) return; await Lib.rename(it.id, v); libraryDialog(); });
+        if (a.dataset.a === 'dup') {
+          // 이름: "곡목 (사본)" · 이미 있으면 (사본 2), (사본 3) …
+          const names = new Set(items.map(x => x.name));
+          const base = `${it.name} (${LG('사본', 'copy', 'コピー')}`;
+          let nm = base + ')', k = 2; while (names.has(nm)) nm = `${base} ${k++})`;
+          return askText(LG('복사한 악보 이름', 'Name of the copy', 'コピーの名前'), '', nm, async v => {
+            v = v.trim(); if (!v) return;
+            try {
+              const r = await Lib.copy(it.id, v);
+              if (!r || r.error) { toast(r && r.error === 'full' ? LG('내 악보함이 꽉 찼어요 · 안 쓰는 악보를 지워 주세요', 'My scores is full · delete unused scores', 'マイ楽譜がいっぱいです') : LG('복사하지 못했어요', 'Could not duplicate', '複製できませんでした'), 4200); return; }
+              toast(LG(`복사했어요 — ${r.name}`, `Duplicated — ${r.name}`, `複製しました — ${r.name}`));
+            } catch (e) { console.error(e); toast(LG('복사하지 못했어요: ', 'Could not duplicate: ', '複製できませんでした: ') + e.message, 4000); }
+            libraryDialog();
+          });
+        }
         // 바로 사라지지 않고 휴지통으로 (30일 동안 되살리기)
         await Lib.del(it.id); if (App.libId === it.id) App.libId = null;
         toast(LG(`"${it.name}"을(를) 휴지통으로 옮겼어요 · ${TRASH_DAYS}일 안에 되살릴 수 있어요`, `Moved "${it.name}" to the trash · restore it within ${TRASH_DAYS} days`, `「${it.name}」をゴミ箱へ移しました · ${TRASH_DAYS}日以内なら復元できます`), 3600);
