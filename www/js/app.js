@@ -73,7 +73,7 @@ const _bookPages = new WeakMap();
 function bookSongPages(so, lopt) {
   const key = `${App.settings.scoreFont}|${lopt.noMr}|${lopt.lyrAll}`;
   const c = _bookPages.get(so); if (c && c.key === key) return c.pages;
-  const cx = computeContexts(so), ly = computeLayout(so, cx, lopt);
+  const cx = computeContexts(so), ly = fitLayout(so, cx, computeLayout(so, cx, lopt), lopt, !lopt.noMr && !lopt.lyrAll);
   const pages = renderScore(so, cx, ly, { sel: [], selMeasures: [], mode: 'print', write: false, verse: 0, playStart: { m: 0, t: 0 }, slurHandleR: 4, widthEdit: false, scoreFont: App.settings.scoreFont, staff: 0 });
   _bookPages.set(so, { key, pages });
   return pages;
@@ -153,6 +153,8 @@ function render() {
   // 한 줄에 다 안 들어가면(마디 여백을 줄여도 음표·가사·계이름이 겹치면) 그 줄을 나눠요
   //  (조옮김으로 ♭·♯ 계이름이 넓어졌을 때, 계이름을 켰을 때, 음표를 많이 넣었을 때)
   if (!App.blank && App.lay.systems.some(sy => sy.overflow && sy.idxs.length > 1 && !sy.packed) && refitLines(s, lopt)) App.lay = computeLayout(s, App.ctxs, lopt);
+  // 마지막 쪽에 한두 줄만 넘어가면 간격을 줄여 한 장에 (가사 쓰기·마디 편집 중에는 줄 나눔은 안 바꿔요)
+  if (!App.blank) App.lay = fitLayout(s, App.ctxs, App.lay, lopt, !lopt.noMr && !lopt.lyrAll);
   const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / App.zoom) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
   const pages = App.blank ? [] : renderScore(s, App.ctxs, App.lay, st);
   const z = App.zoom;
