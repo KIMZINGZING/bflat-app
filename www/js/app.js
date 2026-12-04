@@ -29,6 +29,55 @@ const App = {
 
 /* ---------- 기본 ---------- */
 function S() { return App.s; }
+/* ---------- 악보집 (여러 곡을 PDF 합치듯 한 파일에) ----------
+ * 곡마다 오선 수·악기가 달라도 돼요 · 곡이 끝나면 다음 곡은 새 페이지에서 시작
+ * 한 번에 한 곡(App.s)을 고쳐요 · 다른 곡 페이지를 누르면 그 곡으로 바뀌어요
+ * 곡마다 s._bk = 악보집 id (되돌리기로 다른 악보가 되면 악보집도 저절로 꺼져요)
+ * 저장 모양: { bflatBook: 1, id, title, cur, songs: [악보, 악보, …] } */
+function curBook() { const id = App.s && App.s._bk; return (id && App._books && App._books[id]) || null; }
+/** 저장할 것: 악보집이면 악보집 전체, 아니면 지금 악보 */
+function docOut() {
+  const b = curBook(); if (!b) return App.s;
+  b.songs[b.cur] = App.s;
+  return { bflatBook: 1, id: b.id, title: b.title, cur: b.cur, songs: b.songs };
+}
+function docTitle() { const b = curBook(); return b ? b.title : (S() && S().title) || ''; }
+const isBookDoc = o => !!(o && o.bflatBook && Array.isArray(o.songs) && o.songs.length);
+/** 읽은 것 → 열 악보 (악보집이면 App._book 을 맞추고 그 안의 지금 곡) */
+function docIn(o) {
+  if (!isBookDoc(o)) return fixIds(o);
+  const id = o.id || Math.random().toString(16).slice(2, 12);
+  const songs = o.songs.map(x => { const s = fixIds(x); s._bk = id; return s; });
+  const cur = Math.max(0, Math.min(songs.length - 1, o.cur | 0));
+  App._books = App._books || {};    // 되돌리기로 예전 악보집에 돌아가도 그 악보집 그대로
+  App._books[id] = { id, title: o.title || songs.map(x => x.title).filter(Boolean).join(' + '), cur, songs };
+  return songs[cur];
+}
+/** 새 악보집 만들기 (곡들은 복사해서 넣어요) */
+function makeBook(songs, title) {
+  return docIn({ bflatBook: 1, title, cur: 0, songs: songs.map(x => { const c = JSON.parse(JSON.stringify(x)); delete c._bk; return c; }) });
+}
+/** 악보집의 다른 곡으로 */
+function bookSwitch(k) {
+  const b = curBook(); if (!b || k === b.cur || !b.songs[k]) return;
+  closeEditors(); closePop(); stopPlay();
+  b.songs[b.cur] = App.s; _bookPages.delete(App.s);   // 고친 곡은 다시 그려요
+  b.cur = k; App.s = b.songs[k];
+  History.clear();
+  App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.staff = 0; App.head = null; App.hc = null; App.selSlur = null; App.selHp = null; App.selBar = null; App.chordEdit = null;
+  buildSubbar(); changed();
+  toast(LG(`${k + 1}번째 곡을 고쳐요 — ${App.s.title || ''}`, `Editing song ${k + 1} — ${App.s.title || ''}`, `${k + 1}曲目を編集 — ${App.s.title || ''}`));
+}
+const _bookPages = new WeakMap();
+/** 악보집의 다른 곡 페이지 (고치지 않는 곡이라 인쇄 모양으로 · 바뀌지 않으면 다시 안 그려요) */
+function bookSongPages(so, lopt) {
+  const key = `${App.settings.scoreFont}|${lopt.noMr}|${lopt.lyrAll}`;
+  const c = _bookPages.get(so); if (c && c.key === key) return c.pages;
+  const cx = computeContexts(so), ly = computeLayout(so, cx, lopt);
+  const pages = renderScore(so, cx, ly, { sel: [], selMeasures: [], mode: 'print', write: false, verse: 0, playStart: { m: 0, t: 0 }, slurHandleR: 4, widthEdit: false, scoreFont: App.settings.scoreFont, staff: 0 });
+  _bookPages.set(so, { key, pages });
+  return pages;
+}
 function toast(msg, ms) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 2200);
@@ -42,7 +91,7 @@ function commit(fn, keepRender) {
 let _saveT = 0;
 function changed(noRender) {
   clearTimeout(_saveT);
-  _saveT = setTimeout(() => { if (App.blank) return; try { localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); $('#stSave').textContent = '자동 저장됨 (이 브라우저)'; } catch (e) { $('#stSave').textContent = '자동 저장 안 됨'; } }, 300);
+  _saveT = setTimeout(() => { if (App.blank) return; try { localStorage.setItem('bflat.autosave', JSON.stringify(docOut())); $('#stSave').textContent = '자동 저장됨 (이 브라우저)'; } catch (e) { $('#stSave').textContent = '자동 저장 안 됨'; } }, 300);
   if (!noRender) render();
 }
 function saveSettings() { try { localStorage.setItem('bflat.settings', JSON.stringify(App.settings)); } catch (e) { } }
@@ -109,7 +158,14 @@ function render() {
   const z = App.zoom;
   // 열려 있는 코드·가사 입력칸은 다시 그려도 그대로 (마우스가 다른 마디로 가도 쓰던 글이 안 사라져요)
   const keep = $$('#pages .editor').map(el => { const i = el.querySelector('input'); return { el, focus: !!i && document.activeElement === i, a: i ? i.selectionStart : 0, b: i ? i.selectionEnd : 0 }; });
-  $('#pages').innerHTML = pages.map(p => `<div class="page" data-page="${p.index}" style="width:${L.PW * z}px;height:${p.h * z}px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.PW} ${f1(p.h)}" width="${L.PW * z}" height="${f1(p.h * z)}">${p.parts.join('')}</svg></div>`).join('');
+  const pageHtml = (p, attr) => `<div class="page${attr ? ' bpage' : ''}" ${attr || `data-page="${p.index}"`} style="width:${L.PW * z}px;height:${p.h * z}px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.PW} ${f1(p.h)}" width="${L.PW * z}" height="${f1(p.h * z)}">${p.parts.join('')}</svg></div>`;
+  // 악보집: 곡마다 새 페이지에서 · 지금 고치는 곡만 고칠 수 있고, 다른 곡 페이지를 누르면 그 곡으로
+  const bk = App.blank ? null : curBook();
+  if (bk) bk.songs[bk.cur] = s;
+  const tip = esc(LG('눌러서 이 곡 고치기', 'Click to edit this song', 'クリックでこの曲を編集'));
+  $('#pages').innerHTML = !bk ? pages.map(p => pageHtml(p)).join('')
+    : bk.songs.map((so, k) => k === bk.cur ? pages.map(p => pageHtml(p)).join('')
+      : bookSongPages(so, lopt).map(p => pageHtml(p, `data-bsong="${k}" title="${tip}"`)).join('')).join('');
   keep.forEach(k => {
     if (!k.el._place || !k.el._place()) { if (k.el._save) k.el._save(); return; }
     const i = k.el.querySelector('input');
@@ -129,6 +185,8 @@ function updateStatus() {
   $('#stInfo').textContent = LG(`${s.measures.length}마디 · ${s.time.num}/${s.time.den}${keyNm ? ' · ' + keyNm + '장조' : ''}`,
     `${s.measures.length} measures · ${s.time.num}/${s.time.den}${keyNm ? ' · ' + keyNm + ' major' : ''}`,
     `${s.measures.length}小節 · ${s.time.num}/${s.time.den}${keyNm ? ' · ' + keyNm + '長調' : ''}`);
+  const bk = curBook();
+  if (bk) $('#stInfo').textContent = LG(`악보집 ${bk.cur + 1}/${bk.songs.length}곡 · `, `Songbook ${bk.cur + 1}/${bk.songs.length} · `, `楽譜集 ${bk.cur + 1}/${bk.songs.length}曲 · `) + $('#stInfo').textContent;
   const ps = App.playStart;
   $('#stStart').innerHTML = (ps.m === 0 && ps.t === 0) ? LG('▶ 처음부터', '▶ From start', '▶ 最初から') : LG(`▶ ${ps.m + 1}마디부터`, `▶ From m.${ps.m + 1}`, `▶ ${ps.m + 1}小節から`);
   const order = playOrder(s);
@@ -1115,7 +1173,7 @@ function onPlayFrame(el, perf) {
 
 /* ---------- 화면 좌표 / 맞히기 ---------- */
 function pagePoint(e) {
-  const pg = e.target.closest ? e.target.closest('.page') : null;
+  const pg = e.target.closest ? e.target.closest('.page[data-page]') : null;
   if (!pg) return null;
   const r = pg.getBoundingClientRect();
   return { page: +pg.dataset.page, x: (e.clientX - r.left) / App.zoom, y: (e.clientY - r.top) / App.zoom, el: pg };
@@ -1253,7 +1311,7 @@ function nearestStaffNote(p, si) {
 function moveSlurDrag(clientX, clientY) {
   const d = App.drag; if (!d || d.type !== 'slurMove') return;
   const el = document.elementFromPoint(clientX, clientY);
-  const pg = el && el.closest && el.closest('.page');
+  const pg = el && el.closest && el.closest('.page[data-page]');
   const p = pg ? pagePointAt(+pg.dataset.page, clientX, clientY) : null;
   if (!p) return;
   if (!d.moved && p.page === d.p0.page && Math.hypot(p.x - d.p0.x, p.y - d.p0.y) * App.zoom < 6) return;
@@ -1393,7 +1451,7 @@ function slurTool() {
 function onSlurTouchStart(e) {
   if (e.touches.length !== 1 || !App.selSlur || App.blank) return;
   const t = e.touches[0];
-  const pg = t.target && t.target.closest && t.target.closest('.page'); if (!pg) return;
+  const pg = t.target && t.target.closest && t.target.closest('.page[data-page]'); if (!pg) return;
   const p = pagePointAt(+pg.dataset.page, t.clientX, t.clientY);
   const g = slurGrab(p, App.slurEdit ? 34 : 22);
   if (!g || g.id !== App.selSlur) return;
@@ -1635,7 +1693,7 @@ function onMouseUp(e) {
   // 드래그 표시(점선 등)를 지우기 전에 마우스를 놓은 곳을 먼저 알아내요
   const hitEl = document.elementFromPoint(e.clientX, e.clientY);
   hideOverlays();
-  if (hitEl && hitEl.closest && hitEl.closest('.page')) e = { clientX: e.clientX, clientY: e.clientY, target: hitEl.closest('.page'), button: e.button, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey };
+  if (hitEl && hitEl.closest && hitEl.closest('.page[data-page]')) e = { clientX: e.clientX, clientY: e.clientY, target: hitEl.closest('.page[data-page]'), button: e.button, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey };
   if (!d) return;
   if (d.type === 'slurMove') { App.drag = d; if (!d.touch) endSlurDrag(); return; }
   if (d.type === 'pitch') { if (d.moved) changed(); return; }
@@ -1747,7 +1805,7 @@ function onTapEnd(e) {
   if (!t0 || e.touches.length || e.changedTouches.length !== 1) return;
   const t = e.changedTouches[0];
   if (Math.hypot(t.clientX - t0.x, t.clientY - t0.y) > 12 || Date.now() - t0.t > 400) { App.lastTap = null; return; }   // 밀기·꾹 누르기는 탭이 아니에요
-  const pg = t.target && t.target.closest && t.target.closest('.page'); if (!pg) return;
+  const pg = t.target && t.target.closest && t.target.closest('.page[data-page]'); if (!pg) return;
   const p = pagePointAt(+pg.dataset.page, t.clientX, t.clientY);
   const h = hit(p);
   if (!h.g || h.note || (App.mode === 'note' && App.write)) { App.lastTap = null; return; }
@@ -3123,13 +3181,13 @@ function helpDialog() {
 
 /* ---------- 파일 ---------- */
 async function saveFile(saveAs) {
-  const data = JSON.stringify(App.s, null, 1);
-  const name = safeName(S()) + '.bflat';
+  const data = JSON.stringify(docOut(), null, 1);
+  const name = (curBook() ? safeName({ title: docTitle() }) : safeName(S())) + '.bflat';
   const api = Native();
   if (api) {
     const b64 = await blobToB64(new Blob([data], { type: 'application/json' }));
     const res = (App.nativePath && !saveAs) ? await api.write_file(App.nativePath, b64) : await api.save_as(name, b64, 'score');
-    if (res) { App.nativePath = res.path; toast(`저장했어요 — ${res.name}`); api.set_title(S().title || res.name); }
+    if (res) { App.nativePath = res.path; toast(`저장했어요 — ${res.name}`); api.set_title(docTitle() || res.name); }
     return;
   }
   if (window.AndroidBridge) { await downloadBlob(new Blob([data], { type: 'application/json' }), name); return; }   // 안드로이드: 저장 위치 고르는 창
@@ -3169,7 +3227,9 @@ const Lib = {
   },
   async save(s, id) {
     const gz = await gzipText(JSON.stringify(s));
-    const meta = { name: s.title || LG('제목 없음', 'Untitled', '無題'), measures: s.measures.length, composer: s.composer || '' };
+    // 악보집: 마디 수 = 모든 곡을 더해서 · 작곡가 칸 = "○곡"
+    const book = isBookDoc(s);
+    const meta = { name: s.title || LG('제목 없음', 'Untitled', '無題'), measures: book ? s.songs.reduce((a, x) => a + x.measures.length, 0) : s.measures.length, composer: book ? LG(`악보집 · ${s.songs.length}곡`, `Songbook · ${s.songs.length} songs`, `楽譜集 · ${s.songs.length}曲`) : s.composer || '' };
     const r = await this.saveRaw(meta, gz, id);
     if (r && !r.error && typeof Cloud !== 'undefined') Cloud.soon();      // 계정의 다른 기기로 (내 악보함 연동)
     return r;
@@ -3212,8 +3272,9 @@ const Lib = {
   async rename(id, name) {
     const s = await this.load(id);
     s.title = name;
-    await this.saveRaw({ name, measures: s.measures.length, composer: s.composer || '' }, await gzipText(JSON.stringify(s)), id);
-    if (typeof App !== 'undefined' && App.libId === id && App.s) { App.s.title = name; if (Native()) Native().set_title(name); render(); }
+    const book = isBookDoc(s);
+    await this.saveRaw({ name, measures: book ? s.songs.reduce((a, x) => a + x.measures.length, 0) : s.measures.length, composer: book ? LG(`악보집 · ${s.songs.length}곡`, `Songbook · ${s.songs.length} songs`, `楽譜集 · ${s.songs.length}曲`) : s.composer || '' }, await gzipText(JSON.stringify(s)), id);
+    if (typeof App !== 'undefined' && App.libId === id && App.s) { const b = curBook(); if (b) b.title = name; else App.s.title = name; if (Native()) Native().set_title(name); render(); }
     if (typeof Cloud !== 'undefined') Cloud.soon();
   },
   /** 복사하기 = 같은 악보를 새 이름으로 하나 더 (원본은 그대로 · 다른 기기로도 같이 가요) */
@@ -3306,7 +3367,7 @@ const fmtSize = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) +
 async function libSave(asNew) {
   if (App.blank) { toast(LG('먼저 악보를 만들거나 여세요', 'Create or open a score first', '先に楽譜を作るか開いてください')); return; }
   try {
-    const r = await Lib.save(S(), asNew ? null : App.libId);
+    const r = await Lib.save(docOut(), asNew ? null : App.libId);
     if (!r || r.error) { toast(r && r.error === 'full' ? LG(`내 악보함이 꽉 찼어요 (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · 안 쓰는 악보를 지워 주세요`, `My scores is full (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · delete unused scores`, `マイ楽譜がいっぱいです (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · 使わない楽譜を削除してください`) : LG('저장하지 못했어요', 'Could not save', '保存できませんでした'), 4200); return; }
     App.libId = r.id;
     toast(LG(`내 악보함에 저장했어요 — ${r.name} (${fmtSize(r.size)})`, `Saved to My scores — ${r.name} (${fmtSize(r.size)})`, `マイ楽譜に保存しました — ${r.name} (${fmtSize(r.size)})`));
@@ -3432,11 +3493,11 @@ async function libraryDialog(fromSync) {
     $('#lMerge', md).addEventListener('click', () => mergeDialog());
     const open = async it => {
       try {
-        const s = fixIds(await Lib.load(it.id));
+        const s = docIn(await Lib.load(it.id));
         stopPlay(); if (!App.blank) History.push(App.s);
         App.s = s; App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.nativePath = null; App.libId = it.id;
         leavePdfOnly(); if (App.blank) leaveBlank(); closeModal();
-        if (Native()) Native().set_title(s.title || it.name);
+        if (Native()) Native().set_title(docTitle() || it.name);
         buildSubbar(); changed();
         toast(LG(`열었어요 — ${it.name}`, `Opened — ${it.name}`, `開きました — ${it.name}`));
       } catch (e) { console.error(e); toast(LG('열 수 없어요: ', 'Cannot open: ', '開けません: ') + e.message, 4000); }
@@ -5124,14 +5185,15 @@ async function openFile(file, nativePath) {
   file = await withProperName(file);     // 휴대폰: 이름에 확장자가 없으면 내용으로 알아내요
   if (isScoreSource(file.name)) { openScoreSource(file); return; }
   try {
-    const s = await readScoreFile(file);
+    let s = await readScoreFile(file);
+    if (isBookDoc(s)) s = docIn(s);      // 악보집 파일
     stopPlay();
     History.push(App.s);
     App.s = s; App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.libId = null;
     App.nativePath = (nativePath && /\.bflat$/i.test(nativePath)) ? nativePath : null;
     leavePdfOnly();
     if (App.blank) { leaveBlank(); closeModal(); }
-    if (Native()) Native().set_title(s.title || file.name);
+    if (Native()) Native().set_title(docTitle() || file.name);
     buildSubbar(); changed();
     toast(`열었어요 — ${file.name}`);
   } catch (e) { console.error(e); toast('열 수 없어요: ' + e.message, 4000); }
@@ -5142,73 +5204,32 @@ async function readScoreFile(file) {
   if (nm.endsWith('.mxl')) return importMusicXML(await unzipMxl(await file.arrayBuffer()));
   if (nm.endsWith('.musicxml') || nm.endsWith('.xml')) return importMusicXML(await file.text());
   const s = JSON.parse(await file.text());
+  if (isBookDoc(s)) return s;            // 악보집 (여는 쪽에서 docIn · 합치기에서는 곡마다 풀어서)
   if (!s || !Array.isArray(s.measures)) throw new Error(LG('BFlat 악보 파일이 아니에요', 'Not a BFlat score file', 'BFlatの楽譜ファイルではありません'));
   return fixIds(s);
 }
 
 /* ---------- 악보 합치기 · 순서 바꾸기 ----------
- * 여러 악보를 위에서부터 차례로 이어 붙여 새 악보 하나로 (원래 악보는 그대로 · Ctrl+Z 로 되돌리기)
- * - 곡마다 새 줄에서 시작 · 조표·박자는 곡마다 첫 마디에 (달라지면 악보에 바뀜 표시)
- * - 오선 수(악보 종류)가 같은 악보끼리만 */
-function cloneScoreFresh(src) {
-  const s = JSON.parse(JSON.stringify(src));
-  const idMap = new Map();
-  const re = id => { const n = uid(); idMap.set(id, n); return n; };
-  s.measures.forEach(m => { m.id = uid(); measureAllNotes(m).forEach(n => { n.id = re(n.id); }); });
-  s.slurs = (s.slurs || []).filter(x => idMap.has(x.a) && idMap.has(x.b)).map(x => Object.assign({}, x, { id: uid(), a: idMap.get(x.a), b: idMap.get(x.b) }));
-  return s;
-}
-/** pieces = [{ s, title }] → 합친 악보 (opt.bar = 곡 사이 겹세로줄 · opt.form = 곡 제목을 송폼 칸에) */
-function mergeScores(pieces, opt) {
-  opt = opt || {};
-  const first = cloneScoreFresh(pieces[0].s);
-  const nSt = staffCount(first);
-  const out = first;
-  out.measures = []; out.lines = []; out.slurs = [];
-  out.lyricLines = 1;
-  let curKey = null, curTime = null;
-  pieces.forEach((pc, k) => {
-    const src = cloneScoreFresh(pc.s);
-    if (staffCount(src) !== nSt) throw new Error(LG(`"${pc.title}"은(는) 오선 수가 달라서 합칠 수 없어요 (같은 악보 종류끼리만)`, `"${pc.title}" has a different number of staves (only the same score type can be merged)`, `「${pc.title}」は五線の数が違うので結合できません`));
-    if (!src.measures.length) return;
-    const m0 = src.measures[0];
-    const key = (m0.key !== null && m0.key !== undefined) ? m0.key : src.key;
-    const time = m0.time ? { num: m0.time.num, den: m0.time.den } : { num: src.time.num, den: src.time.den };
-    src.key = key; src.time = { num: time.num, den: time.den };
-    if (k > 0) {
-      // 곡이 바뀌는 자리: 조표·박자를 첫 마디에 적어 둬요 (같으면 악보에는 그대로)
-      if (key !== curKey) m0.key = key; else m0.key = null;
-      if (!curTime || time.num !== curTime.num || time.den !== curTime.den) m0.time = time; else m0.time = null;
-      const last = out.measures[out.measures.length - 1];
-      if (opt.bar && last && !last.end) last.end = 'double';
-    } else { out.key = key; out.time = time; m0.key = null; m0.time = null; }
-    if (opt.form && pieces.length > 1 && !m0.form) m0.form = pc.title;
-    // 곡 안에서 바뀌는 조표·박자를 따라가요 (다음 곡 첫 마디 비교용)
-    computeContexts(src).forEach(c => { curKey = c.key; curTime = { num: c.num, den: c.den }; });
-    // 끝세로줄(final)은 마지막 곡만
-    if (k < pieces.length - 1) src.measures.forEach(m => { if (m.end === 'final') m.end = opt.bar ? 'double' : ''; });
-    out.measures.push(...src.measures);
-    let lines = (src.lines || []).filter(n => n > 0);
-    const tot = lines.reduce((a, b) => a + b, 0);
-    if (tot !== src.measures.length) lines = [src.measures.length];
-    out.lines.push(...lines);
-    out.slurs.push(...src.slurs);
-    out.lyricLines = Math.max(out.lyricLines, src.lyricLines || 1);
-  });
-  out.title = opt.title || pieces.map(p => p.title).join(' + ');
-  out.lyrRest = true; out.lyrSlur = true; out.lyrTie = true;
-  return fixIds(out);
+ * PDF 파일 합치듯: 여러 악보를 위에서부터 차례로 한 파일(악보집)에 담아요
+ * - 곡마다 새 페이지에서 시작 · 오선 수·악기·조·박자가 달라도 돼요 (곡은 고치지 않고 그대로)
+ * - 원래 악보는 그대로 · Ctrl+Z 로 합치기 전으로 */
+/** 합칠 목록에 넣기: 악보집이면 곡마다 하나씩 풀어서 */
+function mergePiecesOf(o, title, from, cur) {
+  if (isBookDoc(o)) return o.songs.map((x, k) => { const s = fixIds(JSON.parse(JSON.stringify(x))); delete s._bk; return { s, title: s.title || `${title} ${k + 1}`, from, cur }; });
+  const s = fixIds(JSON.parse(JSON.stringify(o))); delete s._bk;
+  return [{ s, title: s.title || title, from, cur }];
 }
 function mergeDialog(initial) {
   const keyName = k => k ? KEY_NAMES[k].split(' / ')[0] + LG('장조', ' major', '長調') : LG('다장조', 'C major', 'ハ長調');
   const pieces = initial || [];
-  if (!initial && !App.blank) pieces.push({ s: JSON.parse(JSON.stringify(S())), title: S().title || LG('지금 악보', 'Current score', '現在の楽譜'), from: LG('지금 악보', 'current', '現在'), cur: true });
+  const curPieces = () => mergePiecesOf(docOut(), docTitle() || LG('지금 악보', 'Current score', '現在の楽譜'), LG('지금 악보', 'current', '現在'), true);
+  if (!initial && !App.blank) pieces.push(...curPieces());
   let libOpen = false, libItems = null;
   const draw = md => {
     const list = $('#mgList', md);
     list.innerHTML = pieces.length ? pieces.map((p, i) => `<li class="mg-item" data-i="${i}">
       <span class="mg-no">${i + 1}</span>
-      <div class="mg-main"><b data-notr>${esc(p.title)}</b><span class="muted small" data-notr>${p.s.measures.length}${LG('마디', ' meas.', '小節')} · ${p.s.time.num}/${p.s.time.den} · ${keyName(p.s.key)} · ${esc(p.from)}</span></div>
+      <div class="mg-main"><b data-notr>${esc(p.title)}</b><span class="muted small" data-notr>${p.s.measures.length}${LG('마디', ' meas.', '小節')} · ${LG(`오선 ${staffCount(p.s)}`, `${staffCount(p.s)} staff`, `五線${staffCount(p.s)}`)} · ${p.s.time.num}/${p.s.time.den} · ${keyName(p.s.key)} · ${esc(p.from)}</span></div>
       <button class="btn icon" data-mup title="${LG('위로', 'Up', '上へ')}"${i === 0 ? ' disabled' : ''}>▲</button><button class="btn icon" data-mdn title="${LG('아래로', 'Down', '下へ')}"${i === pieces.length - 1 ? ' disabled' : ''}>▼</button><button class="btn icon" data-mdel title="${LG('빼기', 'Remove', '外す')}">✕</button></li>`).join('')
       : `<li class="muted mg-empty">${LG('아래에서 합칠 악보를 넣어 주세요 (2개 이상)', 'Add scores to merge below (2 or more)', '下から結合する楽譜を追加 (2つ以上)')}</li>`;
     $('#mgGo', md).disabled = pieces.length < 2;
@@ -5222,7 +5243,7 @@ function mergeDialog(initial) {
       : `<div class="muted small">${LG('내 악보함이 비어 있어요', 'My scores is empty', 'マイ楽譜は空です')}</div>`;
   };
   modal(`<h2>${LG('악보 합치기 · 순서 바꾸기', 'Merge scores · reorder', '楽譜の結合 · 順番')}</h2>
-    <p class="muted small">${LG('위에서부터 차례로 이어 붙여 새 악보 하나로 만들어요 · ▲▼ = 순서 바꾸기 · 원래 악보는 그대로예요 (Ctrl+Z 로 되돌리기)', 'Scores are joined top to bottom into one new score · ▲▼ = reorder · the originals are not changed (Ctrl+Z to undo)', '上から順につないで1つの楽譜にします · ▲▼ = 順番 · 元の楽譜はそのまま')}</p>
+    <p class="muted small">${LG('PDF 합치듯 위에서부터 차례로 한 파일에 담아요 · 곡마다 새 페이지에서 시작하고, 오선 수·악기가 달라도 돼요 · ▲▼ = 순서 바꾸기 · 원래 악보는 그대로예요 (Ctrl+Z 로 되돌리기)', 'Like joining PDFs: the scores go into one file top to bottom · each song starts on a new page, and staves or instruments may differ · ▲▼ = reorder · the originals are not changed (Ctrl+Z to undo)', 'PDFを結合するように上から順に1つのファイルにまとめます · 曲ごとに新しいページから始まり、五線の数や楽器が違ってもOK · ▲▼ = 順番 · 元の楽譜はそのまま')}</p>
     <ol class="mg-list" id="mgList"></ol>
     <div class="mg-add">
       <button class="btn" id="mgCur">＋ ${LG('지금 악보', 'Current score', '現在の楽譜')}</button>
@@ -5232,8 +5253,6 @@ function mergeDialog(initial) {
     </div>
     <div class="mg-lib" id="mgLib" hidden></div>
     <label class="fld">${LG('합친 악보 제목', 'Merged score title', '結合後のタイトル')}<input class="inp" id="mgTitle" placeholder="${LG('비우면 곡 제목을 이어서', 'Empty = titles joined', '空 = 曲名をつなげる')}"></label>
-    <label class="chk"><input type="checkbox" id="mgBar" checked> ${LG('곡 사이에 겹세로줄', 'Double barline between scores', '曲の間に複縦線')}</label>
-    <label class="chk"><input type="checkbox" id="mgForm" checked> ${LG('곡마다 첫 마디 위에 곡 제목 (송폼 칸)', 'Score title above each first measure (form label)', '各曲の最初の小節の上に曲名')}</label>
     <div class="modal-btns"><button class="btn" data-close>${LG('취소', 'Cancel', 'キャンセル')}</button><button class="btn primary" id="mgGo">${LG('합치기', 'Merge', '結合')}</button></div>`, md => {
     draw(md);
     $('#mgList', md).addEventListener('click', e => {
@@ -5245,7 +5264,7 @@ function mergeDialog(initial) {
       else return;
       draw(md);
     });
-    $('#mgCur', md).addEventListener('click', () => { pieces.push({ s: JSON.parse(JSON.stringify(S())), title: S().title || LG('지금 악보', 'Current score', '現在の楽譜'), from: LG('지금 악보', 'current', '現在'), cur: true }); draw(md); });
+    $('#mgCur', md).addEventListener('click', () => { pieces.push(...curPieces()); draw(md); });
     $('#mgFromLib', md).addEventListener('click', async () => {
       libOpen = !libOpen; draw(md);
       if (libOpen && !libItems) { try { libItems = (await Lib.list()).items; } catch (e) { libItems = []; } draw(md); }
@@ -5253,12 +5272,12 @@ function mergeDialog(initial) {
     $('#mgLib', md).addEventListener('click', async e => {
       const b = e.target.closest('[data-ladd]'); if (!b) return;
       const it = libItems.find(x => x.id === b.dataset.ladd); b.disabled = true;
-      try { const s = fixIds(await Lib.load(it.id)); pieces.push({ s, title: s.title || it.name, from: LG('내 악보함', 'My scores', 'マイ楽譜') }); draw(md); }
+      try { pieces.push(...mergePiecesOf(await Lib.load(it.id), it.name, LG('내 악보함', 'My scores', 'マイ楽譜'))); draw(md); }
       catch (err) { console.error(err); toast(LG('열 수 없어요: ', 'Cannot open: ', '開けません: ') + err.message, 4000); b.disabled = false; }
     });
     $('#mgFromFile', md).addEventListener('click', async () => {
       const add = async f => {
-        try { const s = await readScoreFile(f); pieces.push({ s, title: s.title || f.name.replace(/\.[^.]+$/, ''), from: f.name }); draw(md); }
+        try { pieces.push(...mergePiecesOf(await readScoreFile(f), f.name.replace(/\.[^.]+$/, ''), f.name)); draw(md); }
         catch (err) { console.error(err); toast(LG('합칠 수 없는 파일이에요: ', 'Cannot use this file: ', '使えないファイルです: ') + err.message, 4200); }
       };
       const api = Native();
@@ -5268,15 +5287,16 @@ function mergeDialog(initial) {
       inp.click();
     });
     $('#mgGo', md).addEventListener('click', () => {
+      const title = $('#mgTitle', md).value.trim() || pieces.map(p => p.title).join(' + ');
       let s;
-      try { s = mergeScores(pieces, { bar: $('#mgBar', md).checked, form: $('#mgForm', md).checked, title: $('#mgTitle', md).value.trim() }); }
+      try { s = makeBook(pieces.map(p => Object.assign(p.s, { title: p.s.title || p.title })), title); }
       catch (err) { console.error(err); toast(err.message, 5200); return; }
       stopPlay(); if (!App.blank) History.push(App.s);
       App.s = s; App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.nativePath = null; App.libId = null;
       leavePdfOnly(); if (App.blank) leaveBlank(); closeModal();
-      if (Native()) Native().set_title(s.title);
+      if (Native()) Native().set_title(title);
       buildSubbar(); changed();
-      toast(LG(`합쳤어요 — ${pieces.length}곡 · ${s.measures.length}마디 · 파일 → 내 악보함에 저장으로 보관해요`, `Merged — ${pieces.length} scores · ${s.measures.length} measures · save it with File → Save to My scores`, `結合しました — ${pieces.length}曲 · ${s.measures.length}小節`), 4600);
+      toast(LG(`합쳤어요 — ${pieces.length}곡 · 곡마다 새 페이지에서 시작해요 · 다른 곡 페이지를 누르면 그 곡을 고쳐요 · 파일 → 내 악보함에 저장으로 보관해요`, `Merged — ${pieces.length} songs · each starts on a new page · click a song's page to edit it · save it with File → Save to My scores`, `結合しました — ${pieces.length}曲 · 曲ごとに新しいページから · ページをクリックでその曲を編集`), 6000);
     });
   }, 'merge-modal');
 }
@@ -5591,7 +5611,7 @@ function init() {
   try { if (localStorage.getItem('bflat.lyrUnit') === 'line') App.lyrUnit = 'line'; } catch (e) { }
   applyTheme();
   let s = null;
-  try { const raw = localStorage.getItem('bflat.autosave'); if (raw) s = fixIds(JSON.parse(raw)); } catch (e) { s = null; }
+  try { const raw = localStorage.getItem('bflat.autosave'); if (raw) s = docIn(JSON.parse(raw)); } catch (e) { s = null; }
   App.saved = s;
   App.s = newScore({ title: '', num: 4, den: 4, mpl: 4, lines: 4, tempo: 90 });
   App.blank = true;
@@ -5610,8 +5630,12 @@ function init() {
     if (e.target.id === 'lyrLineOnly') App.lyrLineOnly = e.target.checked;
   });
   const pages = $('#pages');
+  // 악보집의 다른 곡 페이지: 고치기 대신 누르면 그 곡으로 바꿔요 (먼저 받아서 아래 편집 처리로 안 가게)
+  const bookBlock = e => { if (e.target.closest && e.target.closest('.bpage')) e.stopPropagation(); };
+  ['mousedown', 'dblclick', 'contextmenu', 'touchstart', 'touchend'].forEach(t => pages.addEventListener(t, bookBlock, { capture: true, passive: true }));
+  pages.addEventListener('click', e => { const bp = e.target.closest && e.target.closest('.bpage'); if (bp) { e.stopPropagation(); bookSwitch(+bp.dataset.bsong); } }, true);
   pages.addEventListener('mousedown', onMouseDown);
-  $('#scroller').addEventListener('mousedown', e => { if (!e.target.closest('.page')) onMouseDown(e); });
+  $('#scroller').addEventListener('mousedown', e => { if (!e.target.closest('.page[data-page]')) onMouseDown(e); });
   window.addEventListener('mousemove', onMouseMove);
   window.addEventListener('mouseup', onMouseUp);
   pages.addEventListener('dblclick', onDblClick);
@@ -5630,7 +5654,7 @@ function init() {
     modal(`<h2>${LG('새 버전을 받았어요', 'A new version is ready', '新しいバージョンを受け取りました')}</h2>
       <p>${LG(`PC에서 업데이트한 최신 버전(${esc(built)})으로 바꿀 준비가 됐어요. 지금 다시 열까요? (쓰던 악보는 자동 저장돼 있어요)`, `The latest version from your PC (${esc(built)}) is ready. Reload now? (your score is autosaved)`, `PCで更新した最新版(${esc(built)})の準備ができました。今すぐ開き直しますか? (作業中の楽譜は自動保存されています)`)}</p>
       <div class="modal-btns"><button class="btn" data-close>${LG('나중에 (다음에 켤 때)', 'Later (next launch)', 'あとで (次回起動時)')}</button><button class="btn primary" id="uNow">${LG('지금 바꾸기', 'Reload now', '今すぐ切り替える')}</button></div>`, md => {
-      $('#uNow', md).addEventListener('click', () => { try { if (!App.blank) localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); } catch (e) { } location.reload(); });
+      $('#uNow', md).addEventListener('click', () => { try { if (!App.blank) localStorage.setItem('bflat.autosave', JSON.stringify(docOut())); } catch (e) { } location.reload(); });
     });
   };
   window.__bflatApkUpdate = (url, name) => {
@@ -5691,7 +5715,7 @@ function init() {
     else openFile(f);
   });
   // 창을 닫거나 (휴대폰) 다른 앱으로 갈 때: 자동 저장을 바로 해 둬요 — 휴대폰은 뒤에 있는 앱 화면을 메모리 때문에 꺼 버릴 수 있어서
-  window.__bflatFlush = () => { if (App.blank) return; try { localStorage.setItem('bflat.autosave', JSON.stringify(App.s)); } catch (e) { } };
+  window.__bflatFlush = () => { if (App.blank) return; try { localStorage.setItem('bflat.autosave', JSON.stringify(docOut())); } catch (e) { } };
   window.addEventListener('beforeunload', window.__bflatFlush);
   document.addEventListener('visibilitychange', () => { if (document.hidden) window.__bflatFlush(); });
   buildSubbar();
