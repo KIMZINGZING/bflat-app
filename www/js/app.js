@@ -29,6 +29,8 @@ const App = {
 
 /* ---------- 기본 ---------- */
 function S() { return App.s; }
+/** 화면 픽셀 ÷ 악보 단위: 화면 배율 × 악보 크기 (찬송가를 한 장에 맞추려고 작게 그리면 scale < 1) */
+function UZ() { return App.zoom * ((App.lay && App.lay.scale) || 1); }
 /* ---------- 악보집 (여러 곡을 PDF 합치듯 한 파일에) ----------
  * 곡마다 오선 수·악기가 달라도 돼요 · 곡이 끝나면 다음 곡은 새 페이지에서 시작
  * 한 번에 한 곡(App.s)을 고쳐요 · 다른 곡 페이지를 누르면 그 곡으로 바뀌어요
@@ -73,7 +75,7 @@ const _bookPages = new WeakMap();
 function bookSongPages(so, lopt) {
   const key = `${App.settings.scoreFont}|${lopt.noMr}|${lopt.lyrAll}`;
   const c = _bookPages.get(so); if (c && c.key === key) return c.pages;
-  const cx = computeContexts(so), ly = fitLayout(so, cx, computeLayout(so, cx, lopt), lopt, !lopt.noMr && !lopt.lyrAll);
+  const cx = computeContexts(so), ly = layoutScore(so, cx, lopt, !lopt.noMr && !lopt.lyrAll, false);
   const pages = renderScore(so, cx, ly, { sel: [], selMeasures: [], mode: 'print', write: false, verse: 0, playStart: { m: 0, t: 0 }, slurHandleR: 4, widthEdit: false, scoreFont: App.settings.scoreFont, staff: 0 });
   _bookPages.set(so, { key, pages });
   return pages;
@@ -149,18 +151,16 @@ function render() {
   App.ctxs = computeContexts(s);
   // 쉬는 마디 여러 개 = 한 마디에 숫자로 (마디 편집 모드에서는 하나하나 펼쳐서 고칠 수 있게)
   const lopt = { noMr: App.mode === 'measure', lyrAll: App.mode === 'lyric' };
-  App.lay = computeLayout(s, App.ctxs, lopt);
-  // 한 줄에 다 안 들어가면(마디 여백을 줄여도 음표·가사·계이름이 겹치면) 그 줄을 나눠요
-  //  (조옮김으로 ♭·♯ 계이름이 넓어졌을 때, 계이름을 켰을 때, 음표를 많이 넣었을 때)
-  if (!App.blank && App.lay.systems.some(sy => sy.overflow && sy.idxs.length > 1 && !sy.packed) && refitLines(s, lopt)) App.lay = computeLayout(s, App.ctxs, lopt);
-  // 마지막 쪽에 한두 줄만 넘어가면 간격을 줄여 한 장에 (가사 쓰기·마디 편집 중에는 줄 나눔은 안 바꿔요)
-  if (!App.blank) App.lay = fitLayout(s, App.ctxs, App.lay, lopt, !lopt.noMr && !lopt.lyrAll);
-  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / App.zoom) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
+  // 한 줄에 다 안 들어가면 그 줄을 나누고 (조옮김으로 ♭·♯ 계이름이 넓어졌을 때, 계이름을 켰을 때, 음표를 많이 넣었을 때)
+  // 쪽이 넘치면 크기·간격·줄 나눔을 줄여 쪽 수를 줄여요 (찬송가는 웬만하면 한 장) · 가사 쓰기·마디 편집 중에는 줄 나눔은 안 바꿔요
+  App.lay = App.blank ? computeLayout(s, App.ctxs, lopt) : layoutScore(s, App.ctxs, lopt, !lopt.noMr && !lopt.lyrAll, true);
+  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / UZ()) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
   const pages = App.blank ? [] : renderScore(s, App.ctxs, App.lay, st);
   const z = App.zoom;
   // 열려 있는 코드·가사 입력칸은 다시 그려도 그대로 (마우스가 다른 마디로 가도 쓰던 글이 안 사라져요)
   const keep = $$('#pages .editor').map(el => { const i = el.querySelector('input'); return { el, focus: !!i && document.activeElement === i, a: i ? i.selectionStart : 0, b: i ? i.selectionEnd : 0 }; });
-  const pageHtml = (p, attr) => `<div class="page${attr ? ' bpage' : ''}" ${attr || `data-page="${p.index}"`} style="width:${L.PW * z}px;height:${p.h * z}px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.PW} ${f1(p.h)}" width="${L.PW * z}" height="${f1(p.h * z)}">${p.parts.join('')}</svg></div>`;
+  // 종이 폭은 늘 같고(A4), 작게 그린 악보(p.sc < 1)는 악보 단위 쪽(p.pw)을 그 폭에 줄여 넣어요
+  const pageHtml = (p, attr) => { const pw = p.pw || L.PW, k = z * (p.sc || 1); return `<div class="page${attr ? ' bpage' : ''}" ${attr || `data-page="${p.index}"`} style="width:${f1(pw * k)}px;height:${f1(p.h * k)}px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(pw)} ${f1(p.h)}" width="${f1(pw * k)}" height="${f1(p.h * k)}">${p.parts.join('')}</svg></div>`; };
   // 악보집: 곡마다 새 페이지에서 · 지금 고치는 곡만 고칠 수 있고, 다른 곡 페이지를 누르면 그 곡으로
   const bk = App.blank ? null : curBook();
   if (bk) bk.songs[bk.cur] = s;
@@ -626,7 +626,7 @@ function deleteHairpin() {
 /** 누른 곳의 헤어핀: 고른 것의 끝 ○ 먼저 · 그다음 몸통 */
 function hpGrab(p) {
   const lay = App.lay; if (!lay || !lay.hps) return null;
-  const tol = isTouchUI() ? Math.max(8, 20 / App.zoom) : 7;
+  const tol = isTouchUI() ? Math.max(8, 20 / UZ()) : 7;
   const ends = App.selHp && lay.hpEnds && lay.hpEnds[App.selHp];
   if (ends) for (const k of ['a', 'b']) { const e = ends[k]; if (e && e.page === p.page && Math.hypot(e.x - p.x, e.y - p.y) < tol + 2) return { id: App.selHp, end: k }; }
   for (const sg of lay.hps) if (sg.page === p.page && p.x >= sg.x1 - 3 && p.x <= sg.x2 + 3 && Math.abs(p.y - sg.y) < sg.h / 2 + tol) return { id: sg.id, end: 'both' };
@@ -1162,7 +1162,7 @@ function onPlayFrame(el, perf) {
   const pageEl = $(`.page[data-page="${g.page}"]`);
   if (!_cursor) { _cursor = document.createElement('div'); _cursor.className = 'play-cursor'; }
   if (_cursor.parentNode !== pageEl) pageEl.appendChild(_cursor);
-  const z = App.zoom;
+  const z = UZ();
   _cursor.style.left = (x * z) + 'px';
   _cursor.style.top = ((g.staffTop - 18) * z) + 'px';
   _cursor.style.height = (((g.sys.staffBottom || g.staffTop + 4 * L.SP) - g.staffTop + 36) * z) + 'px';
@@ -1178,11 +1178,12 @@ function pagePoint(e) {
   const pg = e.target.closest ? e.target.closest('.page[data-page]') : null;
   if (!pg) return null;
   const r = pg.getBoundingClientRect();
-  return { page: +pg.dataset.page, x: (e.clientX - r.left) / App.zoom, y: (e.clientY - r.top) / App.zoom, el: pg };
+  const z = UZ();
+  return { page: +pg.dataset.page, x: (e.clientX - r.left) / z, y: (e.clientY - r.top) / z, el: pg };
 }
 function pagePointAt(page, clientX, clientY) {
-  const pg = $(`.page[data-page="${page}"]`); const r = pg.getBoundingClientRect();
-  return { page, x: (clientX - r.left) / App.zoom, y: (clientY - r.top) / App.zoom, el: pg };
+  const pg = $(`.page[data-page="${page}"]`); const r = pg.getBoundingClientRect(), z = UZ();
+  return { page, x: (clientX - r.left) / z, y: (clientY - r.top) / z, el: pg };
 }
 function hit(p) {
   const lay = App.lay, SP = L.SP;
@@ -1236,7 +1237,7 @@ function isTouchUI() { return document.body.classList.contains('touch'); }
  *  tol = 화면 픽셀 (손가락은 넉넉하게) */
 function slurGrab(p, tol) {
   if (!p || !App.lay) return null;
-  tol = tol ? tol / App.zoom : isTouchUI() ? Math.max(7, 20 / App.zoom) : 7;   // tol = 화면 픽셀 → 악보 단위 (기본: 마우스 7 · 손가락 넉넉히)
+  tol = tol ? tol / UZ() : isTouchUI() ? Math.max(7, 20 / UZ()) : 7;   // tol = 화면 픽셀 → 악보 단위 (기본: 마우스 7 · 손가락 넉넉히)
   const S0 = S().slurs;
   let best = null, bd = tol;
   (App.lay.slurs || []).forEach(sg => {
@@ -1316,7 +1317,7 @@ function moveSlurDrag(clientX, clientY) {
   const pg = el && el.closest && el.closest('.page[data-page]');
   const p = pg ? pagePointAt(+pg.dataset.page, clientX, clientY) : null;
   if (!p) return;
-  if (!d.moved && p.page === d.p0.page && Math.hypot(p.x - d.p0.x, p.y - d.p0.y) * App.zoom < 6) return;
+  if (!d.moved && p.page === d.p0.page && Math.hypot(p.x - d.p0.x, p.y - d.p0.y) * UZ() < 6) return;
   d.moved = true;
   const sl = S().slurs.find(x => x.id === d.id); if (!sl) return;
   const t = nearestStaffNote(p, d.q.si); if (!t) return;
@@ -1474,7 +1475,7 @@ function onSlurTouchMove(e) {
   const t = e.touches[0]; if (t) moveSlurDrag(t.clientX, t.clientY);
 }
 function onSlurTouchEnd() { const d = App.drag; if (d && d.type === 'slurMove' && d.touch) endSlurDrag(); }
-function clientOf(page, x, y) { const pg = $(`.page[data-page="${page}"]`); const r = pg.getBoundingClientRect(); return { x: r.left + x * App.zoom, y: r.top + y * App.zoom }; }
+function clientOf(page, x, y) { const pg = $(`.page[data-page="${page}"]`); const r = pg.getBoundingClientRect(); return { x: r.left + x * UZ(), y: r.top + y * UZ() }; }
 function scrollToNote(id) {
   const g = App.lay.notes[id]; if (!g) return;
   const c = clientOf(g.page, g.x, g.y), sr = $('#scroller').getBoundingClientRect();
@@ -1864,12 +1865,12 @@ function overlayEl(id, page) {
   return el;
 }
 function showRubber(a, b) {
-  const el = overlayEl('rubber', a.page), z = App.zoom;
+  const el = overlayEl('rubber', a.page), z = UZ();
   Object.assign(el.style, { left: Math.min(a.x, b.x) * z + 'px', top: Math.min(a.y, b.y) * z + 'px', width: Math.abs(a.x - b.x) * z + 'px', height: Math.abs(a.y - b.y) * z + 'px', display: 'block' });
 }
 function showDropHint(h, measure) {
   if (!h) { const el = $('#dropHint'); if (el) el.style.display = 'none'; return; }
-  const el = overlayEl('dropHint', h.g.page), z = App.zoom;
+  const el = overlayEl('dropHint', h.g.page), z = UZ();
   if (measure) Object.assign(el.style, { left: h.g.x * z + 'px', top: (h.g.staffTop - 12) * z + 'px', width: '4px', height: (4 * L.SP + 24) * z + 'px', display: 'block' });
   else Object.assign(el.style, { left: h.g.x * z + 'px', top: (h.g.staffTop - 8) * z + 'px', width: h.g.w * z + 'px', height: (4 * L.SP + 16) * z + 'px', display: 'block' });
 }
@@ -1948,7 +1949,7 @@ function drawCountButtons() {
   if (App.selMeasures.length) mis.add(App.selMeasures[0]);
   const f = App.sel.length ? findNote(App.sel[0]) : null;
   if (f) mis.add(f.mi);
-  const z = App.zoom, ns = nStaves();
+  const z = UZ(), ns = nStaves();
   mis.forEach(mi => {
     const g = App.lay.meas[mi]; if (!g) return;
     const pg = $(`.page[data-page="${g.page}"]`); if (!pg) return;
@@ -2227,8 +2228,8 @@ function openChordEditor(mi, t) {
     const g = App.lay.meas[mi]; if (!g) return false;
     const pg = $(`.page[data-page="${g.page}"]`); if (!pg) return false;
     if (box.parentNode !== pg) pg.appendChild(box);
-    box.style.left = (tickX(g, t) - 8) * App.zoom + 'px';
-    box.style.top = (g.staffTop - 64) * App.zoom - (box.querySelector('.ed-keys').offsetHeight + 4) + 'px';
+    box.style.left = (tickX(g, t) - 8) * UZ() + 'px';
+    box.style.top = (g.staffTop - 64) * UZ() - (box.querySelector('.ed-keys').offsetHeight + 4) + 'px';
     return true;
   };
   box._place();
@@ -2399,7 +2400,7 @@ function openLyricLineEditor(mi) {
     const g = App.lay.meas[idxs[0]]; if (!g) return false;
     const pg = $(`.page[data-page="${g.page}"]`); if (!pg) return false;
     if (box.parentNode !== pg) pg.appendChild(box);
-    const z = App.zoom, rowIdx = Math.max(0, g.sys.verses.indexOf(v));
+    const z = UZ(), rowIdx = Math.max(0, g.sys.verses.indexOf(v));
     box.style.left = (g.x + 2) * z + 'px';
     box.style.top = (lyrRowY(g.sys, rowIdx) - 15) * z + 'px';
     box.style.width = Math.max(320, (g.sys.x1 - g.x - 4) * z) + 'px';
@@ -2455,7 +2456,7 @@ function openLyricEditor(mi) {
     const g = App.lay.meas[mi]; if (!g) return false;
     const pg = $(`.page[data-page="${g.page}"]`); if (!pg) return false;
     if (box.parentNode !== pg) pg.appendChild(box);
-    const z = App.zoom, rowIdx = Math.max(0, g.sys.verses.indexOf(v));
+    const z = UZ(), rowIdx = Math.max(0, g.sys.verses.indexOf(v));
     box.style.left = (g.x + 2) * z + 'px';
     box.style.top = (lyrRowY(g.sys, rowIdx) - 15) * z + 'px';
     box.style.width = Math.max(220, (g.w - 4) * z) + 'px';
