@@ -260,6 +260,7 @@ function updateStatus() {
   $$('.chk-beats').forEach(b => { b.className = 'btn chk-beats ' + (bad ? 'warn' : 'good'); b.textContent = bad ? LG(`박자 안 맞는 마디 ${bad}개 →`, `${bad} measures with wrong beats →`, `拍が合わない小節 ${bad}個 →`) : LG('박자 모두 맞음 ✓', 'All beats OK ✓', '拍はすべてOK ✓'); });
   $$('.chk-empty').forEach(b => { b.style.display = empty ? '' : 'none'; b.textContent = LG(`작업하지 않은 마디 ${empty}개 →`, `${empty} measures not worked on →`, `作業していない小節 ${empty}個 →`); });
   $('#zoomLbl').textContent = Math.round(App.zoom * 100) + '%';
+  const zfl = $('#zoomFabLbl'); if (zfl) zfl.textContent = Math.round(App.zoom * 100) + '%';
   $('#btnPlay').innerHTML = Player.playing ? '■ 정지' : '▶ 재생';
   // 음표 모드 버튼 상태
   const has = App.sel.length > 0;
@@ -318,6 +319,7 @@ function buildSubbar() {
     h = `<div class="hint narrow">마디 오른쪽 위 ♩ 버튼 / Caps Lock = 음표 개수 고르기 · 길이 = 3:16분음표 \`:8분음표 1:4분음표 2:2분음표 4:온음표 · ↑↓ = 음높이 · H = 화음 · Alt+↑↓ = 줄 바꾸기 · ←→/Enter = 다음 음표 · 빈 곳 끌기 = 여러 개 고르기 · 고른 음표 끌기 = 다른 마디로 · N = 쓰기 모드</div>
     <button class="btn touch-only" id="bWrite" data-act="inkToggle" title="${esc(LG('손글씨 쓰기 — 켜면 악보는 잠기고 펜·손가락으로 메모·애드리브를 적어요', 'Handwriting — locks the score so you can write with a pen or finger', '手書き — 楽譜をロックしてペン・指で書き込み'))}">✎ 쓰기 모드 끔</button>
     ${durRestButtons(false)}
+    <div class="seg">${[[1, '♯', '샵 (반음 올림)'], [-1, '♭', '플랫 (반음 내림)'], [0, '♮', '제자리표']].map(([a, g, t]) => `<button class="btn art acc" data-act="acc" data-acc="${a}" title="${t} — 고른 음표에 · 다시 누르면 조표대로">${g}</button>`).join('')}</div>
     <button class="btn" id="bDot" data-act="dot" title="점 붙이기 (.)">점 붙이기 •</button>`;
   } else if (m === 'harm') {
     h = `<div class="hint"><b class="lock">🔒 멜로디 잠김</b> · ←→/클릭 = 화음 넣을 자리 · 길이 키(3 \` 1 2 4) = 그 자리에 화음 음 (리듬 따로 · 마디당 16개까지) · . = 점 · 0 = 쉼표 · ↑↓/A~G = 높이 · Insert = 한 음 더 · Delete = 지우기 · Esc/H = 끝</div>
