@@ -1,0 +1,420 @@
+'use strict';
+/* ===== 손글씨 쓰기 모드 (휴대폰·태블릿) =====
+ * 쓰기 모드를 켜면 화면이 고정되고 악보(음표·화음·셈여림…)는 잠겨요 → 펜·손가락으로 애드리브·메모를 적어요
+ * 두 손가락으로 밀면 화면을 옮길 수 있어요 · 확대는 위 막대의 − / ＋
+ * 저장: 곡마다 s.ink = [{ t: 펜, c: 색, w: 굵기(악보 단위), a: 진하기(0~1), m: 마디 id, pg, ox, oy, p: [x, y, f, …] }]
+ *   점은 그 마디(첫 오선 왼쪽 위)에서 잰 자리라 줄 나눔·크기가 바뀌어도 그 마디를 따라가요 (마디가 지워지면 처음 자리 pg·ox·oy)
+ *   f = 0~100: 펜 누르는 힘 (붓은 손가락이면 빠르기 — 천천히 = 굵게) */
+const INK_PENS = [['pen', '펜', 'Pen', 'ペン'], ['fountain', '만년필', 'Fountain pen', '万年筆'], ['pencil', '색연필', 'Colored pencil', '色鉛筆'],
+  ['high', '형광펜', 'Highlighter', '蛍光ペン'], ['brush', '붓', 'Brush', '筆'], ['marker', '마커', 'Marker', 'マーカー']];
+const INK_PALETTE = ['#222222', '#e53935', '#fb8c00', '#ffd400', '#43a047', '#26c6da', '#1e88e5', '#3949ab', '#8e24aa', '#ec407a', '#795548', '#9e9e9e'];
+const INK_DEF = {
+  pen: { size: 3, color: '#222222', alpha: 100 }, fountain: { size: 4, color: '#1a237e', alpha: 100 }, pencil: { size: 4, color: '#e53935', alpha: 90 },
+  high: { size: 5, color: '#ffd400', alpha: 40 }, brush: { size: 5, color: '#222222', alpha: 100 }, marker: { size: 4, color: '#1e88e5', alpha: 95 }
+};
+const INK_QUICK_SIZES = [2, 5, 8];
+
+const Ink = {
+  cfg: null, cur: null, touches: new Map(), pan: null, penDown: false, penUp: 0, raf: 0,
+
+  /* ---------- 설정 (이 기기에 기억) ---------- */
+  load() {
+    let c = {}; try { c = JSON.parse(localStorage.getItem('bflat.ink') || '{}'); } catch (e) { }
+    const pens = {}; INK_PENS.forEach(([k]) => { pens[k] = Object.assign({}, INK_DEF[k], (c.pens || {})[k] || {}); });
+    this.cfg = { tool: c.tool || 'pen', pens, recent: Array.isArray(c.recent) && c.recent.length ? c.recent.slice(0, 4) : ['#222222', '#e53935', '#1e88e5', '#ffd400'],
+      fit: !!c.fit, straight: !!c.straight, show: c.show !== false, eraser: c.eraser || 2 };
+  },
+  save() { try { localStorage.setItem('bflat.ink', JSON.stringify(this.cfg)); } catch (e) { } },
+  pen() { return this.cfg.pens[this.cfg.tool] || this.cfg.pens.pen; },
+  penName(k) { const p = INK_PENS.find(x => x[0] === k); return p ? LG(p[1], p[2], p[3]) : LG('지우개', 'Eraser', '消しゴム'); },
+  /** 굵기 1~10 → 악보 단위 */
+  width(tool, size) {
+    const z = size || 3;
+    return tool === 'high' ? 4 + z * 2.6 : tool === 'brush' ? 1.5 + z * 1.2 : tool === 'marker' ? 2 + z * 0.9 : tool === 'fountain' ? 1.2 + z * 0.7 : tool === 'pencil' ? 1 + z * 0.5 : 0.8 + z * 0.5;
+  },
+
+  /* ---------- 켜기 · 끄기 ---------- */
+  toggle(on) {
+    App.ink = on === undefined ? !App.ink : !!on;
+    if (App.ink) {
+      closeEditors(); closePop();
+      App.sel = []; App.selMeasures = []; App.selSlur = null; App.selHp = null; App.selDyn = null; App.selVolta = null; App.head = null; App.dynPick = null;
+      if (!this.cfg.show) { this.cfg.show = true; this.save(); }
+      toast(LG('쓰기 모드 켬 — 악보는 잠기고 펜·손가락으로 글씨가 써져요 · 두 손가락 = 화면 옮기기',
+        'Write mode on — the score is locked; write with a pen or finger · two fingers = move the page',
+        '書き込みモード オン — 楽譜はロックされ、ペン・指で書けます · 2本指 = 画面移動'), 3200);
+    } else {
+      this.closePop(); this.cur = null; this.pan = null; this.touches.clear();
+      toast(LG('쓰기 모드 끔 — 악보를 다시 고칠 수 있어요', 'Write mode off — you can edit the score again', '書き込みモード オフ — 楽譜を編集できます'));
+    }
+    document.body.classList.toggle('inking', App.ink);
+    this.buildBar();
+    render();
+  },
+
+  /* ---------- 그리기 (SVG) ---------- */
+  /** 악보 단위 점들 → 한 획 SVG (ox·oy = 기준 자리 · fid = 색연필 결 필터 id) */
+  strokeSvg(st, ox, oy, fid) {
+    const P = [];
+    for (let k = 0; k + 1 < st.p.length; k += 3) P.push({ x: st.p[k] + ox, y: st.p[k + 1] + oy, f: (st.p[k + 2] === undefined ? 50 : st.p[k + 2]) / 100 });
+    if (!P.length) return '';
+    const c = st.c || '#222', a = st.a === undefined ? 1 : st.a, w = st.w || 1.5, t = st.t || 'pen';
+    if (t === 'fountain' || t === 'brush') {
+      const d = this.outline(P, w, t);
+      return `<path d="${d}" fill="${c}" fill-opacity="${a}"/>`;
+    }
+    const d = this.smooth(P);
+    if (t === 'high') return `<path d="${d}" fill="none" stroke="${c}" stroke-opacity="${a}" stroke-width="${f1(w)}" stroke-linecap="butt" stroke-linejoin="round" style="mix-blend-mode:multiply"/>`;
+    if (t === 'pencil') return `<path d="${d}" fill="none" stroke="${c}" stroke-opacity="${a}" stroke-width="${f1(w)}" stroke-linecap="round" stroke-linejoin="round" filter="url(#${fid})"/>`;
+    return `<path d="${d}" fill="none" stroke="${c}" stroke-opacity="${a}" stroke-width="${f1(w)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  },
+  /** 점들을 부드러운 곡선으로 (가운데 점 이어 그리기) */
+  smooth(P) {
+    const q = v => Math.round(v * 10) / 10;
+    if (P.length === 1) return `M${q(P[0].x)} ${q(P[0].y)}l0.01 0`;
+    let d = `M${q(P[0].x)} ${q(P[0].y)}`;
+    for (let i = 1; i < P.length - 1; i++) d += `Q${q(P[i].x)} ${q(P[i].y)} ${q((P[i].x + P[i + 1].x) / 2)} ${q((P[i].y + P[i + 1].y) / 2)}`;
+    const L = P[P.length - 1]; return d + `L${q(L.x)} ${q(L.y)}`;
+  },
+  /** 굵기가 바뀌는 획 (만년필 = 쓰는 방향 · 붓 = 누르는 힘·빠르기 + 끝을 가늘게) → 채운 테두리 */
+  outline(P, w, t) {
+    const n = P.length, q = v => Math.round(v * 10) / 10;
+    if (n === 1) { const r = w * (t === 'brush' ? .4 : .3); return `M${q(P[0].x - r)} ${q(P[0].y)}a${q(r)} ${q(r)} 0 1 0 ${q(2 * r)} 0a${q(r)} ${q(r)} 0 1 0 ${q(-2 * r)} 0Z`; }
+    const ws = [], nib = -Math.PI / 4;
+    let prev = null;
+    for (let i = 0; i < n; i++) {
+      const A = P[Math.max(0, i - 1)], B = P[Math.min(n - 1, i + 1)];
+      const th = Math.atan2(B.y - A.y, B.x - A.x);
+      let v = t === 'fountain' ? w * (0.22 + 0.78 * Math.abs(Math.sin(th - nib))) * (0.75 + 0.5 * P[i].f)
+        : w * (0.2 + 0.8 * P[i].f);
+      if (t === 'brush' && n > 6) { const a = Math.min(1, (i + 1) / 5), b = Math.min(1, (n - i) / 7); v *= Math.min(a, b); }
+      prev = prev === null ? v : prev * 0.55 + v * 0.45;
+      ws.push(Math.max(0.25, prev));
+    }
+    const Lp = [], Rp = [];
+    for (let i = 0; i < n; i++) {
+      const A = P[Math.max(0, i - 1)], B = P[Math.min(n - 1, i + 1)];
+      let tx = B.x - A.x, ty = B.y - A.y; const len = Math.hypot(tx, ty) || 1; tx /= len; ty /= len;
+      const h = ws[i] / 2;
+      Lp.push({ x: P[i].x - ty * h, y: P[i].y + tx * h }); Rp.push({ x: P[i].x + ty * h, y: P[i].y - tx * h });
+    }
+    const side = arr => { let d = ''; for (let i = 1; i < arr.length - 1; i++) d += `Q${q(arr[i].x)} ${q(arr[i].y)} ${q((arr[i].x + arr[i + 1].x) / 2)} ${q((arr[i].y + arr[i + 1].y) / 2)}`; const L = arr[arr.length - 1]; return d + `L${q(L.x)} ${q(L.y)}`; };
+    const R = Rp.reverse();
+    // 끝은 둥글게 (반원)
+    const re = ws[n - 1] / 2, rs = ws[0] / 2;
+    return `M${q(Lp[0].x)} ${q(Lp[0].y)}${side(Lp)}A${q(re)} ${q(re)} 0 0 0 ${q(R[0].x)} ${q(R[0].y)}${side(R)}A${q(rs)} ${q(rs)} 0 0 0 ${q(Lp[0].x)} ${q(Lp[0].y)}Z`;
+  },
+  grainDefs(fid) {
+    return `<defs><filter id="${fid}" x="-30%" y="-30%" width="160%" height="160%"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1.7 0 0 0 1.55" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter></defs>`;
+  },
+  /** 마디 id → 지금 화면에서의 자리 */
+  idMap(s) { const mp = new Map(); s.measures.forEach((m, i) => mp.set(m.id, i)); return mp; },
+  place(st, lay, mp) {
+    const mi = st.m !== undefined && st.m !== null ? mp.get(st.m) : undefined, g = mi !== undefined && lay && lay.meas[mi];
+    if (g) return { page: g.page, ox: g.x, oy: g.staffTop };
+    return { page: st.pg || 0, ox: st.ox || 0, oy: st.oy || 0 };
+  },
+  /** 한 쪽의 손글씨 그룹 (지금 고치는 곡의 쪽은 비어 있어도 그려 둬요 — 바로 쓸 수 있게) */
+  svg(s, lay, page, key) {
+    const fid = 'ig' + key + '_' + page;
+    return `<g class="ink" data-ipg="${page}" data-ifid="${fid}">${this.inner(s, lay, page, fid)}</g>`;
+  },
+  inner(s, lay, page, fid) {
+    if (!this.cfg.show || !s || !s.ink || !s.ink.length || !lay) return '';
+    const mp = this.idMap(s);
+    let out = '', grain = false;
+    s.ink.forEach(st => {
+      const pl = this.place(st, lay, mp); if (pl.page !== page) return;
+      if (st.t === 'pencil') grain = true;
+      out += this.strokeSvg(st, pl.ox, pl.oy, fid);
+    });
+    return (grain ? this.grainDefs(fid) : '') + out;
+  },
+  /** 지금 곡 쪽들의 손글씨만 다시 그려요 (악보 전체를 다시 그리지 않고) */
+  paint() {
+    $$('#pages .page[data-page] g.ink').forEach(g => { g.innerHTML = this.inner(S(), App.lay, +g.dataset.ipg, g.dataset.ifid); });
+  },
+
+  /* ---------- 펜 · 손가락 ---------- */
+  init() {
+    this.load();
+    const sc = $('#scroller');
+    // 쓰기 모드: 악보 편집(음표·이음줄·마디 메뉴·두 번 탭…)으로 가는 마우스·터치를 여기서 막아요 · 악보집 다른 곡 머리·쪽 누르기는 그대로
+    const block = e => {
+      if (!App.ink) return;
+      if (e.target.closest && e.target.closest('.bpage, .bhead')) return;
+      e.stopImmediatePropagation();
+      if (e.type === 'contextmenu' || e.type === 'dblclick') e.preventDefault();
+    };
+    // 터치는 passive (평소 스크롤이 느려지지 않게) — 쓰기 모드의 화면 고정은 CSS touch-action: none 이 해요
+    ['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu'].forEach(t => sc.addEventListener(t, block, { capture: true }));
+    ['touchstart', 'touchend', 'touchmove'].forEach(t => sc.addEventListener(t, block, { capture: true, passive: true }));
+    sc.addEventListener('pointerdown', e => this.down(e), { capture: true });
+    window.addEventListener('pointermove', e => this.move(e), { passive: false });
+    window.addEventListener('pointerup', e => this.up(e));
+    window.addEventListener('pointercancel', e => this.up(e, true));
+    const bar = $('#inkBar');
+    bar.addEventListener('click', e => this.barClick(e));
+    document.addEventListener('pointerdown', e => {
+      const pp = $('#inkPop'); if (pp && !e.target.closest('#inkPop') && !e.target.closest('#inkBar')) this.closePop();
+    }, true);
+  },
+  pt(c, ev) { return { x: (ev.clientX - c.r.left) / c.z, y: (ev.clientY - c.r.top) / c.z }; },
+  down(e) {
+    if (!App.ink) return;
+    if (e.target.closest('.bpage, .bhead')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'touch') {
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.touches.size >= 2) {   // 두 손가락 = 화면 옮기기 (그리던 손가락 획은 취소)
+        if (this.cur && this.cur.touch) this.cancel();
+        const c = this.center(); this.pan = { x: c.x, y: c.y };
+        return;
+      }
+      if (this.penDown || Date.now() - this.penUp < 500) return;   // 펜으로 쓰는 중 손바닥 닿음 = 무시
+    }
+    if (this.cur) return;
+    const pg = e.target.closest('.page[data-page]'); if (!pg) return;
+    e.preventDefault();
+    if (e.pointerType === 'pen') this.penDown = true;
+    const page = +pg.dataset.page, z = UZ(), r = pg.getBoundingClientRect();
+    const g = pg.querySelector('g.ink'); if (!g) return;
+    let live = g.querySelector('g.ink-live');
+    if (!live) { live = document.createElementNS('http://www.w3.org/2000/svg', 'g'); live.setAttribute('class', 'ink-live'); g.appendChild(live); }
+    const tool = this.cfg.tool;
+    this.cur = { id: e.pointerId, touch: e.pointerType === 'touch', page, z, r, g, live, tool, pts: [], fid: g.dataset.ifid, last: null };
+    if (tool === 'eraser') { this.cur.eraser = true; this.eraseAt(e); return; }
+    const pn = this.pen();
+    let w = this.width(tool, pn.size); if (this.cfg.fit) w = w / z;
+    this.cur.st = { t: tool, c: pn.color, w: Math.round(w * 100) / 100, a: Math.round(pn.alpha) / 100 };
+    this.add(e);
+    this.draw();
+  },
+  center() { let x = 0, y = 0; this.touches.forEach(t => { x += t.x; y += t.y; }); const n = this.touches.size || 1; return { x: x / n, y: y / n }; },
+  move(e) {
+    if (!App.ink) return;
+    if (e.pointerType === 'touch' && this.touches.has(e.pointerId)) {
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pan) {
+        const c = this.center(), sc = $('#scroller');
+        sc.scrollTop -= c.y - this.pan.y; sc.scrollLeft -= c.x - this.pan.x;
+        this.pan = c; if (e.cancelable) e.preventDefault();
+        return;
+      }
+    }
+    const c = this.cur; if (!c || e.pointerId !== c.id) return;
+    if (e.cancelable) e.preventDefault();
+    if (c.eraser) { this.eraseAt(e); return; }
+    const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
+    (evs.length ? evs : [e]).forEach(ev => this.add(ev));
+    if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
+  },
+  up(e, cancelled) {
+    if (e.pointerType === 'touch') {
+      this.touches.delete(e.pointerId);
+      if (this.pan) { if (!this.touches.size) this.pan = null; return; }
+    }
+    if (e.pointerType === 'pen') { this.penDown = false; this.penUp = Date.now(); }
+    const c = this.cur; if (!c || e.pointerId !== c.id) return;
+    if (cancelled && !c.eraser) return this.cancel();
+    this.finish();
+  },
+  /** 점 하나 더 (화면에서 1.5px 넘게 움직였을 때만) */
+  add(ev) {
+    const c = this.cur, p = this.pt(c, ev), L = c.last;
+    if (L && Math.hypot(p.x - L.x, p.y - L.y) * c.z < 1.5) return;
+    let f = 0.5;
+    if (ev.pointerType === 'pen' && ev.pressure > 0) f = ev.pressure;
+    else if (c.tool === 'brush' && L) {
+      const dt = Math.max(1, ev.timeStamp - L.ts), v = Math.hypot(p.x - L.x, p.y - L.y) * c.z / dt;   // 화면 px/ms
+      const tgt = Math.max(0.25, Math.min(1, 1.1 - v * 0.45));
+      f = L.f * 0.7 + tgt * 0.3;
+    } else if (c.tool === 'brush') f = 0.6;
+    const pt = { x: p.x, y: p.y, f, ts: ev.timeStamp };
+    c.pts.push(pt); c.last = pt;
+  },
+  /** 쓰는 중인 획 그리기 */
+  draw() {
+    const c = this.cur; if (!c || c.eraser) return;
+    const st = Object.assign({}, c.st, { p: this.flat(c.pts, 0, 0) });
+    c.live.innerHTML = (c.tool === 'pencil' && !c.g.querySelector('filter') ? this.grainDefs(c.fid) : '') + this.strokeSvg(st, 0, 0, c.fid);
+  },
+  flat(pts, ox, oy) { const o = []; pts.forEach(p => o.push(Math.round((p.x - ox) * 10) / 10, Math.round((p.y - oy) * 10) / 10, Math.round(p.f * 100))); return o; },
+  cancel() { const c = this.cur; if (c && c.live) c.live.remove(); this.cur = null; },
+  finish() {
+    const c = this.cur; this.cur = null;
+    if (!c) return;
+    if (c.eraser) { if (c.live) c.live.remove(); if (c.pushed) { changed(true); updateStatus(); } return; }
+    let pts = c.pts; if (!pts.length) { c.live.remove(); return; }
+    if (this.cfg.straight) pts = this.straighten(pts);
+    // 기준 자리: 획을 시작한 곳에서 가장 가까운 마디
+    const an = this.anchor(c.page, pts[0].x, pts[0].y);
+    const st = Object.assign({}, c.st, { m: an.m, pg: c.page, ox: Math.round(an.ox * 10) / 10, oy: Math.round(an.oy * 10) / 10 });
+    st.p = this.flat(pts, st.ox, st.oy);
+    History.push(App.s);
+    const s = S(); s.ink = s.ink || []; s.ink.push(st);
+    c.live.remove();
+    changed(true);
+    // 지금 쪽만 다시 그려요 (색연필 결 필터도 다시)
+    c.g.innerHTML = this.inner(s, App.lay, c.page, c.fid);
+    updateStatus();
+  },
+  /** 거의 곧은 획 = 곧은 선으로 (직선 자동 보정) */
+  straighten(pts) {
+    if (pts.length < 3) return pts;
+    const A = pts[0], B = pts[pts.length - 1], len = Math.hypot(B.x - A.x, B.y - A.y);
+    if (len < 10) return pts;
+    let dev = 0; pts.forEach(p => { dev = Math.max(dev, Math.abs((B.x - A.x) * (A.y - p.y) - (A.x - p.x) * (B.y - A.y)) / len); });
+    if (dev > Math.max(2, len * 0.06)) return pts;
+    const fa = pts.reduce((a, p) => a + p.f, 0) / pts.length, out = [];
+    for (let k = 0; k <= 12; k++) out.push({ x: A.x + (B.x - A.x) * k / 12, y: A.y + (B.y - A.y) * k / 12, f: fa });
+    return out;
+  },
+  anchor(page, x, y) {
+    const lay = App.lay, sys = lay.systems.filter(q => q.page === page);
+    if (!sys.length) return { m: null, ox: 0, oy: 0 };
+    let best = sys.find(q => y >= q.top && y < q.bottom);
+    if (!best) { let bd = Infinity; sys.forEach(q => { const d = Math.min(Math.abs(y - q.top), Math.abs(y - q.bottom)); if (d < bd) { bd = d; best = q; } }); }
+    let mi = best.idxs[0], bd = Infinity;
+    best.idxs.forEach(i => { const g = lay.meas[i]; if (!g) return; const d = x < g.x ? g.x - x : x > g.x + g.w ? x - g.x - g.w : 0; if (d < bd) { bd = d; mi = i; } });
+    const g = lay.meas[mi];
+    return { m: S().measures[mi].id, ox: g.x, oy: g.staffTop };
+  },
+  /** 지우개: 닿은 획을 통째로 지워요 */
+  eraseAt(ev) {
+    const c = this.cur, p = this.pt(c, ev), s = S();
+    const rad = (6 + this.cfg.eraser * 5) / c.z;
+    c.live.innerHTML = `<circle cx="${f1(p.x)}" cy="${f1(p.y)}" r="${f1(rad)}" fill="rgba(120,120,120,.12)" stroke="#888" stroke-width="${f1(1 / c.z)}"/>`;
+    if (!s.ink || !s.ink.length) return;
+    const mp = this.idMap(s), kill = new Set();
+    s.ink.forEach((st, k) => {
+      const pl = this.place(st, App.lay, mp); if (pl.page !== c.page) return;
+      const lim = rad + (st.w || 1) / 2, a = st.p;
+      for (let i = 0; i + 2 < a.length; i += 3) {
+        const x1 = a[i] + pl.ox, y1 = a[i + 1] + pl.oy;
+        const x2 = i + 5 < a.length ? a[i + 3] + pl.ox : x1, y2 = i + 5 < a.length ? a[i + 4] + pl.oy : y1;
+        if (segDist(p.x, p.y, x1, y1, x2, y2) <= lim) { kill.add(k); break; }
+      }
+    });
+    if (!kill.size) return;
+    if (!c.pushed) { History.push(App.s); c.pushed = true; }
+    s.ink = s.ink.filter((_, k) => !kill.has(k));
+    const live = c.live; live.remove();
+    c.g.innerHTML = this.inner(s, App.lay, c.page, c.fid);
+    c.g.appendChild(live);
+  },
+  clearAll() {
+    const s = S(); if (!s.ink || !s.ink.length) { toast(LG('지울 손글씨가 없어요', 'No handwriting to clear', '消す手書きがありません')); return; }
+    commit(() => { s.ink = []; });
+    toast(LG('이 곡 손글씨를 모두 지웠어요 · 되돌리기(↶)로 살릴 수 있어요', 'Cleared all handwriting in this song · undo (↶) brings it back', 'この曲の手書きをすべて消しました · 元に戻す(↶)で復元'));
+  },
+
+  /* ---------- 위 막대 (B안: 펜 6종 · 지우개 / 자주 쓰는 색 4 · 굵기 3단 · ⚙) ---------- */
+  penIcon(k, color, w, h) {
+    const c = color || '#555', body = '#ececf0';
+    const tips = {
+      pen: `<rect x="5" y="20" width="10" height="40" rx="2" fill="${body}"/><rect x="5" y="38" width="10" height="7" fill="${c}"/><polygon points="5,20 15,20 11,7 9,7" fill="${body}"/><polygon points="9,7 11,7 10,2" fill="${c}"/>`,
+      fountain: `<rect x="5" y="24" width="10" height="36" rx="2" fill="#333"/><path d="M5 24 Q4 14 10 2 Q16 14 15 24 Z" fill="#dcdce2"/><line x1="10" y1="4" x2="10" y2="17" stroke="#333" stroke-width="1.2"/><rect x="5" y="44" width="10" height="4" fill="${c}"/>`,
+      pencil: `<rect x="5" y="20" width="10" height="40" fill="${c}"/><rect x="8" y="20" width="4" height="40" fill="#fff" opacity=".3"/><polygon points="5,20 15,20 10,4" fill="#e8cfa9"/><polygon points="8.3,9.5 11.7,9.5 10,4" fill="${c}"/>`,
+      high: `<rect x="4" y="22" width="12" height="38" rx="2" fill="${c}" opacity=".6"/><rect x="5" y="14" width="10" height="9" fill="#555"/><polygon points="6,14 14,14 14,6 6,10" fill="${c}"/>`,
+      brush: `<rect x="6" y="26" width="8" height="34" rx="3" fill="#8d6e63"/><path d="M6 26 Q4 14 10 2 Q16 14 14 26 Z" fill="${c}"/>`,
+      marker: `<rect x="4" y="20" width="12" height="40" rx="3" fill="${body}"/><rect x="4" y="40" width="12" height="6" fill="${c}"/><rect x="6" y="12" width="8" height="9" fill="#555"/><rect x="7.5" y="4" width="5" height="9" rx="2.5" fill="${c}"/>`
+    };
+    return `<svg width="${w || 13}" height="${h || 32}" viewBox="0 0 20 60" aria-hidden="true">${tips[k] || ''}</svg>`;
+  },
+  eraserIcon() { return '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 20H8.5l-4.2-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1 0 1.4L13 19"/><path d="M17.5 13.5l-7-7"/></svg>'; },
+  buildBar() {
+    const bar = $('#inkBar'); if (!bar) return;
+    bar.hidden = !App.ink;
+    if (!App.ink) { bar.innerHTML = ''; return; }
+    const cf = this.cfg, tool = cf.tool, er = tool === 'eraser', pn = er ? null : this.pen();
+    const near = pn ? INK_QUICK_SIZES.reduce((a, b) => Math.abs(b - pn.size) < Math.abs(a - pn.size) ? b : a) : 0;
+    bar.innerHTML = `<div class="ink-row">
+      <button class="btn on ink-onoff" data-ink="off" title="${esc(LG('쓰기 모드 끄기 (악보 다시 고치기) · Esc', 'Turn write mode off (edit the score again) · Esc', '書き込みモードをオフ · Esc'))}">✎ ${LG('쓰기 켬', 'Writing', '書き込み中')}</button>
+      <div class="ink-pens">${INK_PENS.map(([k]) => `<button class="ink-pen${tool === k ? ' on' : ''}" data-ink-tool="${k}" title="${esc(this.penName(k))}" aria-label="${esc(this.penName(k))}">${this.penIcon(k, cf.pens[k].color)}</button>`).join('')}</div>
+      <button class="btn icon ink-er${er ? ' on' : ''}" data-ink-tool="eraser" title="${esc(LG('지우개 — 닿은 획을 지워요', 'Eraser — removes strokes it touches', '消しゴム — 触れた線を消す'))}" aria-label="${esc(LG('지우개', 'Eraser', '消しゴム'))}">${this.eraserIcon()}</button>
+    </div><div class="ink-row">
+      <div class="ink-colors">${cf.recent.map(c => `<button class="ink-dot${pn && pn.color.toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-ink-color="${c}" style="background:${c}" aria-label="${c}"${er ? ' disabled' : ''}></button>`).join('')}</div>
+      <span class="ink-gap"></span>
+      <div class="ink-sizes">${er ? [1, 2, 3].map(z => `<button class="ink-size${cf.eraser === z ? ' on' : ''}" data-ink-esize="${z}" title="${esc(LG('지우개 크기', 'Eraser size', '消しゴムの大きさ'))} ${z}"><i style="width:${4 + z * 4}px;height:${4 + z * 4}px;background:transparent;border:1.5px solid currentColor"></i></button>`).join('')
+        : INK_QUICK_SIZES.map(z => `<button class="ink-size${near === z ? ' on' : ''}" data-ink-size="${z}" title="${esc(LG('굵기', 'Thickness', '太さ'))} ${z}"><i style="width:${3 + z * 1.4}px;height:${3 + z * 1.4}px;background:${pn.color}"></i></button>`).join('')}</div>
+      <button class="btn icon ink-more" data-ink="more" title="${esc(LG('펜 설정 — 굵기 · 진하기 · 색 · 보정', 'Pen settings — thickness, opacity, color', 'ペン設定 — 太さ・濃さ・色'))}" aria-label="${esc(LG('펜 설정', 'Pen settings', 'ペン設定'))}">⚙</button>
+    </div>`;
+  },
+  barClick(e) {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const cf = this.cfg;
+    if (b.dataset.ink === 'off') return this.toggle(false);
+    if (b.dataset.ink === 'more') { if ($('#inkPop')) return this.closePop(); return this.openPop(); }
+    if (b.dataset.inkTool) {
+      const k = b.dataset.inkTool;
+      if (cf.tool === k) { if ($('#inkPop')) this.closePop(); else this.openPop(); return; }   // 고른 펜을 한 번 더 = 설정 창
+      cf.tool = k; this.save(); this.buildBar(); if ($('#inkPop')) this.openPop(); return;
+    }
+    if (b.dataset.inkColor) { this.setColor(b.dataset.inkColor); return; }
+    if (b.dataset.inkSize) { this.pen().size = +b.dataset.inkSize; this.save(); this.buildBar(); if ($('#inkPop')) this.openPop(); return; }
+    if (b.dataset.inkEsize) { cf.eraser = +b.dataset.inkEsize; this.save(); this.buildBar(); return; }
+  },
+  setColor(c, keepPop) {
+    const cf = this.cfg; if (cf.tool === 'eraser') cf.tool = 'pen';
+    this.pen().color = c;
+    const i = cf.recent.findIndex(x => x.toLowerCase() === c.toLowerCase());
+    if (i < 0) { cf.recent.unshift(c); cf.recent = cf.recent.slice(0, 4); }
+    this.save(); this.buildBar();
+    if ($('#inkPop') || keepPop) this.openPop();
+  },
+  /* ---------- 펜 설정 창 (⚙) ---------- */
+  closePop() { const p = $('#inkPop'); if (p) p.remove(); },
+  preview() {
+    const tool = this.cfg.tool; if (tool === 'eraser') return '';
+    const pn = this.pen(), pts = [];
+    for (let k = 0; k <= 40; k++) { const x = 14 + k * 6.2, y = 30 + Math.sin(k / 40 * Math.PI * 2.2) * 13; pts.push(x, y, Math.round(100 * (tool === 'brush' ? 0.35 + 0.6 * Math.sin(k / 40 * Math.PI) : 0.55))); }
+    const st = { t: tool, c: pn.color, w: this.width(tool, pn.size) * 1.1, a: pn.alpha / 100, p: pts };
+    return `<svg viewBox="0 0 280 60" width="100%" height="60">${tool === 'pencil' ? this.grainDefs('igPrev') : ''}${this.strokeSvg(st, 0, 0, 'igPrev')}</svg>`;
+  },
+  openPop() {
+    this.closePop();
+    const cf = this.cfg, tool = cf.tool, er = tool === 'eraser', pn = er ? null : this.pen();
+    const bar = $('#inkBar').getBoundingClientRect();
+    const el = document.createElement('div'); el.id = 'inkPop';
+    el.style.top = Math.round(bar.bottom + 6) + 'px';
+    const tg = (id, on, label, sub) => `<label class="ink-tg"><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" id="${id}"${on ? ' checked' : ''}><i></i></label>`;
+    el.innerHTML = `<div class="ink-pop-head"><b>${esc(this.penName(tool))}</b><button class="ink-x" data-ip="close" aria-label="${esc(LG('닫기', 'Close', '閉じる'))}">✕</button></div>
+      ${er ? `<div class="ink-row2"><span>${LG('지우개 크기', 'Eraser size', '消しゴムの大きさ')}</span><input type="range" id="ipEr" min="1" max="3" step="1" value="${cf.eraser}"></div>
+        <p class="ink-note">${LG('지우개가 닿은 획을 통째로 지워요.', 'The eraser removes each stroke it touches.', '消しゴムが触れた線を丸ごと消します。')}</p>`
+        : `<div class="ink-prev">${this.preview()}</div>
+      <div class="ink-row2"><span>${LG('굵기', 'Thickness', '太さ')}</span><button class="ink-pm" data-ip="sz-">−</button><input type="range" id="ipSize" min="1" max="10" step="1" value="${pn.size}"><button class="ink-pm" data-ip="sz+">＋</button><output id="ipSizeV">${pn.size}</output></div>
+      <div class="ink-row2"><span>${LG('진하기', 'Opacity', '濃さ')}</span><button class="ink-pm" data-ip="al-">−</button><input type="range" id="ipAlpha" min="10" max="100" step="5" value="${pn.alpha}"><button class="ink-pm" data-ip="al+">＋</button><output id="ipAlphaV">${pn.alpha}</output></div>
+      <div class="ink-pal">${INK_PALETTE.map(c => `<button class="ink-dot${pn.color.toLowerCase() === c ? ' on' : ''}" data-ip-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<label class="ink-dot ink-any" title="${esc(LG('다른 색', 'Other color', 'その他の色'))}"><input type="color" id="ipAny" value="${pn.color}"></label></div>`}
+      ${tg('ipFit', cf.fit, LG('글자 크기에 맞춰 두께 조절', 'Match thickness to zoom', '文字サイズに合わせて太さ調整'), LG('켜면 화면을 크게 키울수록 가늘게 써져요 (작은 글씨용)', 'When on, lines get thinner as you zoom in (for small writing)', 'オンにすると拡大するほど細く書けます'))}
+      ${tg('ipStraight', cf.straight, LG('직선 자동 보정', 'Auto-straighten lines', '直線の自動補正'), LG('거의 곧게 그은 선을 곧은 선으로', 'Nearly straight strokes become straight lines', 'ほぼまっすぐな線を直線に'))}
+      ${tg('ipShow', cf.show, LG('손글씨 보이기', 'Show handwriting', '手書きを表示'), LG('끄면 화면·인쇄에서 손글씨를 숨겨요 (지우지는 않아요)', 'When off, handwriting is hidden on screen and in print (not deleted)', 'オフで画面・印刷から隠します (消えません)'))}
+      <button class="btn ink-clear" data-ip="clear">${LG('이 곡 손글씨 모두 지우기', 'Clear all handwriting in this song', 'この曲の手書きをすべて消す')}</button>`;
+    document.body.appendChild(el);
+    const upd = () => { const pv = $('.ink-prev', el); if (pv) pv.innerHTML = this.preview(); };
+    const rng = (id, key, outId) => { const r = $('#' + id, el); if (!r) return; r.addEventListener('input', () => { this.pen()[key] = +r.value; $('#' + outId, el).textContent = r.value; this.save(); upd(); this.buildBar(); }); };
+    rng('ipSize', 'size', 'ipSizeV'); rng('ipAlpha', 'alpha', 'ipAlphaV');
+    const ipEr = $('#ipEr', el); if (ipEr) ipEr.addEventListener('input', () => { cf.eraser = +ipEr.value; this.save(); this.buildBar(); });
+    const any = $('#ipAny', el); if (any) any.addEventListener('input', () => { this.pen().color = any.value; this.save(); upd(); this.buildBar(); });
+    if (any) any.addEventListener('change', () => this.setColor(any.value, true));
+    $('#ipFit', el).addEventListener('change', e => { cf.fit = e.target.checked; this.save(); });
+    $('#ipStraight', el).addEventListener('change', e => { cf.straight = e.target.checked; this.save(); });
+    $('#ipShow', el).addEventListener('change', e => { cf.show = e.target.checked; this.save(); this.paint(); });
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-ip], [data-ip-color]'); if (!b) return;
+      if (b.dataset.ipColor) return this.setColor(b.dataset.ipColor, true);
+      const a = b.dataset.ip, pn2 = this.pen();
+      if (a === 'close') return this.closePop();
+      if (a === 'clear') { this.clearAll(); return; }
+      if (a === 'sz-' || a === 'sz+') { pn2.size = Math.max(1, Math.min(10, pn2.size + (a === 'sz+' ? 1 : -1))); }
+      if (a === 'al-' || a === 'al+') { pn2.alpha = Math.max(10, Math.min(100, pn2.alpha + (a === 'al+' ? 5 : -5))); }
+      this.save(); this.buildBar(); this.openPop();
+    });
+  }
+};
+/** 점(px,py)과 선분 사이 거리 */
+function segDist(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy;
+  let t = L2 ? ((px - x1) * dx + (py - y1) * dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - x1 - t * dx, py - y1 - t * dy);
+}
