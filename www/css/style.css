@@ -574,6 +574,48 @@ body.slurbar-on #scroller { padding-bottom: 190px; }
 #inkBar .ink-size i { display: block; border-radius: 50%; }
 #inkBar .ink-size.on { border-color: var(--blue); background: var(--blue-l); }
 #inkBar .ink-more { min-height: 38px; min-width: 40px; font-size: 18px; }
+/* 색 옆 상자: 색 추가(팔레트) · 손그림 오선 */
+#inkBar .ink-box { height: 34px; min-width: 38px; padding: 0 4px; border-radius: 9px; border: 1.5px solid var(--line2); background: var(--card); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; touch-action: manipulation; }
+#inkBar .ink-box.on { border-color: var(--blue); background: var(--blue-l); }
+@media (max-width: 430px) {   /* 휴대폰: 색 4 + 상자 2 + 굵기 3 + ⚙ 이 한 줄에 들어가게 */
+  #inkBar { padding: 6px 6px; }
+  #inkBar .ink-row { gap: 4px; }
+  #inkBar .ink-colors { gap: 5px; }
+  #inkBar .ink-colors .ink-dot { width: 24px; height: 24px; }
+  #inkBar .ink-box { min-width: 34px; padding: 0 2px; }
+  #inkBar .ink-sizes { gap: 1px; }
+  #inkBar .ink-size { width: 30px; }
+  #inkBar .ink-more { min-width: 34px; padding-left: 4px; padding-right: 4px; }
+}
+/* 색 추가 팔레트 (스펙트럼) */
+#inkPick { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; padding: 12px; }
+#inkPick .ipk-card { width: min(380px, 100%); max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box; background: var(--bar); color: var(--ink); border: 1px solid var(--line); border-radius: 22px; padding: 14px 16px 6px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+#inkPick .ipk-head { text-align: center; font-size: 15px; margin-bottom: 10px; }
+#inkPick .ipk-spec { position: relative; margin: 0 6px; touch-action: none; cursor: crosshair; }
+#inkPick .ipk-spec canvas { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 10px; border: 1px solid var(--line); }
+#inkPick .ipk-knob { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.45); pointer-events: none; }
+#inkPick .ipk-vrow { display: flex; align-items: center; gap: 12px; margin: 16px 4px 12px; }
+#inkPick .ipk-v { -webkit-appearance: none; appearance: none; flex: 1; height: 26px; border-radius: 13px; margin: 0; outline: none; }
+#inkPick .ipk-v::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 5px rgba(0,0,0,.5); }
+#inkPick .ipk-v::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 5px rgba(0,0,0,.5); }
+#inkPick .ipk-v::-moz-range-track { background: transparent; }
+#inkPick .ipk-vo { width: 42px; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
+#inkPick .ipk-info { display: flex; align-items: flex-end; gap: 8px; margin: 4px 2px 10px; }
+#inkPick .ipk-sw { display: flex; flex: none; height: 40px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line2); }
+#inkPick .ipk-sw i { width: 30px; }
+#inkPick .ipk-info label { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 1; min-width: 0; }
+#inkPick .ipk-info label.ipk-hex { flex: 2.2; }
+#inkPick .ipk-info span { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+#inkPick .ipk-info input { width: 100%; box-sizing: border-box; height: 32px; padding: 0 2px; text-align: center; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+#inkPick .ipk-info input::-webkit-inner-spin-button, #inkPick .ipk-info input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+#inkPick .ipk-rech { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); margin: 6px 2px 8px; }
+#inkPick .ipk-rech::after { content: ''; flex: 1; border-top: 2px dotted var(--line2); }
+#inkPick .ipk-rec { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 0 2px 6px; }
+#inkPick .ipk-rec > * { aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--line2); background: var(--seg); padding: 0; max-width: 46px; justify-self: center; width: 100%; }
+#inkPick .ipk-rec button { cursor: pointer; touch-action: manipulation; }
+#inkPick .ipk-btns { display: flex; align-items: center; margin-top: 6px; border-top: 1px solid var(--line); }
+#inkPick .ipk-btns button { flex: 1; height: 50px; border: 0; background: transparent; color: var(--ink); font-size: 16px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+#inkPick .ipk-btns span { width: 1px; height: 22px; background: var(--line2); }
 /* 쓰기 모드: 화면 고정 (손가락으로 밀어도 안 움직여요 · 두 손가락 = 옮기기) · 악보 편집 표시 숨기기 */
 body.inking #scroller { touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 body.inking #pages .page { cursor: crosshair; }
@@ -592,7 +634,7 @@ body.inking.touch.pad-on #scroller { padding-bottom: 60px; }
 #inkPop .ink-pm { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--ink); font-size: 16px; flex: none; cursor: pointer; }
 #inkPop .ink-pal { display: grid; grid-template-columns: repeat(auto-fill, 30px); gap: 10px; justify-content: space-between; margin: 12px 0 6px; }
 #inkPop .ink-pal .ink-dot { width: 30px; height: 30px; }
-#inkPop .ink-any { position: relative; overflow: hidden; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+#inkPop .ink-any { position: relative; overflow: hidden; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); color: #fff; font-size: 18px; font-weight: 700; text-shadow: 0 0 3px rgba(0,0,0,.6); }
 #inkPop .ink-any input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 #inkPop .ink-tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); cursor: pointer; }
 #inkPop .ink-tg span { display: flex; flex-direction: column; gap: 2px; }
@@ -605,7 +647,7 @@ body.inking.touch.pad-on #scroller { padding-bottom: 60px; }
 #inkPop .ink-tg input:checked + i::after { left: 21px; }
 #inkPop .ink-note { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
 #inkPop .ink-clear { width: 100%; margin-top: 8px; color: var(--red); min-height: 38px; }
-@media print { .page g.ink-live, #inkBar, #inkPop { display: none !important; } }
+@media print { .page g.ink-live, #inkBar, #inkPop, #inkPick { display: none !important; } }
 @media (max-width: 760px) {
   #topbar { flex-wrap: wrap; row-gap: 6px; gap: 3px; padding: 6px; }
   #topbar > .grow { display: none; }
