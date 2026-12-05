@@ -496,7 +496,7 @@ body.blank .modal-btns .grow { flex: 1; }
   body { display: block; overflow: visible; background: var(--card); height: auto; }
   #topbar, #subbar, #status, #toast, #popRoot, #modalRoot, .editor, .count-btn, .play-cursor, .ovl, #pdfPanel, .bhead { display: none !important; }
   /* 악보만: 휴대폰·태블릿의 떠 있는 상자(음표 패드 · ▲▼ 패드 · 📄 원본 · 이음줄 막대 등)는 PDF 모든 쪽에 찍혀서 숨겨요 */
-  body > *:not(#workArea), #touchPad, #touchPadShow, #pdfShow, .slur-bar, .pop, .modal-back { display: none !important; }
+  body > *:not(#workArea), #touchPad, #touchPadShow, #zoomFab, #pdfShow, .slur-bar, .pop, .modal-back { display: none !important; }
   #workArea { display: block !important; position: static !important; width: auto !important; height: auto !important; overflow: visible !important; }
   body.print-pdfsol #workArea > #pdfPanel { position: static !important; inset: auto !important; z-index: auto !important; }
   /* PDF + 계이름 인쇄 */
@@ -526,6 +526,14 @@ body.blank .modal-btns .grow { flex: 1; }
 #touchPad .tp-hide { grid-column: 1 / -1; height: 30px; font-size: 13px; font-weight: 600; color: var(--ink2, var(--ink)); }
 #touchPadShow { position: fixed; right: 10px; bottom: 44px; z-index: 40; height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line); background: var(--bar); color: var(--ink); font-size: 14px; font-weight: 600; box-shadow: 0 4px 16px rgba(0,0,0,.25); touch-action: manipulation; }
 #touchPadShow[hidden], body.blank #touchPadShow, body.auth-open #touchPadShow { display: none; }
+/* 떠 있는 확대 · 축소 (위 막대의 − 100% + 가 숨는 휴대폰 · 태블릿 · 좁은 창) — 왼쪽 가운데 (오른쪽 아래는 음표 패드) */
+#zoomFab { display: none; position: fixed; left: 8px; top: 50%; transform: translateY(-50%); z-index: 29; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-radius: 22px; background: var(--bar); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0,0,0,.25); opacity: .92; }
+#zoomFab button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line2); background: var(--card); color: var(--ink); font-size: 22px; line-height: 1; padding: 0; touch-action: manipulation; cursor: pointer; }
+#zoomFab button:active { background: var(--blue-l); }
+#zoomFab span { font-size: 11px; color: var(--muted); padding: 1px 0; }
+body.touch #zoomFab { display: flex; }
+@media (max-width: 980px) { #zoomFab { display: flex; } }
+body.blank #zoomFab, body.auth-open #zoomFab { display: none !important; }
 /* 패드가 보일 때는 악보 맨 아래도 패드 위로 올려 볼 수 있게 아래 여백을 더 줘요 */
 body.touch.pad-on #scroller { padding-bottom: 170px; }
 body.touch .btn, body.touch .chip, body.touch .pop-item { min-height: 36px; }
