@@ -134,6 +134,7 @@ function bookSongPages(so, lopt) {
   // 계이름을 켜서 한 줄이 넘치면 그 줄을 나눠요 (고칠 때와 같은 모양)
   const cx = computeContexts(so), ly = layoutScore(so, cx, lopt, !lopt.noMr && !lopt.lyrAll, !lopt.noMr && !lopt.lyrAll);
   const pages = renderScore(so, cx, ly, { sel: [], selMeasures: [], mode: 'print', write: false, verse: 0, playStart: { m: 0, t: 0 }, slurHandleR: 4, widthEdit: false, scoreFont: App.settings.scoreFont, staff: 0 });
+  pages._lay = ly;   // 손글씨 자리 찾기용
   _bookPages.set(so, { key, pages });
   return pages;
 }
@@ -217,16 +218,18 @@ function render() {
   // 열려 있는 코드·가사 입력칸은 다시 그려도 그대로 (마우스가 다른 마디로 가도 쓰던 글이 안 사라져요)
   const keep = $$('#pages .editor').map(el => { const i = el.querySelector('input'); return { el, focus: !!i && document.activeElement === i, a: i ? i.selectionStart : 0, b: i ? i.selectionEnd : 0 }; });
   // 종이 폭은 늘 같고(A4), 작게 그린 악보(p.sc < 1)는 악보 단위 쪽(p.pw)을 그 폭에 줄여 넣어요
-  const pageHtml = (p, attr) => { const pw = p.pw || L.PW, k = z * (p.sc || 1); return `<div class="page${attr ? ' bpage' : ''}" ${attr || `data-page="${p.index}"`} style="width:${f1(pw * k)}px;height:${f1(p.h * k)}px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(pw)} ${f1(p.h)}" width="${f1(pw * k)}" height="${f1(p.h * k)}">${p.parts.join('')}</svg></div>`; };
+  // 손글씨(ink)는 악보 위에 한 겹 더 (쓰기 모드 · 펜 메모)
+  const pageHtml = (p, attr, ink) => { const pw = p.pw || L.PW, k = z * (p.sc || 1); return `<div class="page${attr ? ' bpage' : ''}" ${attr || `data-page="${p.index}"`} style="width:${f1(pw * k)}px;height:${f1(p.h * k)}px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(pw)} ${f1(p.h)}" width="${f1(pw * k)}" height="${f1(p.h * k)}">${p.parts.join('')}${ink || ''}</svg></div>`; };
   // 악보집: 곡마다 새 페이지에서 · 지금 고치는 곡만 고칠 수 있고, 다른 곡 페이지를 누르면 그 곡으로
   const bk = App.blank ? null : curBook();
   if (bk) bk.songs[bk.cur] = s;
   const tip = esc(LG('눌러서 이 곡 고치기', 'Click to edit this song', 'クリックでこの曲を編集'));
   // 곡마다 제목줄: 지금 고치는 곡 / 눌러서 고치기 (인쇄할 때는 안 나와요)
   const head = (so, k) => App.mode === 'print' ? '' : `<div class="bhead${k === bk.cur ? ' cur' : ''}" data-bsong="${k}" style="width:${f1(L.PW * z)}px"><b>${k + 1}</b><span class="bt" data-notr>${esc(so.title || LG('제목 없음', 'Untitled', '無題'))}</span><span class="bs">${k === bk.cur ? LG('✎ 지금 고치는 곡', '✎ Editing now', '✎ 編集中') : LG('눌러서 이 곡 고치기', 'Click to edit', 'クリックで編集')}</span></div>`;
-  $('#pages').innerHTML = !bk ? pages.map(p => pageHtml(p)).join('')
-    : bk.songs.map((so, k) => head(so, k) + (k === bk.cur ? pages.map(p => pageHtml(p)).join('')
-      : bookSongPages(so, lopt).map(p => pageHtml(p, `data-bsong="${k}" title="${tip}"`)).join(''))).join('');
+  const curPages = () => pages.map(p => pageHtml(p, null, Ink.svg(s, App.lay, p.index, 'c'))).join('');
+  $('#pages').innerHTML = !bk ? curPages()
+    : bk.songs.map((so, k) => head(so, k) + (k === bk.cur ? curPages()
+      : (bp => bp.map(p => pageHtml(p, `data-bsong="${k}" title="${tip}"`, Ink.svg(so, bp._lay, p.index, 'b' + k))).join(''))(bookSongPages(so, lopt)))).join('');
   keep.forEach(k => {
     if (!k.el._place || !k.el._place()) { if (k.el._save) k.el._save(); return; }
     const i = k.el.querySelector('input');
@@ -271,7 +274,7 @@ function updateStatus() {
   const pn = ns.filter(x => !x.n.rest && x.n.p);
   $$('[data-acc]').forEach(b => b.classList.toggle('on', pn.length > 0 && pn.every(x => x.n.p.a === +b.dataset.acc && (+b.dataset.acc !== 0 || keyAlter(keyAt(x.mi, x.si), mod(x.n.p.d, 7)) !== 0))));
   const dynS = $('#selDyn'); if (dynS) { dynS.disabled = !has; dynS.value = has && ns[0] && ns[0].n.dyn ? ns[0].n.dyn : ''; }
-  const wb = $('#bWrite'); if (wb) { wb.classList.toggle('on', App.write); wb.innerHTML = `✎ 쓰기 모드 ${App.write ? '켬' : '끔'}`; }
+  const wb = $('#bWrite'); if (wb) { wb.classList.toggle('on', !!App.ink); wb.innerHTML = `✎ 쓰기 모드 ${App.ink ? '켬' : '끔'}`; }
   const tb = $('#bTieToggle'); if (tb) { const sl = S().slurs.find(x => x.id === App.selSlur); tb.disabled = !sl; tb.textContent = sl && sl.type === 'tie' ? '이음줄로 바꾸기' : '붙임줄로 바꾸기'; }
   const td = $('#bSlurDel'); if (td) td.disabled = !App.selSlur && !App.selHp && !(App.selDyn && App.sel.includes(App.selDyn));
   $$('[data-verse]').forEach(b => b.classList.toggle('on', +b.dataset.verse === App.verse));
@@ -313,7 +316,7 @@ function buildSubbar() {
   let h = '';
   if (m === 'note') {
     h = `<div class="hint narrow">마디 오른쪽 위 ♩ 버튼 / Caps Lock = 음표 개수 고르기 · 길이 = 3:16분음표 \`:8분음표 1:4분음표 2:2분음표 4:온음표 · ↑↓ = 음높이 · H = 화음 · Alt+↑↓ = 줄 바꾸기 · ←→/Enter = 다음 음표 · 빈 곳 끌기 = 여러 개 고르기 · 고른 음표 끌기 = 다른 마디로 · N = 쓰기 모드</div>
-    <button class="btn touch-only" id="bWrite" data-act="toggleWrite">✎ 쓰기 모드 끔</button>
+    <button class="btn touch-only" id="bWrite" data-act="inkToggle" title="${esc(LG('손글씨 쓰기 — 켜면 악보는 잠기고 펜·손가락으로 메모·애드리브를 적어요', 'Handwriting — locks the score so you can write with a pen or finger', '手書き — 楽譜をロックしてペン・指で書き込み'))}">✎ 쓰기 모드 끔</button>
     ${durRestButtons(false)}
     <button class="btn" id="bDot" data-act="dot" title="점 붙이기 (.)">점 붙이기 •</button>`;
   } else if (m === 'harm') {
@@ -5710,6 +5713,12 @@ function onKey(e) {
   const tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea' || (tag === 'select' && !/^F\d$/.test(e.key))) return;
   const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+  // 손글씨 쓰기 모드: 악보는 잠겨 있어요 (되돌리기·다시·저장·확대만 · Esc = 쓰기 모드 끄기)
+  if (App.ink) {
+    if (k === 'Escape') { e.preventDefault(); return Ink.toggle(false); }
+    const lk = (k || '').toLowerCase();
+    if (!ctrl || !['z', 'y', 's', '=', '+', '-'].includes(lk)) return;
+  }
   if (countPopKey(e)) return;
   const fk = /^F([1-7])$/.exec(k);
   if (fk) { e.preventDefault(); setMode(FKEY_MODES[+fk[1] - 1]); return; }
@@ -5890,6 +5899,7 @@ function onAction(act, btn, e) {
     case 'library': return libraryDialog();
     case 'libSave': return libSave(false);
     case 'toggleWrite': App.write = !App.write; render(); return;
+    case 'inkToggle': return Ink.toggle();
     case 'dot': return toggleDot();
     case 'tri': return toggleTri();
     case 'chordMode': return setMode('harm');
@@ -5970,6 +5980,7 @@ function init() {
   const bookBlock = e => { if (e.target.closest && e.target.closest('.bpage, .bhead')) e.stopPropagation(); };
   ['mousedown', 'dblclick', 'contextmenu', 'touchstart', 'touchend'].forEach(t => pages.addEventListener(t, bookBlock, { capture: true, passive: true }));
   pages.addEventListener('click', e => { const bp = e.target.closest && e.target.closest('.bpage, .bhead'); if (bp) { e.stopPropagation(); bookSwitch(+bp.dataset.bsong); } }, true);
+  Ink.init();   // 쓰기 모드(손글씨): 악보 편집보다 먼저 받아서 막아요
   pages.addEventListener('mousedown', onMouseDown);
   $('#scroller').addEventListener('mousedown', e => { if (!e.target.closest('.page[data-page]')) onMouseDown(e); });
   window.addEventListener('mousemove', onMouseMove);
