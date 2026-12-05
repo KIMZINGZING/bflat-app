@@ -21,12 +21,17 @@ const Ink = {
   load() {
     let c = {}; try { c = JSON.parse(localStorage.getItem('bflat.ink') || '{}'); } catch (e) { }
     const pens = {}; INK_PENS.forEach(([k]) => { pens[k] = Object.assign({}, INK_DEF[k], (c.pens || {})[k] || {}); });
+    pens.staff = Object.assign({ size: 2, color: '#222222', alpha: 100 }, (c.pens || {}).staff || {});   // 손그림 오선 도장
     this.cfg = { tool: c.tool || 'pen', pens, recent: Array.isArray(c.recent) && c.recent.length ? c.recent.slice(0, 4) : ['#222222', '#e53935', '#1e88e5', '#ffd400'],
+      custom: Array.isArray(c.custom) ? c.custom.slice(0, 12) : [],   // 팔레트로 직접 만든 색
       fit: !!c.fit, straight: !!c.straight, shape: c.shape !== false, show: c.show !== false, eraser: c.eraser || 2 };
   },
   save() { try { localStorage.setItem('bflat.ink', JSON.stringify(this.cfg)); } catch (e) { } },
   pen() { return this.cfg.pens[this.cfg.tool] || this.cfg.pens.pen; },
-  penName(k) { const p = INK_PENS.find(x => x[0] === k); return p ? LG(p[1], p[2], p[3]) : LG('지우개', 'Eraser', '消しゴム'); },
+  penName(k) {
+    if (k === 'staff') return LG('손그림 오선', 'Hand-drawn staff', '手描き五線');
+    const p = INK_PENS.find(x => x[0] === k); return p ? LG(p[1], p[2], p[3]) : LG('지우개', 'Eraser', '消しゴム');
+  },
   /** 굵기 1~10 → 악보 단위 */
   width(tool, size) {
     const z = size || 3;
@@ -44,7 +49,7 @@ const Ink = {
         'Write mode on — the score is locked; write with a pen or finger · two fingers = move · pinch = zoom · draw a line/circle and hold = snap straight',
         '書き込みモード オン — 楽譜はロックされ、ペン・指で書けます · 2本指 = 移動 · ピンチ = 拡大/縮小 · 線・円を描いて長押し = きれいに'), 4200);
     } else {
-      this.closePop(); this.cur = null; this.pan = null; this.touches.clear();
+      this.closePop(); this.closePicker(); this.cur = null; this.pan = null; this.touches.clear();
       const pgs = $('#pages'); if (pgs) { pgs.style.transform = ''; pgs.style.transformOrigin = ''; pgs.style.willChange = ''; }
       toast(LG('쓰기 모드 끔 — 악보를 다시 고칠 수 있어요', 'Write mode off — you can edit the score again', '書き込みモード オフ — 楽譜を編集できます'));
     }
@@ -164,7 +169,7 @@ const Ink = {
     const bar = $('#inkBar');
     bar.addEventListener('click', e => this.barClick(e));
     document.addEventListener('pointerdown', e => {
-      const pp = $('#inkPop'); if (pp && !e.target.closest('#inkPop') && !e.target.closest('#inkBar')) this.closePop();
+      const pp = $('#inkPop'); if (pp && !e.target.closest('#inkPop') && !e.target.closest('#inkBar') && !e.target.closest('#inkPick')) this.closePop();
     }, true);
   },
   pt(c, ev) { return { x: (ev.clientX - c.r.left) / c.z, y: (ev.clientY - c.r.top) / c.z }; },
@@ -189,6 +194,13 @@ const Ink = {
     const tool = this.cfg.tool;
     this.cur = { id: e.pointerId, touch: e.pointerType === 'touch', page, z, r, g, live, tool, pts: [], fid: g.dataset.ifid, last: null };
     if (tool === 'eraser') { this.cur.eraser = true; this.eraseAt(e); return; }
+    if (tool === 'staff') {   // 손그림 오선: 톡 = 기본 길이 · 옆으로 끌기 = 그 길이
+      const pn = this.pen(), p = this.pt(this.cur, e);
+      let w = this.width('pen', pn.size); if (this.cfg.fit) w = w / z;
+      this.cur.st = { t: 'pen', c: pn.color, w: Math.round(w * 100) / 100, a: Math.round(pn.alpha) / 100 };
+      this.cur.staff = { x: p.x, y: p.y, x2: p.x, seed: 1 + Math.floor(Math.random() * 2e9) };
+      this.draw(); return;
+    }
     const pn = this.pen();
     let w = this.width(tool, pn.size); if (this.cfg.fit) w = w / z;
     this.cur.st = { t: tool, c: pn.color, w: Math.round(w * 100) / 100, a: Math.round(pn.alpha) / 100 };
@@ -267,7 +279,8 @@ const Ink = {
     const c = this.cur; if (!c || e.pointerId !== c.id) return;
     if (e.cancelable) e.preventDefault();
     if (c.eraser) { this.eraseAt(e); return; }
-    if (c.shape) { this.reshape(c, this.pt(c, e)); }
+    if (c.staff) { c.staff.x2 = this.pt(c, e).x; }
+    else if (c.shape) { this.reshape(c, this.pt(c, e)); }
     else {
       const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
       (evs.length ? evs : [e]).forEach(ev => this.add(ev));
@@ -299,6 +312,7 @@ const Ink = {
   /** 쓰는 중인 획 그리기 */
   draw() {
     const c = this.cur; if (!c || c.eraser) return;
+    if (c.staff) { c.live.innerHTML = this.staffLines(c.staff, c.z).map(pts => this.strokeSvg(Object.assign({}, c.st, { p: this.flat(pts, 0, 0) }), 0, 0, c.fid)).join(''); return; }
     const st = Object.assign({}, c.st, { p: this.flat(c.shape ? c.spts : c.pts, 0, 0) });
     c.live.innerHTML = (c.tool === 'pencil' && !c.g.querySelector('filter') ? this.grainDefs(c.fid) : '') + this.strokeSvg(st, 0, 0, c.fid);
   },
@@ -309,6 +323,7 @@ const Ink = {
     if (!c) return;
     clearTimeout(c.timer);
     if (c.eraser) { if (c.live) c.live.remove(); if (c.pushed) { changed(true); updateStatus(); } return; }
+    if (c.staff) return this.finishStaff(c);
     let pts = c.shape ? c.spts : c.pts; if (!pts.length) { c.live.remove(); return; }
     if (!c.shape && this.cfg.straight) pts = this.straighten(pts);
     // 기준 자리: 획을 시작한 곳에서 가장 가까운 마디
@@ -335,13 +350,51 @@ const Ink = {
     return out;
   },
 
+  /* ---------- 손그림 오선 (깔끔 손그림) ----------
+   * 누른 자리 = 가운데 줄 · 줄 간격 = 악보 오선과 같아요 · 다섯 줄 + 왼쪽 세로줄이 한 묶음(g) → 지우개는 묶음째 지워요
+   * 자 없이 그은 듯: 줄마다 끝이 조금씩 다르고, 다 같이 살짝 기울고, 아주 조금 휘어요 (seed 로 끄는 동안 모양이 안 바뀌어요) */
+  STAFF_LEN: 300,
+  staffLines(sf, z) {
+    const SP = L.SP;
+    let x0 = sf.x, x1 = sf.x2;
+    if (Math.abs(x1 - x0) * z < 12) x1 = x0 + this.STAFF_LEN;          // 톡 = 기본 길이
+    else if (Math.abs(x1 - x0) < 40) x1 = x0 + (x1 < x0 ? -40 : 40);
+    if (x1 < x0) { const t = x0; x0 = x1; x1 = t; }
+    let n = sf.seed; const r = () => { n = (n * 16807) % 2147483647; return n / 2147483647 - 0.5; };
+    const len = x1 - x0, tilt = r() * Math.min(2.4, len * 0.01), bow = r() * Math.min(1.6, len * 0.006), top = sf.y - 2 * SP, out = [];
+    for (let i = 0; i < 5; i++) {
+      const y = top + i * SP + r() * 0.5, a = x0 + r() * 2.4, b = x1 + r() * 3.2;
+      const tl = tilt + r() * 0.5, bw = bow + r() * 0.5, pts = [];
+      for (let k = 0; k <= 14; k++) {   // 2차 곡선 (가운데가 bw 만큼 휘어요)
+        const t = k / 14, x = a + (b - a) * t;
+        pts.push({ x, y: y + tl * t + bw * 4 * t * (1 - t) + r() * 0.12, f: 0.5 });
+      }
+      out.push(pts);
+    }
+    const bx = x0 + 0.6 + r() * 0.6, lean = r() * 0.8;
+    out.push([0, 1, 2, 3].map(k => ({ x: bx + lean * k / 3, y: top - 0.4 + (4 * SP + 0.8) * k / 3, f: 0.5 })));
+    return out;
+  },
+  finishStaff(c) {
+    const lines = this.staffLines(c.staff, c.z), first = lines[0][0];
+    const an = this.anchor(c.page, first.x, first.y + 2 * L.SP);
+    const ox = Math.round(an.ox * 10) / 10, oy = Math.round(an.oy * 10) / 10, g = 's' + Date.now().toString(36) + (c.staff.seed % 1296).toString(36);
+    History.push(App.s);
+    const s = S(); s.ink = s.ink || [];
+    lines.forEach(pts => s.ink.push(Object.assign({}, c.st, { g, m: an.m, pg: c.page, ox, oy, p: this.flat(pts, ox, oy) })));
+    c.live.remove();
+    changed(true);
+    c.g.innerHTML = this.inner(s, App.lay, c.page, c.fid);
+    updateStatus();
+  },
+
   /* ---------- 꾹 누르면 반듯하게 (선 · 동그라미) ----------
    * 긋고 나서 떼지 않고 잠깐(0.55초) 멈추면 → 곧은 선 / 동그라미(또는 타원)로 바뀌어요
    * 바뀐 뒤에도 떼기 전까지 움직이면: 선 = 끝점이 따라와요 · 동그라미 = 크기(타원은 돌리기도)가 바뀌어요 */
   SNAP_MS: 550,
   /** 멈춤 지켜보기: 화면에서 5px 넘게 움직이면 시계를 다시 맞춰요 */
   still(ev) {
-    const c = this.cur; if (!c || c.eraser || c.shape || !this.cfg.shape) return;
+    const c = this.cur; if (!c || c.eraser || c.staff || c.shape || !this.cfg.shape) return;
     const p = this.pt(c, ev);
     if (c.stillPt && Math.hypot(p.x - c.stillPt.x, p.y - c.stillPt.y) * c.z <= 5) return;
     c.stillPt = p;
@@ -485,6 +538,9 @@ const Ink = {
       }
     });
     if (!kill.size) return;
+    // 묶음(손그림 오선 등)은 한 줄만 닿아도 통째로
+    const gs = new Set(); kill.forEach(k => { if (s.ink[k].g) gs.add(s.ink[k].g); });
+    if (gs.size) s.ink.forEach((st, k) => { if (st.g && gs.has(st.g)) kill.add(k); });
     if (!c.pushed) { History.push(App.s); c.pushed = true; }
     s.ink = s.ink.filter((_, k) => !kill.has(k));
     const live = c.live; live.remove();
@@ -510,6 +566,13 @@ const Ink = {
     };
     return `<svg width="${w || 13}" height="${h || 32}" viewBox="0 0 20 60" aria-hidden="true">${tips[k] || ''}</svg>`;
   },
+  staffIcon() {
+    const l = [3, 6.2, 9.4, 12.6, 15.8].map((y, i) => `<path d="M3.2 ${y + i * .05} Q14 ${y + .5 - i * .1} 25 ${y + .35}"/>`).join('');
+    return `<svg width="28" height="19" viewBox="0 0 28 19" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">${l}<path d="M3.4 2.8 L3.6 16"/></g></svg>`;
+  },
+  paletteIcon() {
+    return '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H17a4 4 0 0 0 4-4c0-4.5-4-8.2-9-8.2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7.5" cy="11.5" r="1.5" fill="#e53935"/><circle cx="10" cy="7.3" r="1.5" fill="#ffd400"/><circle cx="14.6" cy="7.3" r="1.5" fill="#43a047"/><circle cx="17.3" cy="11" r="1.5" fill="#1e88e5"/></svg>';
+  },
   eraserIcon() { return '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 20H8.5l-4.2-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1 0 1.4L13 19"/><path d="M17.5 13.5l-7-7"/></svg>'; },
   buildBar() {
     const bar = $('#inkBar'); if (!bar) return;
@@ -522,7 +585,9 @@ const Ink = {
       <div class="ink-pens">${INK_PENS.map(([k]) => `<button class="ink-pen${tool === k ? ' on' : ''}" data-ink-tool="${k}" title="${esc(this.penName(k))}" aria-label="${esc(this.penName(k))}">${this.penIcon(k, cf.pens[k].color)}</button>`).join('')}</div>
       <button class="btn icon ink-er${er ? ' on' : ''}" data-ink-tool="eraser" title="${esc(LG('지우개 — 닿은 획을 지워요', 'Eraser — removes strokes it touches', '消しゴム — 触れた線を消す'))}" aria-label="${esc(LG('지우개', 'Eraser', '消しゴム'))}">${this.eraserIcon()}</button>
     </div><div class="ink-row">
-      <div class="ink-colors">${cf.recent.map(c => `<button class="ink-dot${pn && pn.color.toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-ink-color="${c}" style="background:${c}" aria-label="${c}"${er ? ' disabled' : ''}></button>`).join('')}</div>
+      <div class="ink-colors">${cf.recent.map(c => `<button class="ink-dot${pn && pn.color.toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-ink-color="${c}" style="background:${c}" aria-label="${c}"${er ? ' disabled' : ''}></button>`).join('')}
+        <button class="ink-box ink-addc" data-ink="pick" title="${esc(LG('색 추가 — 팔레트에서 원하는 색 만들기', 'Add a color — make any color on the palette', '色を追加 — パレットで好きな色を作る'))}" aria-label="${esc(LG('색 추가', 'Add a color', '色を追加'))}">${this.paletteIcon()}</button>
+        <button class="ink-box ink-staff${tool === 'staff' ? ' on' : ''}" data-ink-tool="staff" title="${esc(LG('손그림 오선 — 빈 곳을 톡 = 오선 한 줄 · 옆으로 끌기 = 그 길이만큼', 'Hand-drawn staff — tap an empty spot = one staff · drag sideways = that length', '手描き五線 — タップ = 五線1段 · 横にドラッグ = その長さ'))}" aria-label="${esc(this.penName('staff'))}">${this.staffIcon()}</button></div>
       <span class="ink-gap"></span>
       <div class="ink-sizes">${er ? [1, 2, 3].map(z => `<button class="ink-size${cf.eraser === z ? ' on' : ''}" data-ink-esize="${z}" title="${esc(LG('지우개 크기', 'Eraser size', '消しゴムの大きさ'))} ${z}"><i style="width:${4 + z * 4}px;height:${4 + z * 4}px;background:transparent;border:1.5px solid currentColor"></i></button>`).join('')
         : INK_QUICK_SIZES.map(z => `<button class="ink-size${near === z ? ' on' : ''}" data-ink-size="${z}" title="${esc(LG('굵기', 'Thickness', '太さ'))} ${z}"><i style="width:${3 + z * 1.4}px;height:${3 + z * 1.4}px;background:${pn.color}"></i></button>`).join('')}</div>
@@ -534,6 +599,7 @@ const Ink = {
     const cf = this.cfg;
     if (b.dataset.ink === 'off') return this.toggle(false);
     if (b.dataset.ink === 'more') { if ($('#inkPop')) return this.closePop(); return this.openPop(); }
+    if (b.dataset.ink === 'pick') return this.openPicker();
     if (b.dataset.inkTool) {
       const k = b.dataset.inkTool;
       if (cf.tool === k) { if ($('#inkPop')) this.closePop(); else this.openPop(); return; }   // 고른 펜을 한 번 더 = 설정 창
@@ -551,11 +617,81 @@ const Ink = {
     this.save(); this.buildBar();
     if ($('#inkPop') || keepPop) this.openPop();
   },
+  /* ---------- 색 추가 팔레트 (스펙트럼) ----------
+   * 무지개 판: 가로 = 색깔 · 위 = 흰빛 → 아래 = 진하게 · 아래 막대 = 밝기 · 색 코드 / 빨강·녹색·파랑 숫자로도 · 완료 = 펜 색 + 최근 색에 저장 */
+  openPicker() {
+    this.closePicker();
+    const cf = this.cfg, start = (cf.tool === 'eraser' ? cf.pens.pen : this.pen()).color;
+    const hsv = rgb2hsv(hex2rgb(start));
+    const st = { h: hsv[0], s: hsv[1], v: hsv[2] };
+    const T = (ko, en, ja) => esc(LG(ko, en, ja));
+    const el = document.createElement('div'); el.id = 'inkPick';
+    const slots = cf.custom.slice(0, 12); while (slots.length < 6) slots.push('');
+    el.innerHTML = `<div class="ipk-card" role="dialog" aria-label="${T('색 추가', 'Add a color', '色を追加')}">
+      <div class="ipk-head"><b>${T('색 추가', 'Add a color', '色を追加')}</b></div>
+      <div class="ipk-spec"><canvas width="320" height="200"></canvas><i class="ipk-knob"></i></div>
+      <div class="ipk-vrow"><input type="range" class="ipk-v" min="0" max="100" step="1" aria-label="${T('밝기', 'Brightness', '明るさ')}"><output class="ipk-vo"></output></div>
+      <div class="ipk-info">
+        <div class="ipk-sw"><i style="background:${start}" title="${T('지금 색', 'Current', '現在の色')}"></i><i class="ipk-new"></i></div>
+        <label class="ipk-hex"><span>${T('색상 코드', 'Color code', 'カラーコード')}</span><input type="text" maxlength="7" spellcheck="false" autocomplete="off"></label>
+        <label><span>${T('빨간색', 'Red', '赤')}</span><input type="number" min="0" max="255" data-c="0" inputmode="numeric"></label>
+        <label><span>${T('녹색', 'Green', '緑')}</span><input type="number" min="0" max="255" data-c="1" inputmode="numeric"></label>
+        <label><span>${T('파란색', 'Blue', '青')}</span><input type="number" min="0" max="255" data-c="2" inputmode="numeric"></label>
+      </div>
+      <div class="ipk-rech">${T('최근에 만든 색', 'Recently made colors', '最近作った色')}</div>
+      <div class="ipk-rec">${slots.map(c => c ? `<button data-pc="${c}" style="background:${c}" aria-label="${c}"></button>` : '<i></i>').join('')}</div>
+      <div class="ipk-btns"><button data-pk="cancel">${T('취소', 'Cancel', 'キャンセル')}</button><span></span><button data-pk="ok">${T('완료', 'Done', '完了')}</button></div>
+    </div>`;
+    document.body.appendChild(el);
+    const cv = $('canvas', el), knob = $('.ipk-knob', el), vr = $('.ipk-v', el), hexIn = $('.ipk-hex input', el), nums = $$('input[data-c]', el);
+    // 무지개 판 그리기 (색깔 가로 + 위쪽 흰빛)
+    const x = cv.getContext('2d'), W = cv.width, H = cv.height;
+    const gh = x.createLinearGradient(0, 0, W, 0);
+    [0, 60, 120, 180, 240, 300, 360].forEach(h => gh.addColorStop(h / 360, `hsl(${h},100%,50%)`));
+    x.fillStyle = gh; x.fillRect(0, 0, W, H);
+    const gw = x.createLinearGradient(0, 0, 0, H); gw.addColorStop(0, 'rgba(255,255,255,1)'); gw.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gw; x.fillRect(0, 0, W, H);
+    const cur = () => rgb2hex(hsv2rgb(st.h, st.s, st.v));
+    const show = skip => {
+      const c = cur(), full = rgb2hex(hsv2rgb(st.h, st.s, 1)), rgb = hsv2rgb(st.h, st.s, st.v);
+      knob.style.left = (st.h / 360 * 100) + '%'; knob.style.top = (st.s * 100) + '%'; knob.style.background = full;
+      vr.value = Math.round(st.v * 100); vr.style.background = `linear-gradient(90deg, #000, ${full})`;
+      $('.ipk-vo', el).textContent = Math.round(st.v * 100) + '%';
+      $('.ipk-new', el).style.background = c;
+      if (skip !== 'hex') hexIn.value = c.toUpperCase();
+      if (skip !== 'rgb') nums.forEach(n => { n.value = rgb[+n.dataset.c]; });
+    };
+    const fromRgb = (rgb, skip) => { const v = rgb2hsv(rgb); if (v[1] > 0 && v[2] > 0) st.h = v[0]; if (v[2] > 0) st.s = v[1]; st.v = v[2]; show(skip); };
+    const spec = $('.ipk-spec', el);
+    const at = e => { const r = spec.getBoundingClientRect(); st.h = Math.max(0, Math.min(359.9, (e.clientX - r.left) / r.width * 360)); st.s = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)); if (st.v < 0.35) st.v = 1; show(); };   // 검정에서 시작해도 무지개를 누르면 색이 보이게
+    spec.addEventListener('pointerdown', e => { e.preventDefault(); spec.setPointerCapture(e.pointerId); at(e); spec._drag = true; });
+    spec.addEventListener('pointermove', e => { if (spec._drag) at(e); });
+    ['pointerup', 'pointercancel'].forEach(t => spec.addEventListener(t, () => { spec._drag = false; }));
+    vr.addEventListener('input', () => { st.v = vr.value / 100; show(); });
+    hexIn.addEventListener('input', () => { const m = hexIn.value.trim().replace(/^#?/, '#'); if (/^#[0-9a-f]{6}$/i.test(m)) fromRgb(hex2rgb(m), 'hex'); });
+    nums.forEach(n => n.addEventListener('input', () => { fromRgb(nums.map(q => Math.max(0, Math.min(255, Math.round(+q.value || 0)))), 'rgb'); }));
+    el.addEventListener('click', e => {
+      if (e.target === el) return this.closePicker();   // 바깥 = 취소
+      const pc = e.target.closest('[data-pc]'); if (pc) { fromRgb(hex2rgb(pc.dataset.pc)); return; }
+      const b = e.target.closest('[data-pk]'); if (!b) return;
+      if (b.dataset.pk === 'cancel') return this.closePicker();
+      const c = cur().toLowerCase();
+      cf.custom = [c].concat(cf.custom.filter(q => q.toLowerCase() !== c)).slice(0, 12);
+      this.closePicker();
+      this.setColor(c);
+    });
+    show();
+  },
+  closePicker() { const p = $('#inkPick'); if (p) p.remove(); },
   /* ---------- 펜 설정 창 (⚙) ---------- */
   closePop() { const p = $('#inkPop'); if (p) p.remove(); },
   preview() {
     const tool = this.cfg.tool; if (tool === 'eraser') return '';
     const pn = this.pen(), pts = [];
+    if (tool === 'staff') {
+      const st = { t: 'pen', c: pn.color, w: this.width('pen', pn.size), a: pn.alpha / 100 };
+      return `<svg viewBox="0 0 280 60" width="100%" height="60">${this.staffLines({ x: 24, x2: 256, y: 30, seed: 7 }, 1).map(p => this.strokeSvg(Object.assign({}, st, { p: this.flat(p, 0, 0) }), 0, 0, 'igPrev')).join('')}</svg>`;
+    }
     for (let k = 0; k <= 40; k++) { const x = 14 + k * 6.2, y = 30 + Math.sin(k / 40 * Math.PI * 2.2) * 13; pts.push(x, y, Math.round(100 * (tool === 'brush' ? 0.35 + 0.6 * Math.sin(k / 40 * Math.PI) : 0.55))); }
     const st = { t: tool, c: pn.color, w: this.width(tool, pn.size) * 1.1, a: pn.alpha / 100, p: pts };
     return `<svg viewBox="0 0 280 60" width="100%" height="60">${tool === 'pencil' ? this.grainDefs('igPrev') : ''}${this.strokeSvg(st, 0, 0, 'igPrev')}</svg>`;
@@ -573,7 +709,7 @@ const Ink = {
         : `<div class="ink-prev">${this.preview()}</div>
       <div class="ink-row2"><span>${LG('굵기', 'Thickness', '太さ')}</span><button class="ink-pm" data-ip="sz-">−</button><input type="range" id="ipSize" min="1" max="10" step="1" value="${pn.size}"><button class="ink-pm" data-ip="sz+">＋</button><output id="ipSizeV">${pn.size}</output></div>
       <div class="ink-row2"><span>${LG('진하기', 'Opacity', '濃さ')}</span><button class="ink-pm" data-ip="al-">−</button><input type="range" id="ipAlpha" min="10" max="100" step="5" value="${pn.alpha}"><button class="ink-pm" data-ip="al+">＋</button><output id="ipAlphaV">${pn.alpha}</output></div>
-      <div class="ink-pal">${INK_PALETTE.map(c => `<button class="ink-dot${pn.color.toLowerCase() === c ? ' on' : ''}" data-ip-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<label class="ink-dot ink-any" title="${esc(LG('다른 색', 'Other color', 'その他の色'))}"><input type="color" id="ipAny" value="${pn.color}"></label></div>`}
+      <div class="ink-pal">${INK_PALETTE.concat(cf.custom.filter(c => !INK_PALETTE.includes(c.toLowerCase()))).map(c => `<button class="ink-dot${pn.color.toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-ip-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<button class="ink-dot ink-any" data-ip="pick" title="${esc(LG('색 추가 — 팔레트', 'Add a color — palette', '色を追加 — パレット'))}" aria-label="${esc(LG('색 추가', 'Add a color', '色を追加'))}">＋</button></div>`}
       ${tg('ipFit', cf.fit, LG('글자 크기에 맞춰 두께 조절', 'Match thickness to zoom', '文字サイズに合わせて太さ調整'), LG('켜면 화면을 크게 키울수록 가늘게 써져요 (작은 글씨용)', 'When on, lines get thinner as you zoom in (for small writing)', 'オンにすると拡大するほど細く書けます'))}
       ${tg('ipShape', cf.shape, LG('꾹 누르면 반듯하게', 'Hold to snap shapes', '長押しできれいな図形に'), LG('선·동그라미를 그리고 떼지 말고 잠깐 멈추면 곧은 선·동그라미로 바뀌어요', 'Draw a line or circle and pause without lifting — it snaps to a straight line or perfect circle', '線や円を描いて離さずに少し止めると、まっすぐな線・きれいな円になります'))}
       ${tg('ipStraight', cf.straight, LG('직선 자동 보정', 'Auto-straighten lines', '直線の自動補正'), LG('거의 곧게 그은 선을 곧은 선으로', 'Nearly straight strokes become straight lines', 'ほぼまっすぐな線を直線に'))}
@@ -584,8 +720,6 @@ const Ink = {
     const rng = (id, key, outId) => { const r = $('#' + id, el); if (!r) return; r.addEventListener('input', () => { this.pen()[key] = +r.value; $('#' + outId, el).textContent = r.value; this.save(); upd(); this.buildBar(); }); };
     rng('ipSize', 'size', 'ipSizeV'); rng('ipAlpha', 'alpha', 'ipAlphaV');
     const ipEr = $('#ipEr', el); if (ipEr) ipEr.addEventListener('input', () => { cf.eraser = +ipEr.value; this.save(); this.buildBar(); });
-    const any = $('#ipAny', el); if (any) any.addEventListener('input', () => { this.pen().color = any.value; this.save(); upd(); this.buildBar(); });
-    if (any) any.addEventListener('change', () => this.setColor(any.value, true));
     $('#ipFit', el).addEventListener('change', e => { cf.fit = e.target.checked; this.save(); });
     $('#ipStraight', el).addEventListener('change', e => { cf.straight = e.target.checked; this.save(); });
     $('#ipShape', el).addEventListener('change', e => { cf.shape = e.target.checked; this.save(); });
@@ -595,6 +729,7 @@ const Ink = {
       if (b.dataset.ipColor) return this.setColor(b.dataset.ipColor, true);
       const a = b.dataset.ip, pn2 = this.pen();
       if (a === 'close') return this.closePop();
+      if (a === 'pick') return this.openPicker();
       if (a === 'clear') { this.clearAll(); return; }
       if (a === 'sz-' || a === 'sz+') { pn2.size = Math.max(1, Math.min(10, pn2.size + (a === 'sz+' ? 1 : -1))); }
       if (a === 'al-' || a === 'al+') { pn2.alpha = Math.max(10, Math.min(100, pn2.alpha + (a === 'al+' ? 5 : -5))); }
@@ -602,6 +737,15 @@ const Ink = {
     });
   }
 };
+/* 색 바꾸기 (팔레트): hex ↔ [r,g,b] ↔ [h(0~360), s(0~1), v(0~1)] */
+function hex2rgb(h) { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); const n = m ? parseInt(m[1], 16) : 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function rgb2hex(c) { return '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join(''); }
+function hsv2rgb(h, s, v) { const f = n => { const k = (n + h / 60) % 6; return Math.round((v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255); }; return [f(5), f(3), f(1)]; }
+function rgb2hsv(c) {
+  const [r, g, b] = c.map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0; if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360; return [h, mx ? d / mx : 0, mx];
+}
 /** 점(px,py)과 선분 사이 거리 */
 function segDist(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy;
