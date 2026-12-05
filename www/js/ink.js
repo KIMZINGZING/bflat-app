@@ -22,7 +22,7 @@ const Ink = {
     let c = {}; try { c = JSON.parse(localStorage.getItem('bflat.ink') || '{}'); } catch (e) { }
     const pens = {}; INK_PENS.forEach(([k]) => { pens[k] = Object.assign({}, INK_DEF[k], (c.pens || {})[k] || {}); });
     this.cfg = { tool: c.tool || 'pen', pens, recent: Array.isArray(c.recent) && c.recent.length ? c.recent.slice(0, 4) : ['#222222', '#e53935', '#1e88e5', '#ffd400'],
-      fit: !!c.fit, straight: !!c.straight, show: c.show !== false, eraser: c.eraser || 2 };
+      fit: !!c.fit, straight: !!c.straight, shape: c.shape !== false, show: c.show !== false, eraser: c.eraser || 2 };
   },
   save() { try { localStorage.setItem('bflat.ink', JSON.stringify(this.cfg)); } catch (e) { } },
   pen() { return this.cfg.pens[this.cfg.tool] || this.cfg.pens.pen; },
@@ -40,9 +40,9 @@ const Ink = {
       closeEditors(); closePop();
       App.sel = []; App.selMeasures = []; App.selSlur = null; App.selHp = null; App.selDyn = null; App.selVolta = null; App.head = null; App.dynPick = null;
       if (!this.cfg.show) { this.cfg.show = true; this.save(); }
-      toast(LG('쓰기 모드 켬 — 악보는 잠기고 펜·손가락으로 글씨가 써져요 · 두 손가락 = 화면 옮기기 · 벌리기/오므리기 = 확대/축소',
-        'Write mode on — the score is locked; write with a pen or finger · two fingers = move · pinch = zoom',
-        '書き込みモード オン — 楽譜はロックされ、ペン・指で書けます · 2本指 = 移動 · ピンチ = 拡大/縮小'), 3600);
+      toast(LG('쓰기 모드 켬 — 악보는 잠기고 펜·손가락으로 글씨가 써져요 · 두 손가락 = 화면 옮기기 · 벌리기/오므리기 = 확대/축소 · 선·동그라미 긋고 꾹 = 반듯하게',
+        'Write mode on — the score is locked; write with a pen or finger · two fingers = move · pinch = zoom · draw a line/circle and hold = snap straight',
+        '書き込みモード オン — 楽譜はロックされ、ペン・指で書けます · 2本指 = 移動 · ピンチ = 拡大/縮小 · 線・円を描いて長押し = きれいに'), 4200);
     } else {
       this.closePop(); this.cur = null; this.pan = null; this.touches.clear();
       const pgs = $('#pages'); if (pgs) { pgs.style.transform = ''; pgs.style.transformOrigin = ''; pgs.style.willChange = ''; }
@@ -193,6 +193,7 @@ const Ink = {
     let w = this.width(tool, pn.size); if (this.cfg.fit) w = w / z;
     this.cur.st = { t: tool, c: pn.color, w: Math.round(w * 100) / 100, a: Math.round(pn.alpha) / 100 };
     this.add(e);
+    this.still(e);
     this.draw();
   },
   /* ---------- 두 손가락: 옮기기 + 확대·축소 ----------
@@ -266,8 +267,12 @@ const Ink = {
     const c = this.cur; if (!c || e.pointerId !== c.id) return;
     if (e.cancelable) e.preventDefault();
     if (c.eraser) { this.eraseAt(e); return; }
-    const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
-    (evs.length ? evs : [e]).forEach(ev => this.add(ev));
+    if (c.shape) { this.reshape(c, this.pt(c, e)); }
+    else {
+      const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
+      (evs.length ? evs : [e]).forEach(ev => this.add(ev));
+      this.still(e);
+    }
     if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
   },
   up(e, cancelled) {
@@ -294,17 +299,18 @@ const Ink = {
   /** 쓰는 중인 획 그리기 */
   draw() {
     const c = this.cur; if (!c || c.eraser) return;
-    const st = Object.assign({}, c.st, { p: this.flat(c.pts, 0, 0) });
+    const st = Object.assign({}, c.st, { p: this.flat(c.shape ? c.spts : c.pts, 0, 0) });
     c.live.innerHTML = (c.tool === 'pencil' && !c.g.querySelector('filter') ? this.grainDefs(c.fid) : '') + this.strokeSvg(st, 0, 0, c.fid);
   },
   flat(pts, ox, oy) { const o = []; pts.forEach(p => o.push(Math.round((p.x - ox) * 10) / 10, Math.round((p.y - oy) * 10) / 10, Math.round(p.f * 100))); return o; },
-  cancel() { const c = this.cur; if (c && c.live) c.live.remove(); this.cur = null; },
+  cancel() { const c = this.cur; if (c) clearTimeout(c.timer); if (c && c.live) c.live.remove(); this.cur = null; },
   finish() {
     const c = this.cur; this.cur = null;
     if (!c) return;
+    clearTimeout(c.timer);
     if (c.eraser) { if (c.live) c.live.remove(); if (c.pushed) { changed(true); updateStatus(); } return; }
-    let pts = c.pts; if (!pts.length) { c.live.remove(); return; }
-    if (this.cfg.straight) pts = this.straighten(pts);
+    let pts = c.shape ? c.spts : c.pts; if (!pts.length) { c.live.remove(); return; }
+    if (!c.shape && this.cfg.straight) pts = this.straighten(pts);
     // 기준 자리: 획을 시작한 곳에서 가장 가까운 마디
     const an = this.anchor(c.page, pts[0].x, pts[0].y);
     const st = Object.assign({}, c.st, { m: an.m, pg: c.page, ox: Math.round(an.ox * 10) / 10, oy: Math.round(an.oy * 10) / 10 });
@@ -327,6 +333,130 @@ const Ink = {
     const fa = pts.reduce((a, p) => a + p.f, 0) / pts.length, out = [];
     for (let k = 0; k <= 12; k++) out.push({ x: A.x + (B.x - A.x) * k / 12, y: A.y + (B.y - A.y) * k / 12, f: fa });
     return out;
+  },
+
+  /* ---------- 꾹 누르면 반듯하게 (선 · 동그라미) ----------
+   * 긋고 나서 떼지 않고 잠깐(0.55초) 멈추면 → 곧은 선 / 동그라미(또는 타원)로 바뀌어요
+   * 바뀐 뒤에도 떼기 전까지 움직이면: 선 = 끝점이 따라와요 · 동그라미 = 크기(타원은 돌리기도)가 바뀌어요 */
+  SNAP_MS: 550,
+  /** 멈춤 지켜보기: 화면에서 5px 넘게 움직이면 시계를 다시 맞춰요 */
+  still(ev) {
+    const c = this.cur; if (!c || c.eraser || c.shape || !this.cfg.shape) return;
+    const p = this.pt(c, ev);
+    if (c.stillPt && Math.hypot(p.x - c.stillPt.x, p.y - c.stillPt.y) * c.z <= 5) return;
+    c.stillPt = p;
+    clearTimeout(c.timer);
+    c.timer = setTimeout(() => this.snap(c), this.SNAP_MS);
+  },
+  snap(c) {
+    if (this.cur !== c || c.shape) return;
+    const sh = this.shapeOf(c.pts, c.z); if (!sh) return;
+    sh.hold = c.stillPt || c.pts[c.pts.length - 1];
+    c.shape = sh; c.spts = this.shapePts(sh);
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { }
+    this.draw();
+  },
+  /** 바뀐 도형을 손가락·펜 자리에 맞춰 늘이기 · 돌리기 */
+  reshape(c, p) {
+    const sh = c.shape;
+    if (sh.k === 'line') { sh.b = this.hv(sh.a, p, c.z); }
+    else {
+      const h = sh.hold, d0 = Math.hypot(h.x - sh.cx, h.y - sh.cy), d1 = Math.hypot(p.x - sh.cx, p.y - sh.cy);
+      if (d0 * c.z < 8) return;
+      sh.s = Math.max(0.1, d1 / d0);
+      if (sh.k === 'ellipse') sh.rot = Math.atan2(p.y - sh.cy, p.x - sh.cx) - Math.atan2(h.y - sh.cy, h.x - sh.cx);
+    }
+    c.spts = this.shapePts(sh);
+  },
+  /** 거의 가로·세로(4° 안)면 딱 가로·세로로 */
+  hv(a, b, z) {
+    const dx = b.x - a.x, dy = b.y - a.y, ang = Math.abs(Math.atan2(dy, dx)) * 180 / Math.PI;
+    if (Math.hypot(dx, dy) * z < 20) return { x: b.x, y: b.y };
+    if (ang < 4 || ang > 176) return { x: b.x, y: a.y };
+    if (Math.abs(ang - 90) < 4) return { x: a.x, y: b.y };
+    return { x: b.x, y: b.y };
+  },
+  /** 길이를 고르게 나눈 점 n개 */
+  resample(P, n) {
+    const d = [0];
+    for (let i = 1; i < P.length; i++) d.push(d[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y));
+    const T = d[d.length - 1], out = []; let j = 0;
+    for (let k = 0; k < n; k++) {
+      const t = T * k / (n - 1);
+      while (j < P.length - 2 && d[j + 1] < t) j++;
+      const seg = (d[j + 1] - d[j]) || 1, u = Math.max(0, Math.min(1, (t - d[j]) / seg));
+      out.push({ x: P[j].x + (P[j + 1].x - P[j].x) * u, y: P[j].y + (P[j + 1].y - P[j].y) * u });
+    }
+    return out;
+  },
+  /** 그은 획이 선인지 동그라미인지 알아보기 (아니면 null = 그대로 둬요) */
+  shapeOf(pts, z) {
+    if (pts.length < 4) return null;
+    let len = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, fs = 0;
+    pts.forEach((p, i) => {
+      if (i) len += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
+      x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); fs += p.f;
+    });
+    if (len * z < 30) return null;
+    const f = fs / pts.length, A = pts[0], B = pts[pts.length - 1], gap = Math.hypot(B.x - A.x, B.y - A.y), size = Math.max(x1 - x0, y1 - y0);
+    // 곧은 선: 처음–끝을 이은 줄에서 많이 벗어나지 않고, 왔다갔다 하지 않았으면
+    if (gap * z >= 20 && len <= gap * 1.25) {
+      let dev = 0; pts.forEach(p => { dev = Math.max(dev, Math.abs((B.x - A.x) * (A.y - p.y) - (A.x - p.x) * (B.y - A.y)) / gap); });
+      if (dev <= Math.max(4 / z, gap * 0.1)) return { k: 'line', a: { x: A.x, y: A.y }, b: this.hv(A, B, z), f };
+    }
+    // 동그라미: 처음과 끝이 가깝고(닫힘) 한 바퀴쯤 돌았으면
+    if (size * z < 16 || gap > size * 0.4 || len < size * 2.2) return null;
+    const R = this.resample(pts, 64), n = R.length;
+    let cx = 0, cy = 0; R.forEach(p => { cx += p.x; cy += p.y; }); cx /= n; cy /= n;
+    // 모서리(갑자기 꺾임)가 있으면 네모·세모라서 동그라미가 아니에요
+    let corners = 0;
+    for (let i = 3; i < n - 3; i++) {
+      const a1 = Math.atan2(R[i].y - R[i - 3].y, R[i].x - R[i - 3].x), a2 = Math.atan2(R[i + 3].y - R[i].y, R[i + 3].x - R[i].x);
+      let da = Math.abs(a2 - a1); if (da > Math.PI) da = 2 * Math.PI - da;
+      if (da > 1.05) { corners++; i += 3; }
+    }
+    if (corners >= 2) return null;
+    // 도는 방향 · 돈 각도
+    let sweep = 0;
+    for (let i = 1; i < n; i++) {
+      let da = Math.atan2(R[i].y - cy, R[i].x - cx) - Math.atan2(R[i - 1].y - cy, R[i - 1].x - cx);
+      if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; sweep += da;
+    }
+    if (Math.abs(sweep) < Math.PI * 1.6) return null;
+    const dir = sweep > 0 ? 1 : -1;
+    // 퍼진 모양(주성분) → 긴 축 · 짧은 축 · 기울기
+    let sxx = 0, syy = 0, sxy = 0; R.forEach(p => { const u = p.x - cx, v = p.y - cy; sxx += u * u; syy += v * v; sxy += u * v; }); sxx /= n; syy /= n; sxy /= n;
+    const tr = (sxx + syy) / 2, q = Math.sqrt((sxx - syy) * (sxx - syy) / 4 + sxy * sxy);
+    let a = Math.sqrt(2 * (tr + q)), b = Math.sqrt(2 * Math.max(0, tr - q)); const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    if (!(a > 0) || !(b > 0)) return null;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    if (b / a > 0.8) {   // 거의 둥글면 → 딱 동그라미
+      const ds = R.map(p => Math.hypot(p.x - cx, p.y - cy)), r = ds.reduce((s, v) => s + v, 0) / n;
+      const err = ds.reduce((s, v) => s + Math.abs(v / r - 1), 0) / n;
+      if (err > 0.16) return null;
+      return { k: 'circle', cx, cy, a: r, b: r, ang: 0, t0: Math.atan2(A.y - cy, A.x - cx), dir, s: 1, rot: 0, f };
+    }
+    // 길쭉하면 → 타원 (기울기 그대로)
+    const rho = R.map(p => { const u = (p.x - cx) * ca + (p.y - cy) * sa, v = -(p.x - cx) * sa + (p.y - cy) * ca; return Math.hypot(u / a, v / b); });
+    const m = rho.reduce((s, v) => s + v, 0) / n, err = rho.reduce((s, v) => s + Math.abs(v / m - 1), 0) / n;
+    if (err > 0.16) return null;
+    a *= m; b *= m;
+    const u0 = (A.x - cx) * ca + (A.y - cy) * sa, v0 = -(A.x - cx) * sa + (A.y - cy) * ca;
+    return { k: 'ellipse', cx, cy, a, b, ang, t0: Math.atan2(v0 / b, u0 / a), dir, s: 1, rot: 0, f };
+  },
+  /** 도형 → 획 점들 */
+  shapePts(sh) {
+    const f = sh.f;
+    if (sh.k === 'line') {
+      const o = []; for (let k = 0; k <= 16; k++) o.push({ x: sh.a.x + (sh.b.x - sh.a.x) * k / 16, y: sh.a.y + (sh.b.y - sh.a.y) * k / 16, f });
+      return o;
+    }
+    const N = 72, a = sh.a * sh.s, b = sh.b * sh.s, ang = sh.ang + sh.rot, ca = Math.cos(ang), sa = Math.sin(ang), o = [];
+    for (let k = 0; k <= N; k++) {
+      const t = sh.t0 + sh.dir * 2 * Math.PI * k / N, u = a * Math.cos(t), v = b * Math.sin(t);
+      o.push({ x: sh.cx + u * ca - v * sa, y: sh.cy + u * sa + v * ca, f });
+    }
+    return o;
   },
   anchor(page, x, y) {
     const lay = App.lay, sys = lay.systems.filter(q => q.page === page);
@@ -445,6 +575,7 @@ const Ink = {
       <div class="ink-row2"><span>${LG('진하기', 'Opacity', '濃さ')}</span><button class="ink-pm" data-ip="al-">−</button><input type="range" id="ipAlpha" min="10" max="100" step="5" value="${pn.alpha}"><button class="ink-pm" data-ip="al+">＋</button><output id="ipAlphaV">${pn.alpha}</output></div>
       <div class="ink-pal">${INK_PALETTE.map(c => `<button class="ink-dot${pn.color.toLowerCase() === c ? ' on' : ''}" data-ip-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<label class="ink-dot ink-any" title="${esc(LG('다른 색', 'Other color', 'その他の色'))}"><input type="color" id="ipAny" value="${pn.color}"></label></div>`}
       ${tg('ipFit', cf.fit, LG('글자 크기에 맞춰 두께 조절', 'Match thickness to zoom', '文字サイズに合わせて太さ調整'), LG('켜면 화면을 크게 키울수록 가늘게 써져요 (작은 글씨용)', 'When on, lines get thinner as you zoom in (for small writing)', 'オンにすると拡大するほど細く書けます'))}
+      ${tg('ipShape', cf.shape, LG('꾹 누르면 반듯하게', 'Hold to snap shapes', '長押しできれいな図形に'), LG('선·동그라미를 그리고 떼지 말고 잠깐 멈추면 곧은 선·동그라미로 바뀌어요', 'Draw a line or circle and pause without lifting — it snaps to a straight line or perfect circle', '線や円を描いて離さずに少し止めると、まっすぐな線・きれいな円になります'))}
       ${tg('ipStraight', cf.straight, LG('직선 자동 보정', 'Auto-straighten lines', '直線の自動補正'), LG('거의 곧게 그은 선을 곧은 선으로', 'Nearly straight strokes become straight lines', 'ほぼまっすぐな線を直線に'))}
       ${tg('ipShow', cf.show, LG('손글씨 보이기', 'Show handwriting', '手書きを表示'), LG('끄면 화면·인쇄에서 손글씨를 숨겨요 (지우지는 않아요)', 'When off, handwriting is hidden on screen and in print (not deleted)', 'オフで画面・印刷から隠します (消えません)'))}
       <button class="btn ink-clear" data-ip="clear">${LG('이 곡 손글씨 모두 지우기', 'Clear all handwriting in this song', 'この曲の手書きをすべて消す')}</button>`;
@@ -457,6 +588,7 @@ const Ink = {
     if (any) any.addEventListener('change', () => this.setColor(any.value, true));
     $('#ipFit', el).addEventListener('change', e => { cf.fit = e.target.checked; this.save(); });
     $('#ipStraight', el).addEventListener('change', e => { cf.straight = e.target.checked; this.save(); });
+    $('#ipShape', el).addEventListener('change', e => { cf.shape = e.target.checked; this.save(); });
     $('#ipShow', el).addEventListener('change', e => { cf.show = e.target.checked; this.save(); this.paint(); });
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-ip], [data-ip-color]'); if (!b) return;
