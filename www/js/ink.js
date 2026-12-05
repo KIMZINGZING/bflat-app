@@ -1,7 +1,7 @@
 'use strict';
 /* ===== 손글씨 쓰기 모드 (휴대폰·태블릿) =====
  * 쓰기 모드를 켜면 화면이 고정되고 악보(음표·화음·셈여림…)는 잠겨요 → 펜·손가락으로 애드리브·메모를 적어요
- * 두 손가락으로 밀면 화면을 옮길 수 있어요 · 확대는 위 막대의 − / ＋
+ * 두 손가락으로 밀면 화면을 옮기고, 벌리거나 오므리면 확대·축소 (위 막대의 − / ＋ 도 돼요)
  * 저장: 곡마다 s.ink = [{ t: 펜, c: 색, w: 굵기(악보 단위), a: 진하기(0~1), m: 마디 id, pg, ox, oy, p: [x, y, f, …] }]
  *   점은 그 마디(첫 오선 왼쪽 위)에서 잰 자리라 줄 나눔·크기가 바뀌어도 그 마디를 따라가요 (마디가 지워지면 처음 자리 pg·ox·oy)
  *   f = 0~100: 펜 누르는 힘 (붓은 손가락이면 빠르기 — 천천히 = 굵게) */
@@ -40,11 +40,12 @@ const Ink = {
       closeEditors(); closePop();
       App.sel = []; App.selMeasures = []; App.selSlur = null; App.selHp = null; App.selDyn = null; App.selVolta = null; App.head = null; App.dynPick = null;
       if (!this.cfg.show) { this.cfg.show = true; this.save(); }
-      toast(LG('쓰기 모드 켬 — 악보는 잠기고 펜·손가락으로 글씨가 써져요 · 두 손가락 = 화면 옮기기',
-        'Write mode on — the score is locked; write with a pen or finger · two fingers = move the page',
-        '書き込みモード オン — 楽譜はロックされ、ペン・指で書けます · 2本指 = 画面移動'), 3200);
+      toast(LG('쓰기 모드 켬 — 악보는 잠기고 펜·손가락으로 글씨가 써져요 · 두 손가락 = 화면 옮기기 · 벌리기/오므리기 = 확대/축소',
+        'Write mode on — the score is locked; write with a pen or finger · two fingers = move · pinch = zoom',
+        '書き込みモード オン — 楽譜はロックされ、ペン・指で書けます · 2本指 = 移動 · ピンチ = 拡大/縮小'), 3600);
     } else {
       this.closePop(); this.cur = null; this.pan = null; this.touches.clear();
+      const pgs = $('#pages'); if (pgs) { pgs.style.transform = ''; pgs.style.transformOrigin = ''; pgs.style.willChange = ''; }
       toast(LG('쓰기 모드 끔 — 악보를 다시 고칠 수 있어요', 'Write mode off — you can edit the score again', '書き込みモード オフ — 楽譜を編集できます'));
     }
     document.body.classList.toggle('inking', App.ink);
@@ -166,11 +167,12 @@ const Ink = {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.pointerType === 'touch') {
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (this.touches.size >= 2) {   // 두 손가락 = 화면 옮기기 (그리던 손가락 획은 취소)
+      if (this.touches.size >= 2) {   // 두 손가락 = 화면 옮기기 · 벌리기/오므리기 = 확대/축소 (그리던 손가락 획은 취소)
         if (this.cur && this.cur.touch) this.cancel();
-        const c = this.center(); this.pan = { x: c.x, y: c.y };
+        if (!this.pan || this.pan.done) this.pinchStart();
         return;
       }
+      if (this.pan) return;   // 두 손가락 중 하나가 남아 있으면 쓰지 않아요
       if (this.penDown || Date.now() - this.penUp < 500) return;   // 펜으로 쓰는 중 손바닥 닿음 = 무시
     }
     if (this.cur) return;
@@ -190,15 +192,45 @@ const Ink = {
     this.add(e);
     this.draw();
   },
+  /* ---------- 두 손가락: 옮기기 + 확대·축소 ----------
+   * 움직이는 동안은 화면만 늘리고(CSS transform · 부드럽게), 손을 떼면 그 배율로 악보를 다시 그리고
+   * 손가락 가운데에 있던 악보 자리가 그대로 손가락 아래에 오게 스크롤을 맞춰요 */
+  two() { const a = [...this.touches.values()].slice(0, 2); return { c: { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }, d: Math.max(1, Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y)) }; },
+  pinchStart() {
+    const { c, d } = this.two(), pages = $('#pages'), pr = pages.getBoundingClientRect();
+    const list = $$('#pages > .page'); let pi = 0, bd = Infinity;
+    list.forEach((p, k) => { const r = p.getBoundingClientRect(); const dd = (c.y < r.top ? r.top - c.y : c.y > r.bottom ? c.y - r.bottom : 0) + (c.x < r.left ? r.left - c.x : c.x > r.right ? c.x - r.right : 0); if (dd < bd) { bd = dd; pi = k; } });
+    const r = list[pi] ? list[pi].getBoundingClientRect() : pr;
+    this.pan = { c0: c, c, d0: d, z0: App.zoom, k: 1, ox: c.x - pr.left, oy: c.y - pr.top, pi, fx: (c.x - r.left) / (r.width || 1), fy: (c.y - r.top) / (r.height || 1) };
+    pages.style.transformOrigin = `${this.pan.ox}px ${this.pan.oy}px`;
+    pages.style.willChange = 'transform';
+  },
+  pinchMove() {
+    const P = this.pan, { c, d } = this.two();
+    const z = Math.max(0.3, Math.min(2.5, P.z0 * d / P.d0));
+    P.k = z / P.z0; P.c = c;
+    $('#pages').style.transform = `translate(${c.x - P.c0.x}px, ${c.y - P.c0.y}px) scale(${P.k})`;
+  },
+  pinchEnd() {
+    const P = this.pan, pages = $('#pages'), sc = $('#scroller');
+    pages.style.transform = ''; pages.style.transformOrigin = ''; pages.style.willChange = '';
+    const nz = Math.round(P.z0 * P.k * 100) / 100;
+    if (Math.abs(nz - P.z0) >= 0.02) {
+      App.zoom = nz; try { localStorage.setItem('bflat.zoom', App.zoom); } catch (e) { }
+      render();
+    }
+    const pg = $$('#pages > .page')[P.pi];
+    if (pg) { const r = pg.getBoundingClientRect(); sc.scrollLeft += r.left + P.fx * r.width - P.c.x; sc.scrollTop += r.top + P.fy * r.height - P.c.y; }
+    this.pan = { done: true };
+  },
   center() { let x = 0, y = 0; this.touches.forEach(t => { x += t.x; y += t.y; }); const n = this.touches.size || 1; return { x: x / n, y: y / n }; },
   move(e) {
     if (!App.ink) return;
     if (e.pointerType === 'touch' && this.touches.has(e.pointerId)) {
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.pan) {
-        const c = this.center(), sc = $('#scroller');
-        sc.scrollTop -= c.y - this.pan.y; sc.scrollLeft -= c.x - this.pan.x;
-        this.pan = c; if (e.cancelable) e.preventDefault();
+        if (e.cancelable) e.preventDefault();
+        if (!this.pan.done) this.pinchMove();
         return;
       }
     }
@@ -212,7 +244,11 @@ const Ink = {
   up(e, cancelled) {
     if (e.pointerType === 'touch') {
       this.touches.delete(e.pointerId);
-      if (this.pan) { if (!this.touches.size) this.pan = null; return; }
+      if (this.pan) {
+        if (!this.pan.done && this.touches.size < 2) this.pinchEnd();
+        if (!this.touches.size) this.pan = null;
+        return;
+      }
     }
     if (e.pointerType === 'pen') { this.penDown = false; this.penUp = Date.now(); }
     const c = this.cur; if (!c || e.pointerId !== c.id) return;
