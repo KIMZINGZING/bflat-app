@@ -1095,24 +1095,135 @@ function addMeasureAfter(mi, before) {
   commit(() => { const ln = lineOf(mi); insertMeasures(before ? mi : mi + 1, [newMeasure()], ln.li); });
   App.selMeasures = [before ? mi : mi + 1]; render();
 }
-function copyMeasures(cut) {
-  if (!App.selMeasures.length) return;
-  const idx = [...App.selMeasures].sort((a, b) => a - b);
+/* ----- 마디 복사 · 붙여넣기 -----
+ *  고른 마디 (마디 편집 탭 · 마디 클릭 · 끌어서 고르기) 또는 고른 음표가 있는 마디를 복사해요.
+ *  붙여넣기: 'over' = 그 마디부터 내용 덮어쓰기 (빈 마디 채우기) · 'after' = 그 마디 뒤에 끼워 넣기 */
+function clipRange() {
+  let idx = App.selMeasures.slice();
+  if (!idx.length && App.sel.length) {
+    const mis = selNotes().map(x => x.mi);
+    if (mis.length) { const a = Math.min(...mis), b = Math.max(...mis); idx = Array.from({ length: b - a + 1 }, (_, k) => a + k); }
+  }
+  return [...new Set(idx)].filter(i => i >= 0 && i < S().measures.length).sort((a, b) => a - b);
+}
+function mRangeLabel(idx) {
+  if (!idx.length) return '';
+  const a = idx[0] + 1, b = idx[idx.length - 1] + 1, contig = idx.length === b - a + 1;
+  return a === b ? LG(`${a}마디`, `m. ${a}`, `${a}小節`) : contig ? LG(`${a}~${b}마디`, `m. ${a}–${b}`, `${a}〜${b}小節`) : LG(`${idx.length}마디`, `${idx.length} measures`, `${idx.length}小節`);
+}
+/** 빈 마디: 진짜 음이 없고 (쉼표·개수만 정한 자리표 음만) 코드도 없는 마디 */
+function isEmptyMeasure(m) {
+  return !measureAllNotes(m).some(n => !n.rest && n.p && !n.ph) && !(m.chords || []).length;
+}
+function copyMeasures(cut, idx) {
+  idx = idx || clipRange();
+  if (!idx.length) { toast(LG('복사할 마디를 먼저 고르세요 (마디를 누르거나 끌어서)', 'Select measures to copy first (click or drag)', 'コピーする小節を選んでください')); return; }
   const ms = idx.map(i => S().measures[i]);
   const ids = new Set(ms.flatMap(m => measureAllNotes(m).map(n => n.id)));
-  App.clipboard = { measures: clone(ms), slurs: clone(S().slurs.filter(x => ids.has(x.a) && ids.has(x.b))) };
-  if (cut) { commit(() => deleteMeasures(idx)); App.selMeasures = []; render(); toast(`${idx.length}마디 잘라냈어요`); }
-  else toast(`${idx.length}마디 복사했어요`);
+  const mids = new Set(ms.map(m => m.id));
+  App.clipboard = {
+    measures: clone(ms), ns: nStaves(),
+    slurs: clone(S().slurs.filter(x => ids.has(x.a) && ids.has(x.b))),
+    hairpins: clone((S().hairpins || []).filter(x => x.a && x.b && mids.has(x.a.m) && mids.has(x.b.m))),
+  };
+  const lab = mRangeLabel(idx);
+  if (cut) { commit(() => deleteMeasures(idx)); App.selMeasures = []; App.sel = []; render(); toast(LG(`${lab} 잘라냈어요 · 붙여넣기 Ctrl+V`, `Cut ${lab} · paste with Ctrl+V`, `${lab}を切り取りました`)); }
+  else toast(LG(`${lab} 복사했어요 · 붙여넣을 마디를 고르고 Ctrl+V (또는 우클릭)`, `Copied ${lab} · select a measure and press Ctrl+V (or right-click)`, `${lab}をコピーしました · 貼り付け先を選んで Ctrl+V`), 3000);
 }
-function pasteMeasures() {
-  if (!App.clipboard) { toast('복사한 마디가 없어요'); return; }
-  const at = App.selMeasures.length ? Math.max(...App.selMeasures) : S().measures.length - 1;
-  const { out, idMap } = cloneMeasures(App.clipboard.measures);
+/** 붙여넣기. at = 기준 마디 (over: 여기부터 덮어쓰기 · after: 이 마디 뒤에 · -1 이면 맨 앞에) */
+function pasteMeasures(how, at) {
+  const cb = App.clipboard;
+  if (!cb) { toast(LG('복사한 마디가 없어요 — 먼저 마디를 고르고 Ctrl+C (또는 우클릭 → 마디 복사)', 'Nothing copied yet — select measures and press Ctrl+C', 'コピーした小節がありません')); return; }
+  const s = S(), ns = nStaves(), N = cb.measures.length;
+  if (at === undefined || at === null) {
+    // Ctrl+V: 고른 마디 (없으면 마우스가 올라간 마디) — 붙일 자리가 다 비어 있으면 채우고, 아니면 뒤에 끼워 넣어요
+    const sel = clipRange();
+    const base = sel.length ? sel : (App.hoverMeasure !== null && App.hoverMeasure !== undefined ? [App.hoverMeasure] : []);
+    if (!base.length) { toast(LG('붙여넣을 마디를 먼저 고르세요', 'Select where to paste first', '貼り付け先の小節を選んでください')); return; }
+    const t0 = base[0];
+    const allEmpty = Array.from({ length: N }, (_, k) => s.measures[t0 + k]).every(m => !m || isEmptyMeasure(m));
+    how = how || (allEmpty ? 'over' : 'after');
+    at = how === 'over' ? t0 : base[base.length - 1];
+  }
+  const { out, idMap } = cloneMeasures(cb.measures);
+  const midMap = {};
+  cb.measures.forEach((m, k) => { midMap[m.id] = out[k].id; });
+  // 줄 수가 다른 악보로 붙일 때: 없는 줄(성부)은 버려요
+  const trimSt = m => { ['sn', 'ov'].forEach(f => { if (m[f]) Object.keys(m[f]).forEach(si => { if (+si >= ns) delete m[f][si]; }); }); };
+  out.forEach(trimSt);
+  let first;
   commit(() => {
-    insertMeasures(at + 1, out, lineOf(at).li);
-    App.clipboard.slurs.forEach(x => S().slurs.push({ id: uid(), a: idMap[x.a], b: idMap[x.b], type: x.type }));
+    if (how === 'over') {
+      first = at;
+      out.forEach((src, k) => {
+        const i = at + k;
+        if (i >= s.measures.length) {   // 악보 끝을 넘치면 새 마디를 덧붙여요
+          const ln = lineOf(s.measures.length - 1);
+          const nm = newMeasure(); insertMeasures(s.measures.length, [nm], ln.li);
+        }
+        const t = s.measures[i];
+        midMap[cb.measures[k].id] = t.id;
+        for (let si = 0; si < ns; si++) {
+          if (si >= (cb.ns || 1)) continue;   // 원래 악보에 없던 줄은 그대로 둬요
+          removeSlursFor(SNr(t, si).concat(OVr(t, si)).map(n => n.id));
+          setSN(t, si, SNr(src, si).slice());
+          if (OVr(src, si).length) { t.ov = t.ov || {}; t.ov[si] = src.ov[si]; } else if (t.ov) delete t.ov[si];
+        }
+        t.chords = clone(src.chords || []);
+        const hasLyr = Object.values(t.lyrics || {}).some(v => (v || '').trim());
+        if (!hasLyr) t.lyrics = clone(src.lyrics || {});   // 가사가 이미 있으면 그대로
+        if (s.hairpins) s.hairpins = s.hairpins.filter(x => !(x.a && x.a.m === t.id) && !(x.b && x.b.m === t.id));
+      });
+    } else {
+      first = at + 1;
+      insertMeasures(first, out, lineOf(Math.max(0, at)).li);
+    }
+    cb.slurs.forEach(x => { if (idMap[x.a] && idMap[x.b]) s.slurs.push({ id: uid(), a: idMap[x.a], b: idMap[x.b], type: x.type }); });
+    (cb.hairpins || []).forEach(x => { if (x.si !== undefined && x.si >= ns) return; const hp = clone(x); hp.id = uid(); hp.a.m = midMap[x.a.m]; hp.b.m = midMap[x.b.m]; s.hairpins = (s.hairpins || []).concat(hp); });
   });
-  App.selMeasures = out.map((_, k) => at + 1 + k); render();
+  App.sel = []; App.head = null;
+  App.selMeasures = out.map((_, k) => first + k); App.mAnchor = first; render();
+  const lab = mRangeLabel(App.selMeasures);
+  toast(how === 'over' ? LG(`${lab}에 붙여넣었어요 (되돌리기 Ctrl+Z)`, `Pasted into ${lab} (undo: Ctrl+Z)`, `${lab}に貼り付けました`) : LG(`${lab}로 끼워 넣었어요 (되돌리기 Ctrl+Z)`, `Inserted as ${lab} (undo: Ctrl+Z)`, `${lab}として挿入しました`));
+}
+/** 마디 우클릭 메뉴: 복사 · 잘라내기 · 붙여넣기 (idx = 고른 마디 · mi = 누른 마디) */
+function clipMenu(idx, mi, x, y) {
+  const cb = App.clipboard, N = cb ? cb.measures.length : 0;
+  const kb = (t, k) => `<span>${esc(t)}</span><kbd>${k}</kbd>`;
+  const items = [
+    { v: 'copy', html: kb(LG('마디 복사', 'Copy measures', '小節をコピー'), 'Ctrl+C') },
+    { v: 'cut', html: kb(LG('마디 잘라내기', 'Cut measures', '小節を切り取り'), App.mode === 'measure' ? 'Ctrl+X' : '') }, '-',
+  ];
+  if (cb) {
+    const empty = isEmptyMeasure(S().measures[mi]);
+    items.push({ v: 'over', html: kb(LG(`${mi + 1}마디에 붙여넣기${N > 1 ? ` (${N}마디 덮어쓰기)` : empty ? '' : ' (덮어쓰기)'}`, `Paste into m. ${mi + 1}${N > 1 ? ` (${N} measures)` : ''}`, `${mi + 1}小節に貼り付け`), empty ? 'Ctrl+V' : '') });
+    items.push({ v: 'after', html: kb(LG(`${mi + 1}마디 뒤에 끼워 넣기`, `Insert after m. ${mi + 1}`, `${mi + 1}小節の後に挿入`), empty ? '' : 'Ctrl+V') });
+    items.push({ v: 'before', label: LG(`${mi + 1}마디 앞에 끼워 넣기`, `Insert before m. ${mi + 1}`, `${mi + 1}小節の前に挿入`) });
+  } else items.push({ v: 'none', label: LG('붙여넣기 (복사한 마디 없음)', 'Paste (nothing copied)', '貼り付け (コピーなし)'), disabled: true });
+  items.push('-', { v: 'more', label: LG('마디 메뉴 더 보기…', 'More measure options…', '小節メニュー…') });
+  const pop = popMenu(x, y, items, v => {
+    if (v === 'copy') copyMeasures(false, idx);
+    else if (v === 'cut') copyMeasures(true, idx);
+    else if (v === 'over') pasteMeasures('over', mi);
+    else if (v === 'after') pasteMeasures('after', mi);
+    else if (v === 'before') pasteMeasures('after', mi - 1);
+    else if (v === 'more') contextMenu(mi, x, y);
+  }, `${mRangeLabel(idx)}${cb ? ' · ' + LG(`복사해 둔 ${N}마디`, `${N} copied`, `コピー済み ${N}小節`) : ''}`);
+  // 메뉴 위에서 한 번 더 우클릭 = 마디 메뉴 전체 (예전처럼 우클릭 두 번)
+  pop.addEventListener('contextmenu', ev => { ev.preventDefault(); App.lastCtx = null; closePop(); contextMenu(mi, ev.clientX, ev.clientY); });
+}
+/** 악보 빈 곳 우클릭: 그 자리 (바로 위 줄의 끝) 뒤에 붙여넣기 */
+function clipMenuEmpty(p, x, y) {
+  const lay = App.lay;
+  let after = S().measures.length - 1;
+  const sy = lay.systems.filter(sy => sy.page < p.page || (sy.page === p.page && sy.top <= p.y));
+  if (sy.length) { const last = sy[sy.length - 1]; after = last.idxs[last.idxs.length - 1]; if (last.page === p.page && p.y < last.bottom && p.x < last.x0) after = last.idxs[0] - 1; }
+  else after = -1;
+  const cb = App.clipboard;
+  const where = after < 0 ? LG('맨 앞에', 'at the start', '先頭に') : LG(`${after + 1}마디 뒤에`, `after m. ${after + 1}`, `${after + 1}小節の後に`);
+  const items = cb ? [{ v: 'paste', html: `<span>${esc(LG(`여기에 붙여넣기 — ${where} ${cb.measures.length}마디`, `Paste here — ${cb.measures.length} measures ${where}`, `ここに貼り付け — ${where}`))}</span>` }]
+    : [{ v: 'none', label: LG('붙여넣기 (복사한 마디 없음)', 'Paste (nothing copied)', '貼り付け (コピーなし)'), disabled: true }];
+  popMenu(x, y, items, v => { if (v === 'paste') pasteMeasures('after', after); }, LG('마디 붙여넣기', 'Paste measures', '小節の貼り付け'));
 }
 function addLine(after) {
   if (!App.selMeasures.length) return;
@@ -1826,6 +1937,12 @@ function onMouseUp(e) {
     const order = allNotes().map(x => x.n.id);
     App.sel = [...new Set((d.add ? App.sel : []).concat(got))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
     App.anchor = App.sel[0] || null;
+    // 음표 탭: 끌어서 덮은 마디들도 골라 둬요 (우클릭·Ctrl+C = 마디 복사)
+    if (App.mode === 'note' && !d.add) {
+      const mis = [];
+      App.lay.systems.forEach(sy => { if (sy.page !== d.p0.page || sy.bottom < y1 || sy.top > y2) return; sy.idxs.forEach(i => { const g = App.lay.meas[i]; if (g.x + g.w > x1 && g.x < x2) mis.push(i); }); });
+      if (mis.length) { const a = Math.min(...mis), b = Math.max(...mis); App.selMeasures = Array.from({ length: b - a + 1 }, (_, k) => a + k); App.mAnchor = a; }
+    }
     render(); return;
   }
   if (d.type === 'slur') {
@@ -1885,13 +2002,18 @@ function onContext(e) {
   if (h.volta) { voltaMenu(h.volta, e.clientX, e.clientY); return; }   // 1·2번 괄호 위
   if (h.keySig) { keySigMenu(h.keySig.mi, h.keySig.si, e.clientX, e.clientY); return; }   // 조표 위 = 그 줄 조표 바꾸기
   if (h.dyn && App.mode !== 'harm') { dynMenu(h.dyn, e.clientX, e.clientY); return; }   // 셈여림 글자 위 = 바꾸기·지우기
-  if (!h.g) return;
-  if (h.note) { App.lastCtx = null; noteMenu(h, e.clientX, e.clientY); return; }
+  if (!h.g) { App.lastCtx = null; clipMenuEmpty(p, e.clientX, e.clientY); return; }   // 악보 빈 곳 = 마디 붙여넣기
+  // 끌어서 고른 음표들 위 우클릭 = 그 마디들 복사 메뉴 (음표 하나만 고른 것이면 음표 메뉴)
+  const range = clipRange();
+  if (h.note && (isTouchUI() || !(App.sel.length > 1 && App.sel.includes(h.note.id)))) { App.lastCtx = null; noteMenu(h, e.clientX, e.clientY); return; }
   if (isTouchUI()) return;   // 휴대폰·태블릿: 마디 메뉴는 두 번 탭으로
+  // 마디 우클릭 = 복사·붙여넣기 메뉴 · 같은 마디를 한 번 더 우클릭 = 마디 메뉴 전체
   const now = Date.now(), lc = App.lastCtx;
   if (lc && now - lc.t < 700 && lc.mi === h.mi) { App.lastCtx = null; contextMenu(h.mi, e.clientX, e.clientY); return; }
   App.lastCtx = { t: now, mi: h.mi };
-  closePop();
+  let idx = range;
+  if (!range.includes(h.mi)) { idx = [h.mi]; App.sel = []; App.head = null; App.selMeasures = [h.mi]; App.mAnchor = h.mi; render(); }
+  clipMenu(idx, h.mi, e.clientX, e.clientY);
 }
 /** 휴대폰·태블릿: 마디를 두 번 탭 = 마디 메뉴 */
 function onTapStart(e) {
@@ -2283,8 +2405,13 @@ function contextMenu(mi, x, y) {
     { v: 'before', label: '앞에 마디 넣기' }, { v: 'after', label: '뒤에 마디 넣기' }, { v: 'del', label: '이 마디 지우기' }, '-',
     { v: 'time', label: '박자 바꾸기 (여기부터)…' }, { v: 'key', label: '여기서 조 바꾸기…' },
     { v: 'pickup', label: m.pickup ? '못갖춘마디 해제' : '못갖춘마디로 (모자란 박자 그대로)', on: m.pickup }, '-',
-    { v: 'clear', label: '마디 비우기' }], v => {
-      if (v === 'before') addMeasureAfter(mi, true);
+    { v: 'clear', label: '마디 비우기' }, '-',
+    { v: 'mcopy', label: LG('이 마디 복사', 'Copy this measure', 'この小節をコピー') + (clipRange().length > 1 && clipRange().includes(mi) ? ` (${mRangeLabel(clipRange())})` : '') },
+    ...(App.clipboard ? [{ v: 'mover', label: LG(`여기에 붙여넣기 (${App.clipboard.measures.length}마디)`, `Paste here (${App.clipboard.measures.length})`, `ここに貼り付け`) }, { v: 'mafter', label: LG('뒤에 끼워 붙여넣기', 'Insert copied after', '後に挿入') }] : [])], v => {
+      if (v === 'mcopy') copyMeasures(false, clipRange().includes(mi) ? clipRange() : [mi]);
+      else if (v === 'mover') pasteMeasures('over', mi);
+      else if (v === 'mafter') pasteMeasures('after', mi);
+      else if (v === 'before') addMeasureAfter(mi, true);
       else if (v === 'after') addMeasureAfter(mi, false);
       else if (v === 'del') { commit(() => deleteMeasures([mi])); App.selMeasures = []; render(); }
       else if (v === 'time') timeChangeDialog(mi);
@@ -3327,7 +3454,7 @@ const SHORTCUTS = [
   ['H 화음 (멜로디 잠김)', [['← → / Enter · 클릭', '화음 넣을 자리 옮기기 — 멜로디 박마다, 넣은 화음 음의 시작·끝마다 멈춰요 (Ctrl = 다음 마디)'], ['3 / ` / 1 / 2 / 4', '그 자리에서 시작하는 화음 음 넣기 (멜로디 음 3도 아래) · 이미 있으면 길이 바꾸기 · 멜로디와 리듬이 달라도 돼요 · 마디당 16개까지'], ['.', '그 자리 화음 음에 바로 점 붙이기/떼기'], ['↑ ↓ / A ~ G', '화음 음 높이 (Shift = 반음, Ctrl = 옥타브)'], ['Insert', '그 화음 음에 한 음 더 (3도 아래)'], ['Delete', '그 자리 화음 음 지우기 (멜로디는 안 지워져요)'], ['보이는 모양', '멜로디와 같은 박·같은 길이면 한 기둥 화음 · 리듬이 다르면 멜로디 기둥은 위, 화음 기둥은 아래 · 8분음표끼리는 빔으로 이어요'], ['Alt + ↑ ↓', '위/아래 줄로'], ['Esc / H', '화음 쌓기 끝 → 음표 탭 (멜로디를 다시 고칠 수 있어요)']]],
   ['F2 악상기호', [['음표 클릭 → 단추', '스타카토·늘임표·악센트·테누토·마르카토·박자치기·꾸밈음·셋잇단·♭♮♯·셈여림·글자'], ['< · > 단추', '크레셴도·데크레셴도 (고른 음표 처음~끝) · 양 끝 ○ 끌기 = 길이 · 가운데 끌기 = 옮기기 · Delete = 지우기'], ['음표를 끌어 다른 음표에 놓기', '이음줄 만들기'], ['줄 클릭 → "붙임줄로 바꾸기" / T', '붙임줄 ↔ 이음줄 (붙임줄은 바로 옆 음끼리, 뒤 음 높이를 맞춰요)'], ['+ / S (음표 모드)', '다음 음과 붙임줄 / 이음줄']]],
   ['F3 ~ F6', [['F5 마디선', '마디선 클릭 = 도돌이·겹세로줄 · 마디 클릭 = 1·2번 괄호, D.S., Coda · 끌기·Shift+클릭 = 여러 마디에 괄호 · 아래 상태줄에 재생 순서'], ['F3 코드', '마디 위 점 클릭 → 입력 · Space / Shift+Space 또는 ◀▶ = 반 박씩 · Tab = 다음 점'], ['F4 가사', '마디 클릭 → 그 마디 가사 ([두근]처럼 묶으면 한 음에 두 글자 · _ = 건너뛰기 · 띄어쓰기 두 칸 = 빈 음 · - = 한 음) · 가사 줄(1절·2절…)은 곡 정보의 "가사 줄 수"로'], ['F6 송폼', '마디 위쪽 클릭 → Intro, Verse, Chorus …']]],
-  ['F7 마디 편집', [['마디 클릭 / Shift+클릭 / 끌기', '마디 고르기'], ['고른 마디 끌기', '다른 자리로 옮기기 (음표·코드·가사 그대로)'], ['Ctrl+C / Ctrl+X / Ctrl+V', '복사 / 잘라내기 / 고른 마디 뒤에 붙여넣기'], ['Delete', '고른 마디 지우기 — 그 줄만 마디가 줄어요'], ['Insert / "마디 추가하기"', '고른 마디 바로 뒤에 빈 마디'], ['"앞에·뒤에 줄 넣기"', '고른 마디가 놓인 줄 앞·뒤에 새 줄'], ['"줄 지우기"', '고른 마디가 놓인 줄 전체 지우기'], ['마디 폭 "직접 수정"', '파란 마디선을 끌어 폭 바꾸기 · 고른 마디선은 ←→ (Shift = 크게) · "이 줄 똑같이" · Esc = 끝'], ['마디 폭 "자동 수정"', '박자가 다 맞는 줄만 음표 수에 맞춰 폭 나누기']]],
+  ['F7 마디 편집', [['마디 클릭 / Shift+클릭 / 끌기', '마디 고르기'], ['고른 마디 끌기', '다른 자리로 옮기기 (음표·코드·가사 그대로)'], ['Ctrl+C / Ctrl+X / Ctrl+V', '복사 / 잘라내기 / 붙여넣기 (빈 마디면 채우기 · 아니면 뒤에 끼워 넣기)'], ['마디 우클릭 · 빈 곳 우클릭', '마디 복사 · 붙여넣기 메뉴 (모든 탭 · 음표 탭에서도 Ctrl+C/V)'], ['Delete', '고른 마디 지우기 — 그 줄만 마디가 줄어요'], ['Insert / "마디 추가하기"', '고른 마디 바로 뒤에 빈 마디'], ['"앞에·뒤에 줄 넣기"', '고른 마디가 놓인 줄 앞·뒤에 새 줄'], ['"줄 지우기"', '고른 마디가 놓인 줄 전체 지우기'], ['마디 폭 "직접 수정"', '파란 마디선을 끌어 폭 바꾸기 · 고른 마디선은 ←→ (Shift = 크게) · "이 줄 똑같이" · Esc = 끝'], ['마디 폭 "자동 수정"', '박자가 다 맞는 줄만 음표 수에 맞춰 폭 나누기']]],
   ['어디서나', [['F1 ~ F7', '모드 바로 가기 (새로고침은 Ctrl+R)'], ['Tab / Shift+Tab', '다음 / 이전 모드'], ['Space', '재생 / 정지 — 초록 표시부터 · 도돌이표·괄호·D.S./D.C.·Coda·Fine을 따라가요'], ['파란 마디', '아직 작업하지 않은 빈 마디'], ['음표 누르기', '그 음을 재생 시작점으로 · ⏮ = 처음부터'], ['Ctrl+Z / Ctrl+Y', '되돌리기 / 다시'], ['Ctrl+S / Ctrl+O / Ctrl+P', '저장 / 열기 (MusicXML도) / 인쇄·PDF'], ['내보내기', 'MusicXML · MIDI · 오디오 WAV · PDF'], ['오른쪽 클릭', '마디 넣기·지우기, 박자 바꾸기, 못갖춘마디, 조 바꾸기'], ['.mid 파일을 마디에 끌어 놓기', '놓은 마디·박부터 악보로 (16분음표 단위, 맨 위 음)'], ['Ctrl + 휠', '확대 / 축소']]]];
 function shortcutsDialog() {
   modal(`<h2>단축키</h2><div class="sc">${SHORTCUTS.map(([t, rows]) => `<h3>${t}</h3><table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>`).join('')}</div><div class="modal-btns"><button class="btn primary" data-close>닫기</button></div>`, null, 'wide');
@@ -5593,9 +5720,10 @@ function onKey(e) {
     if (lk === 's') { e.preventDefault(); return saveFile(e.shiftKey); }
     if (lk === 'o') { e.preventDefault(); return openDialog(); }
     if (lk === 'p') { e.preventDefault(); return printScore(); }
-    if (App.mode === 'measure' && lk === 'c') { e.preventDefault(); return copyMeasures(false); }
-    if (App.mode === 'measure' && lk === 'x') { e.preventDefault(); return copyMeasures(true); }
-    if (App.mode === 'measure' && lk === 'v') { e.preventDefault(); return pasteMeasures(); }
+    // 마디 복사·붙여넣기 (어느 탭에서나 · 잘라내기는 마디 편집 탭에서만 — 실수로 마디가 지워지지 않게)
+    if ((lk === 'c' || e.code === 'KeyC') && clipRange().length && !String(getSelection() || '')) { e.preventDefault(); return copyMeasures(false); }
+    if ((lk === 'x' || e.code === 'KeyX') && App.mode === 'measure' && clipRange().length) { e.preventDefault(); return copyMeasures(true); }
+    if ((lk === 'v' || e.code === 'KeyV') && App.clipboard) { e.preventDefault(); closePop(); return pasteMeasures(); }
     if (lk === '=' || lk === '+') { e.preventDefault(); return setZoom(App.zoom + .1); }
     if (lk === '-') { e.preventDefault(); return setZoom(App.zoom - .1); }
   }
