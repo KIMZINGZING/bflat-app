@@ -546,6 +546,58 @@ body.touch .btn, body.touch .chip, body.touch .pop-item { min-height: 36px; }
 body.touch .slur-bar.anchored .btn { min-height: 40px; min-width: 40px; font-size: 15px; }
 body.slurbar-on #touchPad, body.slurbar-on #touchPadShow { display: none; }
 body.slurbar-on #scroller { padding-bottom: 190px; }
+/* ---------- 손글씨 쓰기 모드 (js/ink.js) ---------- */
+#inkBar { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 8px; background: var(--sub); border-bottom: 1px solid var(--line); flex: none; }
+#inkBar[hidden], body.blank #inkBar, body.printing #inkBar { display: none; }
+#inkBar .ink-row { display: flex; align-items: center; gap: 6px; flex: 1 1 300px; min-width: 0; }
+#inkBar .ink-onoff { min-height: 38px; flex: none; }
+#inkBar .ink-pens { display: flex; align-items: flex-end; gap: 2px; flex: 1; justify-content: space-around; min-width: 0; }
+#inkBar .ink-pen { border: 0; background: transparent; padding: 2px 5px 0; height: 40px; border-radius: 8px; display: flex; align-items: flex-end; cursor: pointer; touch-action: manipulation; }
+#inkBar .ink-pen svg { transform: translateY(8px); transition: transform .12s; }
+#inkBar .ink-pen.on { background: var(--blue-l); }
+#inkBar .ink-pen.on svg { transform: translateY(0); }
+#inkBar .ink-er { min-height: 38px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); }
+#inkBar .ink-colors, #inkBar .ink-sizes { display: flex; align-items: center; gap: 8px; }
+#inkBar .ink-gap { flex: 1; }
+.ink-dot { width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); padding: 0; cursor: pointer; flex: none; touch-action: manipulation; }
+.ink-dot.on { outline: 2px solid var(--blue); outline-offset: 2px; }
+.ink-dot:disabled { opacity: .35; }
+#inkBar .ink-size { width: 34px; height: 34px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
+#inkBar .ink-size i { display: block; border-radius: 50%; }
+#inkBar .ink-size.on { border-color: var(--blue); background: var(--blue-l); }
+#inkBar .ink-more { min-height: 38px; min-width: 40px; font-size: 18px; }
+/* 쓰기 모드: 화면 고정 (손가락으로 밀어도 안 움직여요 · 두 손가락 = 옮기기) · 악보 편집 표시 숨기기 */
+body.inking #scroller { touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+body.inking #pages .page { cursor: crosshair; }
+body.inking #subbar, body.inking #touchPad, body.inking #touchPadShow, body.inking .count-btn, body.inking .slur-bar { display: none !important; }
+body.inking.touch.pad-on #scroller { padding-bottom: 60px; }
+.page g.ink { pointer-events: none; }
+/* ⚙ 펜 설정 창 */
+#inkPop { position: fixed; right: 10px; z-index: 60; width: min(340px, calc(100vw - 20px)); max-height: calc(100vh - 140px); overflow: auto; box-sizing: border-box; padding: 10px 14px 14px; border-radius: 16px; background: var(--bar); border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0,0,0,.3); color: var(--ink); }
+#inkPop .ink-pop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+#inkPop .ink-x { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--seg); color: var(--ink); font-size: 15px; cursor: pointer; }
+#inkPop .ink-prev { background: var(--paper, #fbf6e6); border-radius: 10px; margin: 4px 0 8px; }
+#inkPop .ink-row2 { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+#inkPop .ink-row2 > span { width: 46px; font-size: 13px; color: var(--muted); flex: none; }
+#inkPop .ink-row2 input[type=range] { flex: 1; min-width: 0; accent-color: var(--blue); }
+#inkPop .ink-row2 output { width: 26px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+#inkPop .ink-pm { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--ink); font-size: 16px; flex: none; cursor: pointer; }
+#inkPop .ink-pal { display: grid; grid-template-columns: repeat(auto-fill, 30px); gap: 10px; justify-content: space-between; margin: 12px 0 6px; }
+#inkPop .ink-pal .ink-dot { width: 30px; height: 30px; }
+#inkPop .ink-any { position: relative; overflow: hidden; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+#inkPop .ink-any input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+#inkPop .ink-tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); cursor: pointer; }
+#inkPop .ink-tg span { display: flex; flex-direction: column; gap: 2px; }
+#inkPop .ink-tg b { font-size: 14px; font-weight: 600; }
+#inkPop .ink-tg small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+#inkPop .ink-tg input { position: absolute; opacity: 0; pointer-events: none; }
+#inkPop .ink-tg i { flex: none; width: 42px; height: 24px; border-radius: 12px; background: var(--line2); position: relative; transition: background .15s; }
+#inkPop .ink-tg i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
+#inkPop .ink-tg input:checked + i { background: var(--blue); }
+#inkPop .ink-tg input:checked + i::after { left: 21px; }
+#inkPop .ink-note { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+#inkPop .ink-clear { width: 100%; margin-top: 8px; color: var(--red); min-height: 38px; }
+@media print { .page g.ink-live, #inkBar, #inkPop { display: none !important; } }
 @media (max-width: 760px) {
   #topbar { flex-wrap: wrap; row-gap: 6px; gap: 3px; padding: 6px; }
   #topbar > .grow { display: none; }
