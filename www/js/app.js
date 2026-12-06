@@ -3703,7 +3703,7 @@ async function libSave(asNew) {
 }
 /* ---------- 내 악보함 목록 (가나다 묶음) ----------
  * 곡목 첫 글자의 초성(ㄱ~ㅎ)으로 묶고, 왼쪽 초성 줄을 누르면 그 묶음으로 · 검색 = 곡목·작곡가 (초성만 써도 돼요: ㄴㄱ → 나 같은…)
- * 줄마다: 곡목 · 작곡가 · 마디 수 · 고친 날짜 · ⋯ (열기 · 이름 바꾸기 · 복사하기 · 휴지통으로) · 줄을 누르면 열기 */
+ * 줄마다: 곡목 · 작곡가 · 마디 수 · 고친 날짜 · ⋯ (열기 · 이름 바꾸기 · 복사하기 · 순서 바꾸기(악보집) · 휴지통으로) · 줄을 누르면 열기 */
 const CHO = ['ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
 const CHO_BASE = { 'ㄲ': 'ㄱ', 'ㄸ': 'ㄷ', 'ㅃ': 'ㅂ', 'ㅆ': 'ㅅ', 'ㅉ': 'ㅈ' };
 const LIB_INDEX = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ', 'A', '#'];
@@ -3723,6 +3723,8 @@ function libGroupOf(name) {
   return '#';
 }
 /** 검색: 곡목·작곡가에 들어 있거나, 초성만 쓴 검색어가 곡목 초성과 맞으면 */
+/** 내 악보함 줄이 악보집(합친 악보)인지: 작곡가 칸이 "악보집 · ○곡" */
+const libIsBook = it => /^(악보집|Songbook|楽譜集) · /.test(it.composer || '');
 function libMatch(it, q) {
   if (!q) return true;
   const qq = q.replace(/\s+/g, '').toLowerCase();
@@ -3835,7 +3837,7 @@ async function libraryDialog(fromSync) {
     const menu = (btn, it) => {
       closeMenu();
       const m = document.createElement('div'); m.className = 'lc-menu';
-      m.innerHTML = `<button data-a="open">📂 ${LG('열기', 'Open', '開く')}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="dup">⧉ ${LG('복사하기', 'Duplicate', '複製')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
+      m.innerHTML = `<button data-a="open">📂 ${LG('열기', 'Open', '開く')}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="dup">⧉ ${LG('복사하기', 'Duplicate', '複製')}</button><button data-a="ord">↕ ${libIsBook(it) ? LG('악보 순서 바꾸기', 'Reorder songs', '曲の順番') : LG('다른 악보와 합치기', 'Merge with others', '他の楽譜と結合')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
       md.appendChild(m);
       const r = btn.getBoundingClientRect(), mr = md.getBoundingClientRect();
       m.style.top = (r.bottom - mr.top + md.scrollTop + 2) + 'px'; m.style.right = (mr.right - r.right) + 'px';
@@ -3844,6 +3846,7 @@ async function libraryDialog(fromSync) {
         const a = e.target.closest('[data-a]'); if (!a) return;
         closeMenu();
         if (a.dataset.a === 'open') return open(it);
+        if (a.dataset.a === 'ord') return libReorder(it);
         if (a.dataset.a === 'ren') return askText(LG('악보 이름', 'Score name', '楽譜の名前'), '', it.name, async v => { v = v.trim(); if (!v) return; await Lib.rename(it.id, v); libraryDialog(); });
         if (a.dataset.a === 'dup') {
           // 이름: "곡목 (사본)" · 이미 있으면 (사본 2), (사본 3) …
@@ -5553,31 +5556,34 @@ function mergePiecesOf(o, title, from, cur) {
   const s = fixIds(JSON.parse(JSON.stringify(o))); delete s._bk;
   return [{ s, title: s.title || title, from, cur }];
 }
-function mergeDialog(initial) {
+/** edit = { id, name, bookId } → 내 악보함의 악보집을 그 자리에서 고쳐요 (순서 바꾸기 · 곡 빼기 · 다른 악보 넣기 → 저장) */
+function mergeDialog(initial, edit) {
   const keyName = k => k ? KEY_NAMES[k].split(' / ')[0] + LG('장조', ' major', '長調') : LG('다장조', 'C major', 'ハ長調');
   const pieces = initial || [];
   const curPieces = () => mergePiecesOf(docOut(), docTitle() || LG('지금 악보', 'Current score', '現在の楽譜'), LG('지금 악보', 'current', '現在'), true);
   if (!initial && !App.blank) pieces.push(...curPieces());
-  let libOpen = false, libItems = null;
+  let libOpen = false, libItems = null, libQ = '';
+  const minN = edit ? 1 : 2;
   const draw = md => {
     const list = $('#mgList', md);
     list.innerHTML = pieces.length ? pieces.map((p, i) => `<li class="mg-item" data-i="${i}">
       <span class="mg-no">${i + 1}</span>
       <div class="mg-main"><b data-notr>${esc(p.title)}</b><span class="muted small" data-notr>${p.s.measures.length}${LG('마디', ' meas.', '小節')} · ${LG(`오선 ${staffCount(p.s)}`, `${staffCount(p.s)} staff`, `五線${staffCount(p.s)}`)} · ${p.s.time.num}/${p.s.time.den} · ${keyName(p.s.key)} · ${esc(p.from)}</span></div>
       <button class="btn icon" data-mup title="${LG('위로', 'Up', '上へ')}"${i === 0 ? ' disabled' : ''}>▲</button><button class="btn icon" data-mdn title="${LG('아래로', 'Down', '下へ')}"${i === pieces.length - 1 ? ' disabled' : ''}>▼</button><button class="btn icon" data-mdel title="${LG('빼기', 'Remove', '外す')}">✕</button></li>`).join('')
-      : `<li class="muted mg-empty">${LG('아래에서 합칠 악보를 넣어 주세요 (2개 이상)', 'Add scores to merge below (2 or more)', '下から結合する楽譜を追加 (2つ以上)')}</li>`;
-    $('#mgGo', md).disabled = pieces.length < 2;
-    $('#mgCur', md).hidden = App.blank || pieces.some(p => p.cur);
+      : `<li class="muted mg-empty">${edit ? LG('아래에서 넣을 악보를 골라 주세요 (1개 이상)', 'Add at least one score below', '下から楽譜を追加 (1つ以上)') : LG('아래에서 합칠 악보를 넣어 주세요 (2개 이상)', 'Add scores to merge below (2 or more)', '下から結合する楽譜を追加 (2つ以上)')}</li>`;
+    $('#mgGo', md).disabled = pieces.length < minN;
+    $('#mgCur', md).hidden = App.blank || pieces.some(p => p.cur) || !!(edit && App.libId === edit.id);
     const tot = pieces.reduce((a, p) => a + p.s.measures.length, 0);
     $('#mgSum', md).textContent = pieces.length ? LG(`${pieces.length}곡 · 모두 ${tot}마디`, `${pieces.length} scores · ${tot} measures`, `${pieces.length}曲 · 計${tot}小節`) : '';
     const lb = $('#mgLib', md);
     lb.hidden = !libOpen;
-    if (libOpen) lb.innerHTML = !libItems ? `<div class="muted small">${LG('불러오는 중…', 'Loading…', '読み込み中…')}</div>`
-      : libItems.length ? libItems.map(it => `<div class="mg-lib-row"><span data-notr>${esc(it.name)}</span><span class="muted small">${it.measures}${LG('마디', ' meas.', '小節')}</span><button class="btn" data-ladd="${esc(it.id)}">＋ ${LG('넣기', 'Add', '追加')}</button></div>`).join('')
-      : `<div class="muted small">${LG('내 악보함이 비어 있어요', 'My scores is empty', 'マイ楽譜は空です')}</div>`;
+    const vis = libItems ? libItems.filter(it => !(edit && it.id === edit.id) && libMatch(it, libQ)) : null;
+    if (libOpen) $('#mgLibRows', md).innerHTML = !libItems ? `<div class="muted small">${LG('불러오는 중…', 'Loading…', '読み込み中…')}</div>`
+      : vis.length ? vis.map(it => `<div class="mg-lib-row"><span data-notr>${esc(it.name)}</span><span class="muted small">${it.measures}${LG('마디', ' meas.', '小節')}</span><button class="btn" data-ladd="${esc(it.id)}">＋ ${LG('넣기', 'Add', '追加')}</button></div>`).join('')
+      : `<div class="muted small">${libItems.length && libQ ? LG(`"${esc(libQ)}"에 맞는 악보가 없어요`, `No scores match "${esc(libQ)}"`, `「${esc(libQ)}」に合う楽譜はありません`) : LG('내 악보함이 비어 있어요', 'My scores is empty', 'マイ楽譜は空です')}</div>`;
   };
-  modal(`<h2>${LG('악보 합치기 · 순서 바꾸기', 'Merge scores · reorder', '楽譜の結合 · 順番')}</h2>
-    <p class="muted small">${LG('PDF 합치듯 위에서부터 차례로 한 파일에 담아요 · 곡마다 새 페이지에서 시작하고, 오선 수·악기가 달라도 돼요 · ▲▼ = 순서 바꾸기 · 원래 악보는 그대로예요 (Ctrl+Z 로 되돌리기)', 'Like joining PDFs: the scores go into one file top to bottom · each song starts on a new page, and staves or instruments may differ · ▲▼ = reorder · the originals are not changed (Ctrl+Z to undo)', 'PDFを結合するように上から順に1つのファイルにまとめます · 曲ごとに新しいページから始まり、五線の数や楽器が違ってもOK · ▲▼ = 順番 · 元の楽譜はそのまま')}</p>
+  modal(`<h2>${edit ? `↕ ${LG('순서 바꾸기 · 곡 넣기/빼기', 'Reorder · add/remove songs', '順番 · 曲の追加/削除')}` : LG('악보 합치기 · 순서 바꾸기', 'Merge scores · reorder', '楽譜の結合 · 順番')}</h2>
+    ${edit ? `<p class="muted small">${LG('▲▼ = 순서 바꾸기 · ✕ = 이 악보집에서 빼기 · ＋ = 내 악보함이나 내 파일에서 다른 악보 넣기 · "저장"을 누르면 내 악보함의 이 악보집이 바뀌어요 (빼낸 곡의 원래 악보는 그대로예요)', '▲▼ = reorder · ✕ = remove from this songbook · ＋ = add from My scores or a file · "Save" updates this songbook in My scores (the original scores are not changed)', '▲▼ = 順番 · ✕ = この楽譜集から外す · ＋ = マイ楽譜やファイルから追加 · 「保存」でマイ楽譜のこの楽譜集を更新')}</p>` : `<p class="muted small">${LG('PDF 합치듯 위에서부터 차례로 한 파일에 담아요 · 곡마다 새 페이지에서 시작하고, 오선 수·악기가 달라도 돼요 · ▲▼ = 순서 바꾸기 · 원래 악보는 그대로예요 (Ctrl+Z 로 되돌리기)', 'Like joining PDFs: the scores go into one file top to bottom · each song starts on a new page, and staves or instruments may differ · ▲▼ = reorder · the originals are not changed (Ctrl+Z to undo)', 'PDFを結合するように上から順に1つのファイルにまとめます · 曲ごとに新しいページから始まり、五線の数や楽器が違ってもOK · ▲▼ = 順番 · 元の楽譜はそのまま')}</p>`}
     <ol class="mg-list" id="mgList"></ol>
     <div class="mg-add">
       <button class="btn" id="mgCur">＋ ${LG('지금 악보', 'Current score', '現在の楽譜')}</button>
@@ -5585,10 +5591,12 @@ function mergeDialog(initial) {
       <button class="btn" id="mgFromFile">＋ ${LG('파일에서…', 'From a file…', 'ファイルから…')}</button>
       <span class="grow"></span><span class="muted small" id="mgSum"></span>
     </div>
-    <div class="mg-lib" id="mgLib" hidden></div>
-    <label class="fld">${LG('합친 악보 제목', 'Merged score title', '結合後のタイトル')}<input class="inp" id="mgTitle" placeholder="${LG('비우면 곡 제목을 이어서', 'Empty = titles joined', '空 = 曲名をつなげる')}"></label>
-    <div class="modal-btns"><button class="btn" data-close>${LG('취소', 'Cancel', 'キャンセル')}</button><button class="btn primary" id="mgGo">${LG('합치기', 'Merge', '結合')}</button></div>`, md => {
+    <div class="mg-lib" id="mgLib" hidden><input class="inp mg-lib-q" id="mgLibQ" placeholder="🔍 ${LG('곡목 · 작곡가 검색 (초성도 돼요: ㄴㄱ)', 'Search title · composer', '曲名・作曲者で検索')}" spellcheck="false"><div id="mgLibRows"></div></div>
+    <label class="fld">${edit ? LG('악보집 제목', 'Songbook title', '楽譜集のタイトル') : LG('합친 악보 제목', 'Merged score title', '結合後のタイトル')}<input class="inp" id="mgTitle" placeholder="${LG('비우면 곡 제목을 이어서', 'Empty = titles joined', '空 = 曲名をつなげる')}" value="${edit ? esc(edit.name || '') : ''}"></label>
+    <div class="modal-btns">${edit ? `<button class="btn" id="mgBack">← ${LG('내 악보함', 'My scores', 'マイ楽譜')}</button>` : `<button class="btn" data-close>${LG('취소', 'Cancel', 'キャンセル')}</button>`}<button class="btn primary" id="mgGo">${edit ? LG('저장', 'Save', '保存') : LG('합치기', 'Merge', '結合')}</button></div>`, md => {
     draw(md);
+    if (edit) $('#mgBack', md).addEventListener('click', () => libraryDialog());
+    $('#mgLibQ', md).addEventListener('input', e => { libQ = e.target.value; draw(md); });
     $('#mgList', md).addEventListener('click', e => {
       const li = e.target.closest('.mg-item'); if (!li) return;
       const i = +li.dataset.i;
@@ -5606,7 +5614,12 @@ function mergeDialog(initial) {
     $('#mgLib', md).addEventListener('click', async e => {
       const b = e.target.closest('[data-ladd]'); if (!b) return;
       const it = libItems.find(x => x.id === b.dataset.ladd); b.disabled = true;
-      try { pieces.push(...mergePiecesOf(await Lib.load(it.id), it.name, LG('내 악보함', 'My scores', 'マイ楽譜'))); draw(md); }
+      try {
+        const add = mergePiecesOf(await Lib.load(it.id), it.name, LG('내 악보함', 'My scores', 'マイ楽譜'));
+        pieces.push(...add); draw(md); b.disabled = false;
+        const ol = $('#mgList', md); ol.scrollTop = ol.scrollHeight;
+        toast(LG(`넣었어요 — ${it.name} (${pieces.length}번째)`, `Added — ${it.name} (#${pieces.length})`, `追加しました — ${it.name}`), 1800);
+      }
       catch (err) { console.error(err); toast(LG('열 수 없어요: ', 'Cannot open: ', '開けません: ') + err.message, 4000); b.disabled = false; }
     });
     $('#mgFromFile', md).addEventListener('click', async () => {
@@ -5620,8 +5633,9 @@ function mergeDialog(initial) {
       inp.addEventListener('change', async () => { for (const f of inp.files) await add(f); });
       inp.click();
     });
-    $('#mgGo', md).addEventListener('click', () => {
+    $('#mgGo', md).addEventListener('click', async () => {
       const title = $('#mgTitle', md).value.trim() || pieces.map(p => p.title).join(' + ');
+      if (edit) return mergeSaveEdit(edit, pieces, title, $('#mgGo', md));
       let s;
       try { s = makeBook(pieces.map(p => Object.assign(p.s, { title: p.s.title || p.title })), title); }
       catch (err) { console.error(err); toast(err.message, 5200); return; }
@@ -5633,6 +5647,39 @@ function mergeDialog(initial) {
       toast(LG(`합쳤어요 — ${pieces.length}곡 · 곡마다 새 페이지에서 시작해요 · 다른 곡 페이지를 누르면 그 곡을 고쳐요 · 파일 → 내 악보함에 저장으로 보관해요`, `Merged — ${pieces.length} songs · each starts on a new page · click a song's page to edit it · save it with File → Save to My scores`, `結合しました — ${pieces.length}曲 · 曲ごとに新しいページから · ページをクリックでその曲を編集`), 6000);
     });
   }, 'merge-modal');
+}
+/** 내 악보함의 악보집을 새 순서로 저장 (같은 자리에 덮어써요) · 지금 열려 있으면 화면도 새 순서로 */
+async function mergeSaveEdit(edit, pieces, title, btn) {
+  const songs = pieces.map(p => { const c = JSON.parse(JSON.stringify(p.s)); c.title = c.title || p.title; delete c._bk; return c; });
+  const doc = { bflatBook: 1, id: edit.bookId || Math.random().toString(16).slice(2, 12), title, cur: 0, songs };
+  if (btn) btn.disabled = true;
+  try {
+    const r = await Lib.save(doc, edit.id);
+    if (!r || r.error) {
+      toast(r && r.error === 'full' ? LG(`내 악보함이 꽉 찼어요 (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · 안 쓰는 악보를 지워 주세요`, `My scores is full (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · delete unused scores`, `マイ楽譜がいっぱいです`) : LG('저장하지 못했어요', 'Could not save', '保存できませんでした'), 4200);
+      if (btn) btn.disabled = false; return;
+    }
+    // 지금 이 악보집을 열어 둔 상태면 화면도 새 순서로 (Ctrl+Z = 바꾸기 전으로)
+    if (App.libId === edit.id && !App.blank) {
+      stopPlay(); History.push(App.s);
+      App.s = docIn(JSON.parse(JSON.stringify(doc))); App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0;
+      if (Native()) Native().set_title(title);
+      buildSubbar(); changed();
+    }
+    toast(LG(`저장했어요 — ${title} · ${songs.length}곡`, `Saved — ${title} · ${songs.length} songs`, `保存しました — ${title} · ${songs.length}曲`), 3200);
+    libraryDialog();
+  } catch (e) { console.error(e); toast(LG('저장하지 못했어요: ', 'Could not save: ', '保存できませんでした: ') + e.message, 4000); if (btn) btn.disabled = false; }
+}
+/** 내 악보함 ⋯ → 순서 바꾸기: 악보집이면 그 곡들을 합치기 창에 (지금 열려 있으면 고친 내용까지) · 한 곡이면 그 곡으로 새로 합치기 */
+async function libReorder(it) {
+  try {
+    const open = App.libId === it.id && !App.blank;
+    const src = open ? docOut() : await Lib.load(it.id);
+    if (!isBookDoc(src)) return mergeDialog(mergePiecesOf(src, it.name, LG('내 악보함', 'My scores', 'マイ楽譜')));
+    const pcs = mergePiecesOf(src, it.name, '');
+    pcs.forEach((p, k) => { p.from = LG(`원래 ${k + 1}번`, `was #${k + 1}`, `元 ${k + 1}番`); });
+    mergeDialog(pcs, { id: it.id, name: src.title || it.name, bookId: src.id });
+  } catch (e) { console.error(e); toast(LG('열 수 없어요: ', 'Cannot open: ', '開けません: ') + e.message, 4000); }
 }
 function exportMenu(x, y) {
   popMenu(x, y, [{ v: 'xml', html: '<b>MusicXML</b> <span class="muted">MuseScore·Sibelius 등에서 이어서</span>' }, { v: 'mid', html: '<b>MIDI</b> <span class="muted">도돌이표를 펼친 연주 순서</span>' }, { v: 'wav', html: '<b>오디오 WAV</b>' }, { v: 'pdf', html: '<b>PDF</b> <span class="muted">인쇄 창에서 "PDF로 저장"</span>' }, { v: 'json', html: '<b>BFlat 파일</b> (.bflat)' }], async v => {

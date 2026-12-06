@@ -27,8 +27,8 @@
    "size": 1379
   },
   "css/style.css": {
-   "sha256": "0ff204b806dda8ddee4bd13f2a969fe42a4304c546b337428ec569dbda11e874",
-   "size": 64001
+   "sha256": "d54b1a711e0217784f5d144e015384b3078a15f49b9f2783082f8cbf3e352471",
+   "size": 64122
   },
   "fonts/Griun_Yeeun-Rg.ttf": {
    "sha256": "866cfc5bfb52eacf4e39059524d719775895856eb94f170bcc4f4c89b2ae1aaa",
@@ -39,8 +39,8 @@
    "size": 7231
   },
   "js/app.js": {
-   "sha256": "855e4df68ce215da6cddd7eab45ee3c4755a5eff9d6f0a3f6d232de88aa8a7ae",
-   "size": 495193
+   "sha256": "2cb8a7e00143355e82946ed0b9d2239efaa111ff5525f796a0caef39180e701f",
+   "size": 500765
   },
   "js/audio.js": {
    "sha256": "1214c19929c8703b5d3c25e5ba6a14ede3023229af04b9f845fb5d4181a710cd",

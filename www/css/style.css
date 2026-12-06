@@ -743,3 +743,4 @@ body.auth-open #touchPad { display: none; }
 .ac-form .btn { justify-content: center; }
 .ac-wait { background: var(--sub); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; line-height: 1.5; }
 .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+.mg-lib-q { position: sticky; top: -6px; z-index: 1; margin: -6px -6px 4px; border-radius: 10px 10px 0 0; width: auto; }
