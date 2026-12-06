@@ -3537,6 +3537,26 @@ function transposeSong(s, nk, dir) {
   transposeMeasures(0, s.measures.length, iv.semis, iv.d);
   s.key = nk;
   s.measures.forEach(m => { if (m.key !== null && m.key !== undefined) { let k = m.key + delta; while (k > 7) k -= 12; while (k < -7) k += 12; m.key = k; } });
+  respellTrStaves(s, 0, s.measures.length);
+}
+/** 조옮김 악기 줄(B♭ 악기 등): 적는 조표가 딴이름한조로 넘어가면(G♯장조 → A♭장조) 음 이름도 그 조표에 맞게
+ *  (안 그러면 ♭4개 조표에 ♯ 음이 줄줄이 붙어 임시표 투성이) · 조표에 더 잘 맞는 이름이 있을 때만 바꿔요 */
+function respellTrStaves(s, from, to) {
+  const ctxs = computeContexts(s);
+  for (let si = 0; si < staffCount(s); si++) {
+    if (!trKeyOff(staffTr(s, si))) continue;
+    for (let i = from; i < to; i++) {
+      const wk = ctxKey(ctxs[i], si);
+      const cost = q => Math.abs(q.a - keyAlter(wk, mod(q.d, 7)));
+      const fit = p => {
+        let best = p, bc = cost(p);
+        [-1, 1].forEach(k => { const d = p.d + k, a = pitchMidi(p) - pitchMidi({ d, a: 0 }); if (Math.abs(a) <= 2 && cost({ d, a }) < bc) { best = Object.assign({}, p, { d, a }); bc = cost(best); } });
+        return best;
+      };
+      const m = s.measures[i];
+      SNr(m, si).concat(OVr(m, si)).forEach(n => { if (!n.p) return; n.p = fit(n.p); if (n.ps) n.ps = n.ps.map(fit); if (n.gr) n.gr = n.gr.map(fit); });
+    }
+  }
 }
 function transposeDialog() {
   const s = S(), bk = curBook();
@@ -3578,6 +3598,7 @@ function keyChangeDialog(mi) {
         if (end < 0) end = s.measures.length;
         if ($('#kMove', md).checked) { const iv = keyInterval(c.key, nk, $('#kDir', md).value); transposeMeasures(mi, end, iv.semis, iv.d); }
         if (mi === 0) s.key = nk; else s.measures[mi].key = nk;
+        if ($('#kMove', md).checked) respellTrStaves(s, mi, end);
       });
       closeModal();
     });
