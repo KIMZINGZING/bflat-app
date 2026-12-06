@@ -185,6 +185,11 @@ body.touch .ed-ok { padding: 7px 12px; font-size: 14px; }
 .pop-item.on { color: var(--blue); font-weight: 700; }
 .pop-item.on::after { content: '✓'; margin-left: auto; }
 .pop-sep { height: 1px; background: var(--line); margin: 4px 6px; }
+.em-count { display: flex; align-items: center; gap: 6px; padding: 4px 10px 6px; }
+.em-count span { flex: 1; font-size: 13px; }
+.em-count button { width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--sub); color: inherit; cursor: pointer; font-size: 16px; line-height: 1; }
+.em-count button:hover { background: var(--blue-l); }
+.em-count input { width: 46px; height: 28px; text-align: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font-size: 14px; }
 .pop .muted { font-size: 12px; }
 .count-pop { display: grid; grid-template-columns: 1fr 1fr; min-width: 300px; }
 .count-pop .pop-title, .count-pop .pop-sep, .count-pop .pop-item[data-v="clear"] { grid-column: 1 / -1; }
