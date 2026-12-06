@@ -43,7 +43,7 @@ const Ink = {
     App.ink = on === undefined ? !App.ink : !!on;
     if (App.ink) {
       closeEditors(); closePop();
-      App.sel = []; App.selMeasures = []; App.selSlur = null; App.selHp = null; App.selDyn = null; App.selVolta = null; App.head = null; App.dynPick = null;
+      App.sel = []; App.selMeasures = []; App.selSlur = null; App.selHp = null; App.selDyn = null; App.selVolta = null; App.head = null; App.dynPick = null; App.tmpPick = null; App.selTxt = null;
       if (!this.cfg.show) { this.cfg.show = true; this.save(); }
       if (isTouchUI()) toast(LG('쓰기 모드 켬 — 악보는 잠기고 펜·손가락으로 글씨가 써져요 · 두 손가락 = 화면 옮기기 · 벌리기/오므리기 = 확대/축소 · 선·동그라미 긋고 꾹 = 반듯하게',
         'Write mode on — the score is locked; write with a pen or finger · two fingers = move · pinch = zoom · draw a line/circle and hold = snap straight',
