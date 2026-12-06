@@ -554,6 +554,16 @@ body.touch .btn, body.touch .chip, body.touch .pop-item { min-height: 36px; }
 body.touch .slur-bar.anchored .btn { min-height: 40px; min-width: 40px; font-size: 15px; }
 body.slurbar-on #touchPad, body.slurbar-on #touchPadShow { display: none; }
 body.slurbar-on #scroller { padding-bottom: 190px; }
+/* ---------- 화음 쌓기 설정 창 ---------- */
+.hs-modal { max-width: 560px; }
+.hs-modal .hs-grid { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.hs-modal .hs-grid > div:first-child { flex: 1 1 260px; min-width: 0; }
+.hs-modal .fld { margin-bottom: 6px; }
+.hs-modal .hs-prev { flex: none; width: 210px; padding: 8px 5px 10px; border-radius: 12px; background: var(--paper, #fbf6e6); color: #222; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.hs-modal .hs-names { font-size: 13px; text-align: center; color: #333; }
+.hs-modal .hs-names span { color: #1d4ed8; font-weight: 600; }
+.hs-modal .hs-sec { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 12px; }
+.hs-modal .hs-sec .muted { margin: 0 0 8px; font-size: 13px; }
 /* ---------- 손글씨 쓰기 모드 (js/ink.js) ---------- */
 #inkBar { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 8px; background: var(--sub); border-bottom: 1px solid var(--line); flex: none; }
 #inkBar[hidden], body.blank #inkBar, body.printing #inkBar { display: none; }
