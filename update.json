@@ -1,6 +1,6 @@
 {
- "version": "ecded3af6a9d",
- "built": "2026-12-06 22:49",
+ "version": "be58859469e0",
+ "built": "2026-12-06 23:22",
  "files": {
   "assets/apple-touch-icon.png": {
    "sha256": "e9aca0c2fe30a5f6300661decbd1d578c00c7c0cead84b40374e696224d6712f",
@@ -27,8 +27,8 @@
    "size": 1379
   },
   "css/style.css": {
-   "sha256": "50dea1f0e6caaa45e624fe9275dd7d3ed496be39c178c50546c6e1fc4b5131b6",
-   "size": 65339
+   "sha256": "d531d7a7f63a76109c00e32b8ae9802fb68b8b45b6ec0fa3adb3da8e37d731c9",
+   "size": 65691
   },
   "fonts/Griun_Yeeun-Rg.ttf": {
    "sha256": "866cfc5bfb52eacf4e39059524d719775895856eb94f170bcc4f4c89b2ae1aaa",
@@ -39,8 +39,8 @@
    "size": 7231
   },
   "js/app.js": {
-   "sha256": "6d75afff2ab1048387ef205e6250611f272eb54d840a12e4ebf91ac85d01a409",
-   "size": 512350
+   "sha256": "16c3ec8bd2b1c65805f547e334aeac8e89a5c5ca925978c11522a257119604fb",
+   "size": 524655
   },
   "js/audio.js": {
    "sha256": "1214c19929c8703b5d3c25e5ba6a14ede3023229af04b9f845fb5d4181a710cd",
@@ -67,8 +67,8 @@
    "size": 90748
   },
   "js/ink.js": {
-   "sha256": "5c0a0521b7b9f14aa8379dbde8d3c52420f93d093e86a02bc05ad9e4f81b34ed",
-   "size": 56631
+   "sha256": "18a7f20177f0de939cf8c1799e8436d29c015cf647667ee711d26febfb25d621",
+   "size": 56670
   },
   "js/io.js": {
    "sha256": "c8bc850b7f92aefff0cb991a8acb63e1b8619ea133b6c55829cfdc4691a6c2b1",
@@ -79,8 +79,8 @@
    "size": 34760
   },
   "js/render.js": {
-   "sha256": "973af55a18a7200cb5bb46c5f89c9f62a2e884ba9da854f035fe5bdb59f96bb0",
-   "size": 99717
+   "sha256": "0515c5a372c49bf3697d566a1cdc12aaaae01226f2f94b55c077bbb59cd0659b",
+   "size": 100143
   },
   "js/vendor/pdf.min.js": {
    "sha256": "5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946",
@@ -100,10 +100,10 @@
   }
  },
  "apk": {
-  "versionCode": 3,
-  "versionName": "1.2",
+  "versionCode": 6,
+  "versionName": "1.5",
   "path": "BFlatStudio.apk",
-  "sha256": "fb4f61a4d6e63a70deb151dd5d1d9b2c54665889a77d88d2b2832d73b4fc64fc",
-  "size": 1919133
+  "sha256": "9a5ce6e1676cf8a7062fc42207c9d77ef93bbb58d5accf3428c3f63503c003b0",
+  "size": 2054435
  }
 }
