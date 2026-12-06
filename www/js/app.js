@@ -1195,6 +1195,15 @@ function insertMeasures(at, list, li) {
 function deleteMeasures(idxs) {
   const s = S();
   idxs = [...new Set(idxs)].sort((a, b) => b - a);
+  // 지우는 마디에 조표·박자 바뀜이 있었으면 바로 뒤에 남는 마디가 이어받아요 (뒤 악보의 조·박자가 그대로)
+  const del = new Set(idxs), cx = computeContexts(s);
+  let cKey = false, cTime = false;
+  s.measures.forEach((m, i) => {
+    if (del.has(i)) { if (m.key !== null && m.key !== undefined) cKey = true; if (m.time) cTime = true; return; }
+    if (cKey && (m.key === null || m.key === undefined)) m.key = cx[i].key;
+    if (cTime && !m.time) m.time = { num: cx[i].num, den: cx[i].den };
+    cKey = cTime = false;
+  });
   const lineCounts = idxs.map(i => lineOf(i).li);
   idxs.forEach((i, k) => {
     removeSlursFor(measureAllNotes(s.measures[i]).map(n => n.id));
@@ -1325,18 +1334,79 @@ function clipMenu(idx, mi, x, y) {
   // 메뉴 위에서 한 번 더 우클릭 = 마디 메뉴 전체 (예전처럼 우클릭 두 번)
   pop.addEventListener('contextmenu', ev => { ev.preventDefault(); App.lastCtx = null; closePop(); contextMenu(mi, ev.clientX, ev.clientY); });
 }
-/** 악보 빈 곳 우클릭: 그 자리 (바로 위 줄의 끝) 뒤에 붙여넣기 */
+/** 악보 빈 곳 우클릭: 새 줄 추가 (마디 수 정하기) · 윗줄에 마디 덧붙이기 · 줄 지우기 · 붙여넣기
+ *  새 줄의 첫 마디에는 음자리표·조표가 저절로 붙어요 — 줄 머리는 그 자리의 악보 흐름 (줄마다 음자리표 ·
+ *  그때까지 바뀐 조표 · 조옮김 악기 조표) 을 읽어 그리니까, 새 마디는 앞 마디의 조·박자를 그대로 이어받아요. */
 function clipMenuEmpty(p, x, y) {
-  const lay = App.lay;
-  let after = S().measures.length - 1;
+  const lay = App.lay, s = S();
+  let after = s.measures.length - 1, tgtMi = after;
   const sy = lay.systems.filter(sy => sy.page < p.page || (sy.page === p.page && sy.top <= p.y));
-  if (sy.length) { const last = sy[sy.length - 1]; after = last.idxs[last.idxs.length - 1]; if (last.page === p.page && p.y < last.bottom && p.x < last.x0) after = last.idxs[0] - 1; }
-  else after = -1;
+  if (sy.length) {
+    const last = sy[sy.length - 1]; after = last.idxs[last.idxs.length - 1]; tgtMi = after;
+    if (last.page === p.page && p.y < last.bottom && p.x < last.x0) { after = last.idxs[0] - 1; tgtMi = last.idxs[0]; }
+  } else { after = -1; tgtMi = 0; }
+  const ln = lineOf(Math.max(0, Math.min(s.measures.length - 1, tgtMi)));   // 기준 줄 (바로 위 줄)
+  const lnLab = ln.count > 1 ? LG(`${ln.start + 1}~${ln.start + ln.count}마디`, `m. ${ln.start + 1}–${ln.start + ln.count}`, `${ln.start + 1}〜${ln.start + ln.count}小節`) : LG(`${ln.start + 1}마디`, `m. ${ln.start + 1}`, `${ln.start + 1}小節`);
   const cb = App.clipboard;
   const where = after < 0 ? LG('맨 앞에', 'at the start', '先頭に') : LG(`${after + 1}마디 뒤에`, `after m. ${after + 1}`, `${after + 1}小節の後に`);
-  const items = cb ? [{ v: 'paste', html: `<span>${esc(LG(`여기에 붙여넣기 — ${where} ${cb.measures.length}마디`, `Paste here — ${cb.measures.length} measures ${where}`, `ここに貼り付け — ${where}`))}</span>` }]
-    : [{ v: 'none', label: LG('붙여넣기 (복사한 마디 없음)', 'Paste (nothing copied)', '貼り付け (コピーなし)'), disabled: true }];
-  popMenu(x, y, items, v => { if (v === 'paste') pasteMeasures('after', after); }, LG('마디 붙여넣기', 'Paste measures', '小節の貼り付け'));
+  let n = Math.max(1, Math.min(16, ln.count || 4));   // 처음엔 윗줄과 같은 마디 수
+  const addLab = () => LG(`여기에 새 줄 추가 — ${n}마디`, `Add a new line here — ${n} measures`, `ここに新しい段 — ${n}小節`);
+  const appLab = () => LG(`윗줄 (${lnLab}) 끝에 ${n}마디 덧붙이기`, `Append ${n} measures to the line above (${lnLab})`, `上の段 (${lnLab}) の末尾に${n}小節`);
+  const items = [
+    { v: 'addLine', html: `<span class="em-add">${esc(addLab())}</span>` },
+    { v: 'append', html: `<span class="em-app">${esc(appLab())}</span>` }, '-',
+    { v: 'delLine', html: `<span style="color:var(--red)">${esc(LG(`줄 지우기 — ${lnLab}`, `Delete line — ${lnLab}`, `段を削除 — ${lnLab}`))}</span>`, disabled: s.measures.length <= ln.count },
+    { v: 'delLast', html: `<span style="color:var(--red)">${esc(LG(`윗줄 끝 마디 지우기 — ${ln.start + ln.count}마디`, `Delete last measure of the line — m. ${ln.start + ln.count}`, `段の最後の小節を削除 — ${ln.start + ln.count}小節`))}</span>`, disabled: s.measures.length <= 1 }, '-',
+  ];
+  if (cb) items.push({ v: 'paste', html: `<span>${esc(LG(`여기에 붙여넣기 — ${where} ${cb.measures.length}마디`, `Paste here — ${cb.measures.length} measures ${where}`, `ここに貼り付け — ${where}`))}</span>` });
+  else items.push({ v: 'none', label: LG('붙여넣기 (복사한 마디 없음)', 'Paste (nothing copied)', '貼り付け (コピーなし)'), disabled: true });
+  const pop = popMenu(x, y, items, v => {
+    if (v === 'paste') pasteMeasures('after', after);
+    else if (v === 'addLine') insertLineAt(after, n);
+    else if (v === 'append') appendToLine(ln.li, n);
+    else if (v === 'delLine') {
+      commit(() => deleteMeasures(Array.from({ length: ln.count }, (_, k) => ln.start + k)));
+      App.selMeasures = []; App.sel = []; render();
+      toast(LG(`${lnLab} 줄을 지웠어요 (되돌리기 Ctrl+Z)`, `Deleted line ${lnLab} (undo: Ctrl+Z)`, `${lnLab}の段を削除しました`));
+    } else if (v === 'delLast') {
+      commit(() => deleteMeasures([ln.start + ln.count - 1]));
+      App.selMeasures = []; App.sel = []; render();
+      toast(LG(`${ln.start + ln.count}마디를 지웠어요 (되돌리기 Ctrl+Z)`, `Deleted m. ${ln.start + ln.count} (undo: Ctrl+Z)`, `${ln.start + ln.count}小節を削除しました`));
+    }
+  }, LG('빈 곳 — 줄 · 마디', 'Empty space — lines · measures', '空白 — 段 · 小節'));
+  // 마디 수 정하기 (− n +) — 메뉴 맨 위
+  const row = document.createElement('div');
+  row.className = 'em-count';
+  row.innerHTML = `<span>${esc(LG('새 마디 수', 'Measures', '小節数'))}</span><button data-d="-1">−</button><input type="number" min="1" max="16" value="${n}"><button data-d="1">+</button>`;
+  const inp = row.querySelector('input');
+  const upd = v => { n = Math.max(1, Math.min(16, Math.round(+v) || 1)); inp.value = n; pop.querySelector('.em-add').textContent = addLab(); pop.querySelector('.em-app').textContent = appLab(); };
+  row.querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); upd(n + +b.dataset.d); }));
+  inp.addEventListener('input', () => upd(inp.value || 1));
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { closePop(); insertLineAt(after, n); } else if (e.key === 'Escape') closePop(); });
+  const t = pop.querySelector('.pop-title');
+  t.after(row);
+}
+/** 빈 마디 n개로 된 새 줄을 after 마디 뒤 (줄 경계) 에 끼워요 — 조·박자는 앞 마디에서 이어받아요 */
+function insertLineAt(after, n) {
+  const s = S();
+  let at = 0, li = 0;
+  if (after >= 0) { const ln = lineOf(Math.min(after, s.measures.length - 1)); at = ln.start + ln.count; li = ln.li + 1; }
+  commit(() => {
+    s.measures.splice(at, 0, ...Array.from({ length: n }, () => newMeasure()));
+    s.lines.splice(li, 0, n);
+  });
+  App.sel = []; App.head = null;
+  App.selMeasures = Array.from({ length: n }, (_, k) => at + k); App.mAnchor = at; render();
+  toast(LG(`새 줄을 넣었어요 — ${at + 1}~${at + n}마디 (음자리표·조표는 악보 흐름대로 · 되돌리기 Ctrl+Z)`, `Added a new line — m. ${at + 1}–${at + n} (clef & key follow the score · undo: Ctrl+Z)`, `新しい段を追加 — ${at + 1}〜${at + n}小節`), 3000);
+}
+/** 줄 li 의 끝에 빈 마디 n개 덧붙이기 */
+function appendToLine(li, n) {
+  const s = S();
+  let at = 0; for (let k = 0; k <= li; k++) at += s.lines[k];
+  commit(() => insertMeasures(at, Array.from({ length: n }, () => newMeasure()), li));
+  App.sel = []; App.head = null;
+  App.selMeasures = Array.from({ length: n }, (_, k) => at + k); App.mAnchor = at; render();
+  toast(LG(`${at + 1}~${at + n}마디를 덧붙였어요 (되돌리기 Ctrl+Z)`, `Appended m. ${at + 1}–${at + n} (undo: Ctrl+Z)`, `${at + 1}〜${at + n}小節を追加しました`));
 }
 function addLine(after) {
   if (!App.selMeasures.length) return;
