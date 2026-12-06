@@ -323,9 +323,12 @@ function buildSubbar() {
     <div class="seg">${[[1, '♯', '샵 (반음 올림)'], [-1, '♭', '플랫 (반음 내림)'], [0, '♮', '제자리표']].map(([a, g, t]) => `<button class="btn art acc" data-act="acc" data-acc="${a}" title="${t} — 고른 음표에 · 다시 누르면 조표대로">${g}</button>`).join('')}</div>
     <button class="btn" id="bDot" data-act="dot" title="점 붙이기 (.)">점 붙이기 •</button>`;
   } else if (m === 'harm') {
-    h = `<div class="hint"><b class="lock">🔒 멜로디 잠김</b> · ←→/클릭 = 화음 넣을 자리 · 길이 키(3 \` 1 2 4) = 그 자리에 화음 음 (리듬 따로 · 마디당 16개까지) · . = 점 · 0 = 쉼표 · ↑↓/A~G = 높이 · Insert = 한 음 더 · Delete = 지우기 · Esc/H = 끝</div>
+    h = `<div class="hint"><b class="lock">🔒 멜로디 잠김</b> · ←→/클릭 = 화음 넣을 자리 · 길이 키(3 \` 1 2 4) = 그 자리에 화음 음 (리듬 따로 · 마디당 16개까지) · . = 점 · 0 = 쉼표 · ↑↓/A~G = 높이 · Insert/＋ 한 음 더 = 쌓기 설정대로 더 쌓기 · Delete = 지우기 · Esc/H = 끝</div>
     ${durRestButtons(true)}
     <button class="btn" id="bDot" data-act="dot" title="방금 얹은 화음 음에 점 (.)">점 붙이기 •</button>
+    <span class="sep"></span>
+    <button class="btn" data-act="harmAdd" title="${esc(LG('그 자리 화음 음 위·아래로 한 음 더 쌓기 (Insert) — 쌓기 설정대로', 'Stack one more note on the harmony note here (Insert) — by the stacking settings', 'その位置の和音にもう1音積む (Insert) — 積み設定どおり'))}">＋ 한 음 더</button>
+    <button class="btn" id="bHarmStack" data-act="harmStack" title="${esc(LG('화음 쌓기 설정 — 방향 · 간격 · 한 번에 쌓을 음 수 · 멜로디 따라 한꺼번에 쌓기', 'Stacking settings — direction, interval, how many notes, stack along the melody', '積み設定 — 方向・間隔・音数・メロディに沿ってまとめて'))}" data-notr>⚙ ${esc(harmCfgLabel())}</button>
     <span class="sep"></span>
     <button class="btn primary" data-act="harmDone">화음 쌓기 끝 → 음표</button>`;
   } else if (m === 'slur') {
@@ -522,17 +525,117 @@ function harmPlace(d) {
     commit(() => { ex.dur = d; ex.dots = 0; ex.ph = false; });
   } else {
     if (OVr(m, si).length >= HARM_MAX) { toast(`화음 음은 한 마디에 ${HARM_MAX}개까지예요`); return; }
-    const n2 = newNote(d, harmDefaultPitch(mi, si, t)); n2.t = t; n2.edited = true;
+    // 쌓기 설정대로 (예: 3도 아래 ×2 = 멜로디 아래로 3도씩 두 음)
+    const P = harmNewPitches(mi, si, t);
+    const n2 = newNote(d, P[0]); n2.t = t; n2.edited = true; if (P.length > 1) n2.ps = P.slice(1);
     commit(() => OV(m, si).push(n2));
   }
   App.curDur = d;
   setHC(mi, si, t);
 }
-/** 새 화음 음의 처음 높이: 그 자리 멜로디 가장 낮은 음의 3도 아래 */
-function harmDefaultPitch(mi, si, t) {
-  const mel = melodyAt(mi, si, t), key = keyAt(mi, si);
-  if (mel && !mel.rest && mel.p) { const low = notePitches(mel).reduce((a, q) => q.d < a.d ? q : a); const nd = Math.max(7, low.d - 2); return { d: nd, a: keyAlter(key, mod(nd, 7)) }; }
-  return defaultPitch(si);
+/** 새 화음 음의 처음 높이: 쌓기 설정의 첫 음 (기본 = 멜로디 가장 낮은 음의 3도 아래) */
+function harmDefaultPitch(mi, si, t) { return harmNewPitches(mi, si, t)[0]; }
+/* ----- 화음 쌓기 설정: 방향(아래·위) · 간격(3도~옥타브) · 한 번에 쌓을 음(1~3) ----- */
+const HARM_IVS = [[2, '3도', '3rd', '3度'], [3, '4도', '4th', '4度'], [4, '5도', '5th', '5度'], [5, '6도', '6th', '6度'], [7, '옥타브', 'Octave', 'オクターブ']];
+function harmCfg() {
+  if (!App.harmCfg) {
+    let c = {}; try { c = JSON.parse(localStorage.getItem('bflat.harmCfg') || '{}'); } catch (e) { }
+    App.harmCfg = { dir: c.dir === 1 ? 1 : -1, iv: HARM_IVS.some(x => x[0] === c.iv) ? c.iv : 2, cnt: Math.max(1, Math.min(3, (c.cnt | 0) || 1)), keep: c.keep !== false };
+  }
+  return App.harmCfg;
+}
+function harmCfgSave() { try { localStorage.setItem('bflat.harmCfg', JSON.stringify(App.harmCfg)); } catch (e) { } }
+function harmCfgLabel(c) {
+  c = c || harmCfg(); const iv = HARM_IVS.find(x => x[0] === c.iv) || HARM_IVS[0];
+  return LG(`${iv[1]} ${c.dir < 0 ? '아래' : '위'} ×${c.cnt}`, `${iv[2]} ${c.dir < 0 ? 'below' : 'above'} ×${c.cnt}`, `${iv[3]}${c.dir < 0 ? '下' : '上'} ×${c.cnt}`);
+}
+/** base 음에서 설정 간격으로 cnt 음 쌓기 (조표의 음으로) */
+function harmStack(base, key, c, cnt) {
+  const out = [];
+  for (let k = 1; k <= cnt; k++) { const d = base.d + c.dir * c.iv * k; if (d < 7 || d > 63) break; out.push({ d, a: keyAlter(key, mod(d, 7)) }); }
+  return out;
+}
+/** 새 화음 음의 높이들: 그 자리 멜로디(아래로 쌓으면 가장 낮은 음 · 위로 쌓으면 가장 높은 음)에서 쌓아요 */
+function harmNewPitches(mi, si, t) {
+  const c = harmCfg(), mel = melodyAt(mi, si, t), key = keyAt(mi, si);
+  if (mel && !mel.rest && mel.p) {
+    const base = notePitches(mel).reduce((a, q) => (c.dir < 0 ? q.d < a.d : q.d > a.d) ? q : a);
+    const r = harmStack(base, key, c, c.cnt); if (r.length) return r;
+  }
+  const d0 = defaultPitch(si);
+  return [d0].concat(harmStack(d0, key, c, c.cnt - 1));
+}
+/** 멜로디 따라 한꺼번에 쌓기: 범위의 멜로디 음마다 같은 리듬으로 화음 음 (쉼표·셋잇단은 건너뛰어요) */
+function harmAuto(range) {
+  const c = harmCfg(), s = S(), hc = App.hc || { mi: 0, si: curStaff(), t: 0 }, si = hc.si;
+  const mis = range === 'all' ? s.measures.map((_, i) => i)
+    : range === 'line' ? (l => Array.from({ length: l.count }, (_, k) => l.start + k))(lineOf(hc.mi)) : [hc.mi];
+  let added = 0, kept = 0, full = 0;
+  commit(() => mis.forEach(mi => {
+    const m = s.measures[mi], cx = App.ctxs[mi], g = App.lay.meas[mi];
+    if (!g || g.hidden) return;
+    SNr(m, si).forEach((n, q) => {
+      if (n.rest || !n.p || n.tri) return;
+      const t = g.startsSt[si][q], len = noteTicks(n, cx.cap);
+      const ex = harmAt(mi, si, t);
+      if (ex) {
+        if (c.keep) { kept++; return; }
+        const arr = OV(m, si); arr.splice(arr.indexOf(ex), 1); removeSlursFor([ex.id]);
+      }
+      if (harmFits(m, si, t, len, null, cx.cap) || OVr(m, si).length >= HARM_MAX) { full++; return; }
+      const P = harmNewPitches(mi, si, t);
+      const n2 = newNote(n.dur, P[0]); n2.dots = n.dots || 0; n2.t = t; n2.edited = true;
+      if (P.length > 1) n2.ps = P.slice(1);
+      OV(m, si).push(n2); added++;
+    });
+  }));
+  setHC(hc.mi, si, hc.t);
+  toast(LG(`화음 음 ${added}개를 쌓았어요 (${harmCfgLabel()})${kept ? ` · 이미 있던 ${kept}개는 그대로` : ''}${full ? ` · 겹쳐서 못 넣은 ${full}개` : ''} · 되돌리기 Ctrl+Z`,
+    `Stacked ${added} harmony notes (${harmCfgLabel()})${kept ? ` · kept ${kept} existing` : ''}${full ? ` · ${full} skipped (overlap)` : ''} · undo Ctrl+Z`,
+    `和音を${added}個積みました (${harmCfgLabel()})${kept ? ` · 既存${kept}個はそのまま` : ''}${full ? ` · 重なって${full}個入らず` : ''} · 元に戻す Ctrl+Z`), 4200);
+}
+/** 쌓기 설정 미리보기: 작은 오선에 멜로디(검정) + 쌓을 음(파랑) */
+function harmStackPreview(c) {
+  const base = c.dir < 0 ? 35 : 28, ps = harmStack({ d: base, a: 0 }, 0, c, c.cnt), all = [base].concat(ps.map(p => p.d));
+  const yOf = d => 60 - (d - 30) * 5;   // 아래 줄(미) = y 60 · 줄 간격 10
+  const ys = all.map(yOf), top = Math.min(10, ...ys) - 12, bot = Math.max(60, ...ys) + 12;
+  const lines = [0, 1, 2, 3, 4].map(k => `<line x1="10" x2="150" y1="${20 + k * 10}" y2="${20 + k * 10}" stroke="currentColor" stroke-width="1" opacity=".55"/>`).join('');
+  const ledg = []; all.forEach(d => { for (let L = 28; L >= d; L -= 2) ledg.push(L); for (let L = 40; L <= d; L += 2) ledg.push(L); });
+  const led = [...new Set(ledg)].map(L => `<line x1="66" x2="94" y1="${yOf(L)}" y2="${yOf(L)}" stroke="currentColor" stroke-width="1" opacity=".55"/>`).join('');
+  const head = (d, col) => `<ellipse cx="80" cy="${yOf(d)}" rx="6.5" ry="4.6" transform="rotate(-20 80 ${yOf(d)})" fill="${col}"/>`;
+  const sol = SOLFA_BY_LANG[I18N.lang] || SOLFA_KO, nm = d => sol[mod(d, 7)];
+  return `<svg viewBox="0 ${top} 160 ${bot - top}" width="200" height="${Math.round((bot - top) * 1.25)}" aria-hidden="true">${lines}${led}${ps.map(p => head(p.d, 'var(--blue)')).join('')}${head(base, 'currentColor')}</svg>
+    <div class="hs-names"><b>${LG('멜로디', 'Melody', 'メロディ')} ${nm(base)}</b> → <span>${ps.map(p => nm(p.d)).join(' · ')}</span></div>`;
+}
+function harmStackDialog() {
+  const c = harmCfg(), hc = App.hc || { mi: 0, si: curStaff(), t: 0 }, ln = lineOf(hc.mi);
+  const chips = (g, opts, cur) => `<div class="chips" data-hs="${g}">${opts.map(([v, l]) => `<button type="button" class="chip${v === cur ? ' on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  modal(`<h2>${LG('화음 쌓기 설정', 'Harmony stacking', '和音の積み設定')}</h2>
+    <p class="muted">${LG('길이 키로 새 화음 음을 넣을 때와 <b>＋ 한 음 더</b>(Insert)를 누를 때 이 설정대로 쌓여요. 높이는 조표에 맞춰요.', 'New harmony notes (length keys) and <b>＋ One more</b> (Insert) stack by these settings, in the key signature.', '長さキーで和音を入れる時と <b>＋ もう1音</b>(Insert) はこの設定どおりに積みます。高さは調号に合わせます。')}</p>
+    <div class="hs-grid"><div>
+      <div class="fld">${LG('방향', 'Direction', '方向')}</div>${chips('dir', [[-1, LG('↓ 아래로', '↓ Below', '↓ 下へ')], [1, LG('↑ 위로', '↑ Above', '↑ 上へ')]], c.dir)}
+      <div class="fld">${LG('간격', 'Interval', '間隔')}</div>${chips('iv', HARM_IVS.map(x => [x[0], LG(x[1], x[2], x[3])]), c.iv)}
+      <div class="fld">${LG('한 번에 쌓을 음', 'Notes per stack', '一度に積む音')}</div>${chips('cnt', [[1, LG('1개', '1', '1音')], [2, LG('2개', '2', '2音')], [3, LG('3개', '3', '3音')]], c.cnt)}
+    </div><div class="hs-prev" id="hsPrev">${harmStackPreview(c)}</div></div>
+    <div class="hs-sec">
+      <div class="fld"><b>${LG('멜로디 따라 한꺼번에 쌓기', 'Stack along the melody', 'メロディに沿ってまとめて積む')}</b></div>
+      <p class="muted">${LG('고른 범위의 멜로디 음마다 같은 리듬으로 화음 음을 넣어요. (쉼표·셋잇단은 건너뛰어요)', 'Adds a harmony note with the same rhythm under every melody note in the range (rests and triplets are skipped).', '範囲内のメロディ音ごとに同じリズムで和音を入れます (休符・3連符は除く)。')}</p>
+      ${chips('rng', [['m', LG(`이 마디 (${hc.mi + 1})`, `This measure (${hc.mi + 1})`, `この小節 (${hc.mi + 1})`)], ['line', LG(`이 줄 (${ln.start + 1}~${ln.start + ln.count})`, `This line (${ln.start + 1}–${ln.start + ln.count})`, `この段 (${ln.start + 1}〜${ln.start + ln.count})`)], ['all', LG('곡 전체', 'Whole song', '曲全体')]], App.hsRange || 'line')}
+      <label class="chk"><input type="checkbox" id="hsKeep"${c.keep ? ' checked' : ''}> ${LG('이미 넣은 화음 음은 그대로 두기', 'Keep harmony notes already there', '入力済みの和音はそのまま')}</label>
+    </div>
+    <div class="modal-btns"><button class="btn" data-close>${LG('닫기', 'Close', '閉じる')}</button><button class="btn primary" id="hsGo">${LG('한꺼번에 쌓기', 'Stack all', 'まとめて積む')}</button></div>`, md => {
+    md.addEventListener('click', e => {
+      const b = e.target.closest('[data-hs] .chip'); if (!b) return;
+      const g = b.parentNode.dataset.hs;
+      $$('.chip', b.parentNode).forEach(x => x.classList.toggle('on', x === b));
+      if (g === 'rng') { App.hsRange = b.dataset.v; return; }
+      c[g] = +b.dataset.v; harmCfgSave();
+      $('#hsPrev', md).innerHTML = harmStackPreview(c);
+      const sb = $('#bHarmStack'); if (sb) sb.textContent = '⚙ ' + harmCfgLabel();
+    });
+    $('#hsKeep', md).addEventListener('change', e => { c.keep = e.target.checked; harmCfgSave(); });
+    $('#hsGo', md).addEventListener('click', () => { closeModal(); harmAuto(App.hsRange || 'line'); });
+  }, 'hs-modal');
 }
 /** 0 : 그 자리 화음 음 ↔ 쉼표 (비어 있으면 지금 길이로 화음 성부 쉼표 넣기) */
 function harmRest() {
@@ -590,15 +693,19 @@ function harmPitch(dir, kind, letter) {
   });
   setHC(hc.mi, hc.si, hc.t, { keepHead: true });
 }
-/** Insert : 그 자리 화음 음에 한 음 더 (3도 아래) */
+/** Insert · ＋ 한 음 더 : 그 자리 화음 음에 쌓기 설정대로 더 쌓기 (화음 음이 없으면 지금 길이로 새로 넣어요) */
 function harmAddTone() {
-  const hc = App.hc; const ex = hc && harmAt(hc.mi, hc.si, hc.t);
-  if (!ex) { toast('이 자리에 화음 음이 없어요'); return; }
+  const hc = App.hc; if (!hc) { toast('화음 넣을 자리를 먼저 고르세요 (클릭 또는 ←→)'); return; }
+  const ex = harmAt(hc.mi, hc.si, hc.t);
+  if (!ex) { const ok = ['w', 'h', 'q', 'e', 's'].slice(Math.max(0, ['w', 'h', 'q', 'e', 's'].indexOf(App.curDur))).find(x => !harmFits(S().measures[hc.mi], hc.si, hc.t, DUR_T[x], null, App.ctxs[hc.mi].cap)); return harmPlace(ok || App.curDur); }
   if (ex.rest || !ex.p) { toast('쉼표에는 음을 더할 수 없어요 · ↑↓ 나 0 으로 먼저 음으로 바꾸세요'); return; }
-  const key = keyAt(hc.mi, hc.si);
-  const low = notePitches(ex).reduce((a, q) => q.d < a.d ? q : a);
-  const nd = Math.max(7, low.d - 2);
-  commit(() => ex.ps = (ex.ps || []).concat([{ d: nd, a: keyAlter(key, mod(nd, 7)) }]));
+  const c = harmCfg(), key = keyAt(hc.mi, hc.si);
+  // 지금 화음 음의 맨 아래(아래로 쌓기) / 맨 위(위로 쌓기)에서 이어 쌓아요
+  const edge = notePitches(ex).reduce((a, q) => (c.dir < 0 ? q.d < a.d : q.d > a.d) ? q : a);
+  const have = new Set(notePitches(ex).map(p => p.d));
+  const add = harmStack(edge, key, c, c.cnt).filter(p => !have.has(p.d));
+  if (!add.length) { toast(LG('더 쌓을 수 없어요 (음역 끝)', 'Can’t stack further (range limit)', 'これ以上積めません (音域の端)')); return; }
+  commit(() => ex.ps = (ex.ps || []).concat(add));
   App.head = { id: ex.id, k: ex.ps.length - 1 };
   setHC(hc.mi, hc.si, hc.t, { keepHead: true });
 }
@@ -5919,6 +6026,8 @@ function onAction(act, btn, e) {
     case 'multiRest': return multiRestDialog();
     case 'harmDone': return leaveHarm();
     case 'harmRest': return harmRest();
+    case 'harmAdd': return harmAddTone();
+    case 'harmStack': return harmStackDialog();
     case 'grace': return toggleGrace();
     case 'slurTool': return slurTool();
     case 'text': return editText();
