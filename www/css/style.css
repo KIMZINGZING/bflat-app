@@ -634,6 +634,9 @@ body.inking.touch.pad-on #scroller { padding-bottom: 60px; }
 #inkPop .ink-row2 > span { width: 46px; font-size: 13px; color: var(--muted); flex: none; }
 #inkPop .ink-row2 input[type=range] { flex: 1; min-width: 0; accent-color: var(--blue); }
 #inkPop .ink-row2 output { width: 26px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+#inkPop .ink-circ > span { width: auto; }
+#inkPop .ink-circ-prev { background: var(--paper, #fbf6e6); border-radius: 10px; margin: 0 0 8px; }
+#inkPop [hidden] { display: none !important; }
 #inkPop .ink-pm { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--ink); font-size: 16px; flex: none; cursor: pointer; }
 #inkPop .ink-pal { display: grid; grid-template-columns: repeat(auto-fill, 30px); gap: 10px; justify-content: space-between; margin: 12px 0 6px; }
 #inkPop .ink-pal .ink-dot { width: 30px; height: 30px; }
