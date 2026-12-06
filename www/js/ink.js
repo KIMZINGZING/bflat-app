@@ -157,8 +157,8 @@ const Ink = {
     sc.addEventListener('touchmove', e => this.tMove(e), { capture: true, passive: false });
     sc.addEventListener('touchend', e => this.tEnd(e), { capture: true, passive: true });
     sc.addEventListener('touchcancel', e => this.tEnd(e), { capture: true, passive: true });
-    // 아이패드 사파리: 쓰기 모드에서 브라우저 자체 확대(화면 전체)는 막고 악보만 확대해요
-    ['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => { if (App.ink) e.preventDefault(); }, { passive: false }));
+    // 아이패드 사파리: 브라우저 자체 확대(화면 전체 · 단추·상자까지)는 막고 악보만 확대해요 (쓰기 모드 · 휴대폰·태블릿 모두)
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => { if (App.ink || isTouchUI()) e.preventDefault(); }, { passive: false }));
     // 터치는 passive (평소 스크롤이 느려지지 않게) — 쓰기 모드의 화면 고정은 CSS touch-action: none 이 해요
     ['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu'].forEach(t => sc.addEventListener(t, block, { capture: true }));
     ['touchstart', 'touchend', 'touchmove'].forEach(t => sc.addEventListener(t, block, { capture: true, passive: true }));
@@ -213,12 +213,13 @@ const Ink = {
    * 손가락 가운데에 있던 악보 자리가 그대로 손가락 아래에 오게 스크롤을 맞춰요 */
   /** 손가락 터치만 (애플 펜슬 = stylus 는 빼요) */
   fingers(e) { return [...e.touches].filter(t => t.touchType !== 'stylus'); },
+  /* 쓰기 모드가 아니어도 휴대폰·태블릿이면 두 손가락 = 악보만 확대·축소 (위 막대·상자는 그대로) */
   tStart(e) {
-    if (!App.ink) return;
-    if (e.target.closest && e.target.closest('.bpage, .bhead')) return;
+    if (!App.ink && !isTouchUI()) return;
+    if (App.ink && e.target.closest && e.target.closest('.bpage, .bhead')) return;
     const f = this.fingers(e);
     if (f.length < 2) return;
-    if (this.penDown) return;   // 펜으로 쓰는 중 손바닥 닿음 = 무시
+    if (App.ink && this.penDown) return;   // 펜으로 쓰는 중 손바닥 닿음 = 무시
     if (e.cancelable) e.preventDefault();
     if (this.cur && this.cur.touch) this.cancel();   // 한 손가락으로 쓰던 획은 취소
     this.touches.clear(); f.slice(0, 2).forEach(t => this.touches.set(t.identifier, { x: t.clientX, y: t.clientY }));
@@ -229,7 +230,7 @@ const Ink = {
     }
   },
   tMove(e) {
-    if (!App.ink || !this.pan) return;
+    if (!this.pan || (!App.ink && !isTouchUI())) return;
     if (e.cancelable) e.preventDefault();
     if (this.pan.done || this.pan.hold) return;
     [...e.touches].forEach(t => { if (this.touches.has(t.identifier)) this.touches.set(t.identifier, { x: t.clientX, y: t.clientY }); });
