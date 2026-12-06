@@ -326,6 +326,9 @@ function buildSubbar() {
     ${durRestButtons(true)}
     <button class="btn" id="bDot" data-act="dot" title="방금 얹은 화음 음에 점 (.)">점 붙이기 •</button>
     <span class="sep"></span>
+    <div class="seg harm-stack" title="${esc(LG('그 자리 화음에 음 더 쌓기 · 빼기', 'Stack more tones on this chord · remove', 'この和音に音を重ねる · 外す'))}"><span class="seg-lbl">${LG('화음 쌓기', 'Stack', '重ねる')}</span><button class="btn" data-act="harmAddDown" title="${esc(LG('맨 아래 음의 3도 아래에 한 음 더 (Insert)', 'Add a tone a 3rd below the lowest (Insert)', '一番下の音の3度下に追加 (Insert)'))}">＋ ${LG('아래', 'below', '下')}</button><button class="btn" data-act="harmAddUp" title="${esc(LG('맨 위 음의 3도 위에 한 음 더 (Shift+Insert)', 'Add a tone a 3rd above the highest (Shift+Insert)', '一番上の音の3度上に追加 (Shift+Insert)'))}">＋ ${LG('위', 'above', '上')}</button><button class="btn" data-act="harmDelTone" title="${esc(LG('고른 머리(없으면 마지막에 쌓은 음)를 빼기', 'Remove the selected head (or the last added tone)', '選んだ音(なければ最後の音)を外す'))}">− ${LG('빼기', 'remove', '外す')}</button></div>
+    <div class="seg harm-n" title="${esc(LG('길이 단추로 새 화음 음을 넣을 때 한 번에 몇 음을 쌓을지 (3도씩 아래로)', 'How many tones a new harmony note gets (stacked in 3rds downward)', '新しい和音に何音重ねるか (3度ずつ下へ)'))}"><span class="seg-lbl">${LG('넣을 때', 'New', '新規')}</span>${[1, 2, 3, 4].map(n => `<button class="btn${harmStackN() === n ? ' on' : ''}" data-act="harmN" data-n="${n}">${LG(`${n}음`, `${n}`, `${n}音`)}</button>`).join('')}</div>
+    <span class="sep"></span>
     <button class="btn primary" data-act="harmDone">화음 쌓기 끝 → 음표</button>`;
   } else if (m === 'slur') {
     // 악상기호 탭: 음표를 눌러 고르고 → 단추로 달기
@@ -522,6 +525,8 @@ function harmPlace(d) {
   } else {
     if (OVr(m, si).length >= HARM_MAX) { toast(`화음 음은 한 마디에 ${HARM_MAX}개까지예요`); return; }
     const n2 = newNote(d, harmDefaultPitch(mi, si, t)); n2.t = t; n2.edited = true;
+    const key = keyAt(mi, si); n2.ps = [];
+    for (let k = 1; k < harmStackN(); k++) { const nd = n2.p.d - 2 * k; if (nd < 7) break; n2.ps.push({ d: nd, a: keyAlter(key, mod(nd, 7)) }); }
     commit(() => OV(m, si).push(n2));
   }
   App.curDur = d;
@@ -589,17 +594,42 @@ function harmPitch(dir, kind, letter) {
   });
   setHC(hc.mi, hc.si, hc.t, { keepHead: true });
 }
-/** Insert : 그 자리 화음 음에 한 음 더 (3도 아래) */
-function harmAddTone() {
+/** 화음 음 하나에 쌓을 수 있는 음 수 (머리) */
+const HARM_TONES_MAX = 6;
+/** 길이 단추로 새 화음 음을 넣을 때 한 번에 쌓을 음 수 (1~4 · 이 기기에 기억) */
+function harmStackN() { const n = +App.settings.harmStack; return n >= 1 && n <= 4 ? n : 1; }
+/** Insert : 그 자리 화음 음에 한 음 더 · dir = -1 맨 아래 음의 3도 아래 (기본) · +1 맨 위 음의 3도 위 */
+function harmAddTone(dir) {
+  dir = dir > 0 ? 1 : -1;
   const hc = App.hc; const ex = hc && harmAt(hc.mi, hc.si, hc.t);
-  if (!ex) { toast('이 자리에 화음 음이 없어요'); return; }
+  if (!ex) { toast(LG('이 자리에 화음 음이 없어요 · 먼저 길이 단추로 화음 음을 넣으세요', 'No harmony note here · add one with a length button first', 'ここに和音の音がありません')); return; }
   if (ex.rest || !ex.p) { toast('쉼표에는 음을 더할 수 없어요 · ↑↓ 나 0 으로 먼저 음으로 바꾸세요'); return; }
+  const ps = notePitches(ex);
+  if (ps.length >= HARM_TONES_MAX) { toast(LG(`한 자리에 화음 음은 ${HARM_TONES_MAX}개까지예요`, `Up to ${HARM_TONES_MAX} tones in one place`, `1か所に${HARM_TONES_MAX}音まで`)); return; }
   const key = keyAt(hc.mi, hc.si);
-  const low = notePitches(ex).reduce((a, q) => q.d < a.d ? q : a);
-  const nd = Math.max(7, low.d - 2);
+  const edge = ps.reduce((a, q) => (dir < 0 ? q.d < a.d : q.d > a.d) ? q : a);
+  // 멜로디 음과 같은 자리는 건너뛰어요 (같은 음을 두 번 쌓지 않게)
+  const mel = melodyAt(hc.mi, hc.si, hc.t), taken = new Set(ps.map(q => q.d).concat(mel && !mel.rest && mel.p ? notePitches(mel).map(q => q.d) : []));
+  let nd = edge.d + 2 * dir; while (taken.has(nd) && nd > 7 && nd < 63) nd += 2 * dir;
+  nd = Math.max(7, Math.min(63, nd));
+  if (taken.has(nd)) { toast(LG('더 쌓을 자리가 없어요 (너무 높거나 낮아요)', 'No room to stack further (too high or low)', 'これ以上重ねられません')); return; }
   commit(() => ex.ps = (ex.ps || []).concat([{ d: nd, a: keyAlter(key, mod(nd, 7)) }]));
-  App.head = { id: ex.id, k: ex.ps.length - 1 };
+  App.head = { id: ex.id, k: ex.ps.length - 1 };   // 방금 쌓은 음이 골라져서 ↑↓ 로 바로 높이를 고쳐요
   setHC(hc.mi, hc.si, hc.t, { keepHead: true });
+}
+/** − 빼기 : 고른 머리(없으면 마지막에 쌓은 음)를 빼요 · 한 음만 남으면 그 음은 그대로 (지우기는 ⌫) */
+function harmDelTone() {
+  const hc = App.hc; const ex = hc && harmAt(hc.mi, hc.si, hc.t);
+  if (!ex || ex.rest) { toast(LG('이 자리에 화음 음이 없어요', 'No harmony note here', 'ここに和音の音がありません')); return; }
+  const hd = App.head && App.head.id === ex.id ? App.head.k : null;
+  if (!ex.ps || !ex.ps.length) { toast(LG('한 음만 남았어요 · 이 화음 음을 지우려면 ⌫ (Delete)', 'Only one tone left · press ⌫ (Delete) to remove this harmony note', '1音だけです · 消すには ⌫')); return; }
+  commit(() => {
+    if (hd !== null && hd >= 0) ex.ps.splice(hd, 1);
+    else if (hd === -1) { ex.p = ex.ps.shift(); }   // 맨 처음 음을 골랐으면 그 음을 빼고 다음 음이 그 자리로
+    else ex.ps.pop();
+  });
+  App.head = null;
+  setHC(hc.mi, hc.si, hc.t);
 }
 /** Delete : 그 자리 화음 음 지우기 (한 머리만 골랐으면 그 머리만) */
 function harmDelete() {
@@ -3502,7 +3532,7 @@ async function phonePane(el) {
 }
 const SHORTCUTS = [
   ['F1 음표', [['N', '쓰기 모드 켜기/끄기'], ['마디 오른쪽 위 ♩ 버튼 (쓰기 모드 끔)', '음표/쉼표 개수 고르기 — 고친 것은 두고 뒤쪽에서 늘리거나 줄임'], ['Caps Lock', '지금 마디(고른 음표·빈 마디 커서가 있는 마디)의 개수 창 열기 — ♩ 버튼과 같은 창'], ['H', '화음 탭으로 (멜로디를 다 쓴 다음에)'],['Shift + 클릭 (쓰기 모드)', '그 높이의 음을 화음으로 얹기 · 화음의 머리를 클릭하면 그 음만 고르기'], ['Alt + ↑ ↓', '큰보표·3단 악보에서 위/아래 줄로 옮기기'], ['개수 창이 떠 있을 때', '방향키 = 창 안에서 칸 옮기기 (음표/쉼표 · 숫자 · 쉼표로 채움) · Enter = 고르기 · Esc / Caps Lock = 닫기 — 개수가 정해지면 방향키는 다시 음표 이동'], ['빈 곳 클릭 (쓰기 모드 켬)', '그 높이에 음표 머리 추가'], ['음표 클릭', '고르기 (Shift = 범위, Ctrl = 하나씩 더하기)'], ['3 / ` / 1 / 2 / 4 (숫자열·넘패드)', '길이: 3=16분음표 `=8분음표 1=4분음표 2=2분음표 4=온음표'], ['. / 0', '점 붙이기 / 쉼표로 바꾸기'], ['쉼표 채움 버튼 두 개', '모든 부족한 박자 = 빈 마디까지 전부 · 작업한 마디만 = 음표를 넣어 빨갛게 된 마디만'], ['T', '셋잇단 켜고 끄기'], ['↑ ↓', '오선 한 칸 (Shift = 반음, Ctrl = 옥타브)'], ['A ~ G', '음 이름으로 바로'], ['← → / Enter', '이전·다음 음표 (Ctrl = 다음 마디)'], ['Alt + ← →', '고른 음표를 옆 음표와 자리 바꾸기'], ['끌기', '빈 곳에서 = 여러 개 고르기, 고른 음표 = 다른 마디로 옮기기 (쓰기 모드에선 위아래 = 음높이)'], ['Insert', '고른 음표 뒤에 새 음표'], ['꾸밈·셈여림·글자…', '악센트·스타카토·테누토·마르카토·늘임표 · 셈여림 · 템포·표현 글자 (♩=100 → 재생 빠르기도)'], ['Delete', '지우기']]],
-  ['H 화음 (멜로디 잠김)', [['← → / Enter · 클릭', '화음 넣을 자리 옮기기 — 멜로디 박마다, 넣은 화음 음의 시작·끝마다 멈춰요 (Ctrl = 다음 마디)'], ['3 / ` / 1 / 2 / 4', '그 자리에서 시작하는 화음 음 넣기 (멜로디 음 3도 아래) · 이미 있으면 길이 바꾸기 · 멜로디와 리듬이 달라도 돼요 · 마디당 16개까지'], ['.', '그 자리 화음 음에 바로 점 붙이기/떼기'], ['↑ ↓ / A ~ G', '화음 음 높이 (Shift = 반음, Ctrl = 옥타브)'], ['Insert', '그 화음 음에 한 음 더 (3도 아래)'], ['Delete', '그 자리 화음 음 지우기 (멜로디는 안 지워져요)'], ['보이는 모양', '멜로디와 같은 박·같은 길이면 한 기둥 화음 · 리듬이 다르면 멜로디 기둥은 위, 화음 기둥은 아래 · 8분음표끼리는 빔으로 이어요'], ['Alt + ↑ ↓', '위/아래 줄로'], ['Esc / H', '화음 쌓기 끝 → 음표 탭 (멜로디를 다시 고칠 수 있어요)']]],
+  ['H 화음 (멜로디 잠김)', [['← → / Enter · 클릭', '화음 넣을 자리 옮기기 — 멜로디 박마다, 넣은 화음 음의 시작·끝마다 멈춰요 (Ctrl = 다음 마디)'], ['3 / ` / 1 / 2 / 4', '그 자리에서 시작하는 화음 음 넣기 (멜로디 음 3도 아래) · 이미 있으면 길이 바꾸기 · 멜로디와 리듬이 달라도 돼요 · 마디당 16개까지'], ['.', '그 자리 화음 음에 바로 점 붙이기/떼기'], ['↑ ↓ / A ~ G', '화음 음 높이 (Shift = 반음, Ctrl = 옥타브)'], ['Insert / Shift+Insert', '그 화음 음에 한 음 더 (3도 아래 / 3도 위) · 화면의 "화음 쌓기 ＋아래 ＋위 −빼기" 단추도 같아요 · 한 자리에 6음까지'], ['넣을 때 1음~4음', '길이 단추로 새 화음 음을 넣을 때 한 번에 몇 음을 쌓을지 (3도씩 아래로)'], ['Delete', '그 자리 화음 음 지우기 (멜로디는 안 지워져요)'], ['보이는 모양', '멜로디와 같은 박·같은 길이면 한 기둥 화음 · 리듬이 다르면 멜로디 기둥은 위, 화음 기둥은 아래 · 8분음표끼리는 빔으로 이어요'], ['Alt + ↑ ↓', '위/아래 줄로'], ['Esc / H', '화음 쌓기 끝 → 음표 탭 (멜로디를 다시 고칠 수 있어요)']]],
   ['F2 악상기호', [['음표 클릭 → 단추', '스타카토·늘임표·악센트·테누토·마르카토·박자치기·꾸밈음·셋잇단·♭♮♯·셈여림·글자'], ['< · > 단추', '크레셴도·데크레셴도 (고른 음표 처음~끝) · 양 끝 ○ 끌기 = 길이 · 가운데 끌기 = 옮기기 · Delete = 지우기'], ['음표를 끌어 다른 음표에 놓기', '이음줄 만들기'], ['줄 클릭 → "붙임줄로 바꾸기" / T', '붙임줄 ↔ 이음줄 (붙임줄은 바로 옆 음끼리, 뒤 음 높이를 맞춰요)'], ['+ / S (음표 모드)', '다음 음과 붙임줄 / 이음줄']]],
   ['F3 ~ F6', [['F5 마디선', '마디선 클릭 = 도돌이·겹세로줄 · 마디 클릭 = 1·2번 괄호, D.S., Coda · 끌기·Shift+클릭 = 여러 마디에 괄호 · 아래 상태줄에 재생 순서'], ['F3 코드', '마디 위 점 클릭 → 입력 · Space / Shift+Space 또는 ◀▶ = 반 박씩 · Tab = 다음 점'], ['F4 가사', '마디 클릭 → 그 마디 가사 ([두근]처럼 묶으면 한 음에 두 글자 · _ = 건너뛰기 · 띄어쓰기 두 칸 = 빈 음 · - = 한 음) · 가사 줄(1절·2절…)은 곡 정보의 "가사 줄 수"로'], ['F6 송폼', '마디 위쪽 클릭 → Intro, Verse, Chorus …']]],
   ['F7 마디 편집', [['마디 클릭 / Shift+클릭 / 끌기', '마디 고르기'], ['고른 마디 끌기', '다른 자리로 옮기기 (음표·코드·가사 그대로)'], ['Ctrl+C / Ctrl+X / Ctrl+V', '복사 / 잘라내기 / 붙여넣기 (빈 마디면 채우기 · 아니면 뒤에 끼워 넣기)'], ['마디 우클릭 · 빈 곳 우클릭', '마디 복사 · 붙여넣기 메뉴 (모든 탭 · 음표 탭에서도 Ctrl+C/V)'], ['Delete', '고른 마디 지우기 — 그 줄만 마디가 줄어요'], ['Insert / "마디 추가하기"', '고른 마디 바로 뒤에 빈 마디'], ['"앞에·뒤에 줄 넣기"', '고른 마디가 놓인 줄 앞·뒤에 새 줄'], ['"줄 지우기"', '고른 마디가 놓인 줄 전체 지우기'], ['마디 폭 "직접 수정"', '파란 마디선을 끌어 폭 바꾸기 · 고른 마디선은 ←→ (Shift = 크게) · "이 줄 똑같이" · Esc = 끝'], ['마디 폭 "자동 수정"', '박자가 다 맞는 줄만 음표 수에 맞춰 폭 나누기']]],
@@ -5902,7 +5932,7 @@ function keyHarm(e) {
   if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); return harmNav(k === 'ArrowLeft' ? -1 : 1, e.ctrlKey); }
   if (k === 'Enter') { e.preventDefault(); return harmNav(e.shiftKey ? -1 : 1, e.ctrlKey); }
   if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); return harmDelete(); }
-  if (k === 'Insert') { e.preventDefault(); return harmAddTone(); }
+  if (k === 'Insert') { e.preventDefault(); return harmAddTone(e.shiftKey ? 1 : -1); }
   if (digit === '0') { e.preventDefault(); return harmRest(); }
   // 그 밖의 음표 단축키(셋잇단 등)는 멜로디를 바꾸니까 막아요
   if (/^[tTnNsS+]$/.test(k) || code === 'CapsLock') { e.preventDefault(); toast('화음 탭에서는 멜로디가 잠겨 있어요 · Esc 로 끝낸 다음 고쳐요'); }
@@ -6004,6 +6034,11 @@ function onAction(act, btn, e) {
     case 'hp': return addHairpin(btn.dataset.hp);
     case 'multiRest': return multiRestDialog();
     case 'harmDone': return leaveHarm();
+    case 'harmAddDown': return harmAddTone(-1);
+    case 'harmAddUp': return harmAddTone(1);
+    case 'harmDelTone': return harmDelTone();
+    case 'harmN': App.settings.harmStack = +btn.dataset.n; saveSettings(); $$('.harm-n .btn').forEach(b => b.classList.toggle('on', +b.dataset.n === harmStackN()));
+      toast(LG(`새 화음 음을 넣으면 ${harmStackN()}음씩 쌓아요 (3도씩 아래로)`, `New harmony notes get ${harmStackN()} tone(s), in 3rds downward`, `新しい和音は${harmStackN()}音ずつ (3度ずつ下へ)`)); return;
     case 'harmRest': return harmRest();
     case 'grace': return toggleGrace();
     case 'slurTool': return slurTool();
