@@ -350,12 +350,12 @@ function buildSubbar() {
     <div class="seg">${[[1, '♯', '샵 (반음 올림)'], [-1, '♭', '플랫 (반음 내림)'], [0, '♮', '제자리표']].map(([a, g, t]) => `<button class="btn art acc" data-act="acc" data-acc="${a}" title="${t} — 고른 음표에 · 다시 누르면 조표대로">${g}</button>`).join('')}</div>
     <button class="btn" id="bDot" data-act="dot" title="점 붙이기 (.)">점 붙이기 •</button>`;
   } else if (m === 'harm') {
-    h = `<div class="hint"><b class="lock">🔒 멜로디 잠김</b> · ←→/클릭 = 화음 넣을 자리 · 길이 키(3 \` 1 2 4) = 그 자리에 화음 음 (리듬 따로 · 마디당 16개까지) · . = 점 · 0 = 쉼표 · ↑↓/A~G = 높이 · Insert/＋ 한 음 더 = 쌓기 설정대로 더 쌓기 · Delete = 지우기 · Esc/H = 끝</div>
+    h = `<div class="hint"><b class="lock">🔒 멜로디 잠김</b> · ←→/클릭 = 화음 넣을 자리 · 길이 키(3 \` 1 2 4) = 그 자리에 화음 음 (리듬 따로 · 마디당 16개까지) · . = 점 · 0 = 쉼표 · ↑↓/A~G = 높이 · ＋아래 ＋위 −빼기 = 그 자리 화음에 음 쌓기 (Insert · Shift+Insert) · 넣을 때 1~4음 = 한 번에 쌓을 음 수 · Delete = 지우기 · Esc/H = 끝</div>
     ${durRestButtons(true)}
     <button class="btn" id="bDot" data-act="dot" title="방금 얹은 화음 음에 점 (.)">점 붙이기 •</button>
     <span class="sep"></span>
-    <button class="btn" data-act="harmAdd" title="${esc(LG('그 자리 화음 음 위·아래로 한 음 더 쌓기 (Insert) — 쌓기 설정대로', 'Stack one more note on the harmony note here (Insert) — by the stacking settings', 'その位置の和音にもう1音積む (Insert) — 積み設定どおり'))}">＋ 한 음 더</button>
-    <button class="btn" id="bHarmStack" data-act="harmStack" title="${esc(LG('화음 쌓기 설정 — 방향 · 간격 · 한 번에 쌓을 음 수 · 멜로디 따라 한꺼번에 쌓기', 'Stacking settings — direction, interval, how many notes, stack along the melody', '積み設定 — 方向・間隔・音数・メロディに沿ってまとめて'))}" data-notr>⚙ ${esc(harmCfgLabel())}</button>
+    <div class="seg harm-stack" title="${esc(LG('그 자리 화음에 음 더 쌓기 · 빼기', 'Stack more tones on this chord · remove', 'この和音に音を重ねる · 外す'))}"><span class="seg-lbl">${LG('화음 쌓기', 'Stack', '重ねる')}</span><button class="btn" data-act="harmAddDown" title="${esc(LG('맨 아래 음의 3도 아래에 한 음 더 (Insert)', 'Add a tone a 3rd below the lowest (Insert)', '一番下の音の3度下に追加 (Insert)'))}">＋ ${LG('아래', 'below', '下')}</button><button class="btn" data-act="harmAddUp" title="${esc(LG('맨 위 음의 3도 위에 한 음 더 (Shift+Insert)', 'Add a tone a 3rd above the highest (Shift+Insert)', '一番上の音の3度上に追加 (Shift+Insert)'))}">＋ ${LG('위', 'above', '上')}</button><button class="btn" data-act="harmDelTone" title="${esc(LG('고른 머리(없으면 마지막에 쌓은 음)를 빼기', 'Remove the selected head (or the last added tone)', '選んだ音(なければ最後の音)を外す'))}">− ${LG('빼기', 'remove', '外す')}</button></div>
+    <div class="seg harm-n" title="${esc(LG('길이 단추로 새 화음 음을 넣을 때 한 번에 몇 음을 쌓을지 (3도씩 아래로)', 'How many tones a new harmony note gets (stacked in 3rds downward)', '新しい和音に何音重ねるか (3度ずつ下へ)'))}"><span class="seg-lbl">${LG('넣을 때', 'New', '新規')}</span>${[1, 2, 3, 4].map(n => `<button class="btn${harmStackN() === n ? ' on' : ''}" data-act="harmN" data-n="${n}">${LG(`${n}음`, `${n}`, `${n}音`)}</button>`).join('')}</div>
     <span class="sep"></span>
     <button class="btn primary" data-act="harmDone">화음 쌓기 끝 → 음표</button>`;
   } else if (m === 'slur') {
@@ -553,16 +553,20 @@ function harmPlace(d) {
     commit(() => { ex.dur = d; ex.dots = 0; ex.ph = false; });
   } else {
     if (OVr(m, si).length >= HARM_MAX) { toast(`화음 음은 한 마디에 ${HARM_MAX}개까지예요`); return; }
-    // 쌓기 설정대로 (예: 3도 아래 ×2 = 멜로디 아래로 3도씩 두 음)
-    const P = harmNewPitches(mi, si, t);
-    const n2 = newNote(d, P[0]); n2.t = t; n2.edited = true; if (P.length > 1) n2.ps = P.slice(1);
+    const n2 = newNote(d, harmDefaultPitch(mi, si, t)); n2.t = t; n2.edited = true;
+    const key = keyAt(mi, si); n2.ps = [];
+    for (let k = 1; k < harmStackN(); k++) { const nd = n2.p.d - 2 * k; if (nd < 7) break; n2.ps.push({ d: nd, a: keyAlter(key, mod(nd, 7)) }); }
     commit(() => OV(m, si).push(n2));
   }
   App.curDur = d;
   setHC(mi, si, t);
 }
 /** 새 화음 음의 처음 높이: 쌓기 설정의 첫 음 (기본 = 멜로디 가장 낮은 음의 3도 아래) */
-function harmDefaultPitch(mi, si, t) { return harmNewPitches(mi, si, t)[0]; }
+function harmDefaultPitch(mi, si, t) {
+  const mel = melodyAt(mi, si, t), key = keyAt(mi, si);
+  if (mel && !mel.rest && mel.p) { const low = notePitches(mel).reduce((a, q) => q.d < a.d ? q : a); const nd = Math.max(7, low.d - 2); return { d: nd, a: keyAlter(key, mod(nd, 7)) }; }
+  return defaultPitch(si);
+}
 /* ----- 화음 쌓기 설정: 방향(아래·위) · 간격(3도~옥타브) · 한 번에 쌓을 음(1~3) ----- */
 const HARM_IVS = [[2, '3도', '3rd', '3度'], [3, '4도', '4th', '4度'], [4, '5도', '5th', '5度'], [5, '6도', '6th', '6度'], [7, '옥타브', 'Octave', 'オクターブ']];
 function harmCfg() {
@@ -721,21 +725,42 @@ function harmPitch(dir, kind, letter) {
   });
   setHC(hc.mi, hc.si, hc.t, { keepHead: true });
 }
-/** Insert · ＋ 한 음 더 : 그 자리 화음 음에 쌓기 설정대로 더 쌓기 (화음 음이 없으면 지금 길이로 새로 넣어요) */
-function harmAddTone() {
-  const hc = App.hc; if (!hc) { toast('화음 넣을 자리를 먼저 고르세요 (클릭 또는 ←→)'); return; }
-  const ex = harmAt(hc.mi, hc.si, hc.t);
-  if (!ex) { const ok = ['w', 'h', 'q', 'e', 's'].slice(Math.max(0, ['w', 'h', 'q', 'e', 's'].indexOf(App.curDur))).find(x => !harmFits(S().measures[hc.mi], hc.si, hc.t, DUR_T[x], null, App.ctxs[hc.mi].cap)); return harmPlace(ok || App.curDur); }
+/** 화음 음 하나에 쌓을 수 있는 음 수 (머리) */
+const HARM_TONES_MAX = 6;
+/** 길이 단추로 새 화음 음을 넣을 때 한 번에 쌓을 음 수 (1~4 · 이 기기에 기억) */
+function harmStackN() { const n = +App.settings.harmStack; return n >= 1 && n <= 4 ? n : 1; }
+/** Insert : 그 자리 화음 음에 한 음 더 · dir = -1 맨 아래 음의 3도 아래 (기본) · +1 맨 위 음의 3도 위 */
+function harmAddTone(dir) {
+  dir = dir > 0 ? 1 : -1;
+  const hc = App.hc; const ex = hc && harmAt(hc.mi, hc.si, hc.t);
+  if (!ex) { toast(LG('이 자리에 화음 음이 없어요 · 먼저 길이 단추로 화음 음을 넣으세요', 'No harmony note here · add one with a length button first', 'ここに和音の音がありません')); return; }
   if (ex.rest || !ex.p) { toast('쉼표에는 음을 더할 수 없어요 · ↑↓ 나 0 으로 먼저 음으로 바꾸세요'); return; }
-  const c = harmCfg(), key = keyAt(hc.mi, hc.si);
-  // 지금 화음 음의 맨 아래(아래로 쌓기) / 맨 위(위로 쌓기)에서 이어 쌓아요
-  const edge = notePitches(ex).reduce((a, q) => (c.dir < 0 ? q.d < a.d : q.d > a.d) ? q : a);
-  const have = new Set(notePitches(ex).map(p => p.d));
-  const add = harmStack(edge, key, c, c.cnt).filter(p => !have.has(p.d));
-  if (!add.length) { toast(LG('더 쌓을 수 없어요 (음역 끝)', 'Can’t stack further (range limit)', 'これ以上積めません (音域の端)')); return; }
-  commit(() => ex.ps = (ex.ps || []).concat(add));
-  App.head = { id: ex.id, k: ex.ps.length - 1 };
+  const ps = notePitches(ex);
+  if (ps.length >= HARM_TONES_MAX) { toast(LG(`한 자리에 화음 음은 ${HARM_TONES_MAX}개까지예요`, `Up to ${HARM_TONES_MAX} tones in one place`, `1か所に${HARM_TONES_MAX}音まで`)); return; }
+  const key = keyAt(hc.mi, hc.si);
+  const edge = ps.reduce((a, q) => (dir < 0 ? q.d < a.d : q.d > a.d) ? q : a);
+  // 멜로디 음과 같은 자리는 건너뛰어요 (같은 음을 두 번 쌓지 않게)
+  const mel = melodyAt(hc.mi, hc.si, hc.t), taken = new Set(ps.map(q => q.d).concat(mel && !mel.rest && mel.p ? notePitches(mel).map(q => q.d) : []));
+  let nd = edge.d + 2 * dir; while (taken.has(nd) && nd > 7 && nd < 63) nd += 2 * dir;
+  nd = Math.max(7, Math.min(63, nd));
+  if (taken.has(nd)) { toast(LG('더 쌓을 자리가 없어요 (너무 높거나 낮아요)', 'No room to stack further (too high or low)', 'これ以上重ねられません')); return; }
+  commit(() => ex.ps = (ex.ps || []).concat([{ d: nd, a: keyAlter(key, mod(nd, 7)) }]));
+  App.head = { id: ex.id, k: ex.ps.length - 1 };   // 방금 쌓은 음이 골라져서 ↑↓ 로 바로 높이를 고쳐요
   setHC(hc.mi, hc.si, hc.t, { keepHead: true });
+}
+/** − 빼기 : 고른 머리(없으면 마지막에 쌓은 음)를 빼요 · 한 음만 남으면 그 음은 그대로 (지우기는 ⌫) */
+function harmDelTone() {
+  const hc = App.hc; const ex = hc && harmAt(hc.mi, hc.si, hc.t);
+  if (!ex || ex.rest) { toast(LG('이 자리에 화음 음이 없어요', 'No harmony note here', 'ここに和音の音がありません')); return; }
+  const hd = App.head && App.head.id === ex.id ? App.head.k : null;
+  if (!ex.ps || !ex.ps.length) { toast(LG('한 음만 남았어요 · 이 화음 음을 지우려면 ⌫ (Delete)', 'Only one tone left · press ⌫ (Delete) to remove this harmony note', '1音だけです · 消すには ⌫')); return; }
+  commit(() => {
+    if (hd !== null && hd >= 0) ex.ps.splice(hd, 1);
+    else if (hd === -1) { ex.p = ex.ps.shift(); }   // 맨 처음 음을 골랐으면 그 음을 빼고 다음 음이 그 자리로
+    else ex.ps.pop();
+  });
+  App.head = null;
+  setHC(hc.mi, hc.si, hc.t);
 }
 /** Delete : 그 자리 화음 음 지우기 (한 머리만 골랐으면 그 머리만) */
 function harmDelete() {
@@ -1962,6 +1987,51 @@ function onSlurTouchStart(e) {
   tgt.addEventListener('touchmove', onSlurTouchMove, { passive: false });
   tgt.addEventListener('touchend', end); tgt.addEventListener('touchcancel', end);
 }
+/* ---------- 마디 편집 → 직접 수정: 손가락(휴대폰·태블릿)으로 파란 마디선 끌기 ----------
+ * 마우스와 달리 손가락은 끌면 화면이 밀려서, 마디선 근처를 누르면 화면 밀기를 막고 마디선을 끌어요
+ * 손가락은 굵어서 화면에서 22px 안이면 잡혀요 (가장 가까운 마디선) */
+function widthBarNear(p, px) {
+  const lay = App.lay, sys = lay.systems.find(s => s.page === p.page && p.y >= s.top && p.y < s.bottom); if (!sys) return null;
+  const tops = sys.staffTops || [sys.staffTop], tol = px / UZ();
+  if (p.y < tops[0] - tol || p.y > (sys.staffBottom || tops[tops.length - 1] + 4 * L.SP) + tol) return null;
+  let best = null, bd = tol;
+  sys.idxs.forEach(i => { const m = lay.meas[i]; const d = Math.abs(p.x - (m.x + m.w)); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+function onWidthTouchStart(e) {
+  if (App.mode !== 'measure' || !App.widthEdit || App.blank || App.ink || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  const pg = t.target && t.target.closest && t.target.closest('.page[data-page]'); if (!pg) return;
+  const p = pagePointAt(+pg.dataset.page, t.clientX, t.clientY);
+  const bar = widthBarNear(p, 22); if (bar === null) return;
+  e.preventDefault();   // 화면이 밀리지 않게 (그리고 마우스 흉내 클릭도 안 와요)
+  closePop(); closeEditors();
+  App.selBar = bar;
+  const ln = lineOf(bar);
+  if (bar >= ln.start + ln.count - 1) { toast(LG('줄 끝 마디선은 옮길 수 없어요 · 줄 가운데 파란 마디선을 끌어요', 'The bar line at the end of a line cannot move · drag a blue bar line inside the line', '行末の小節線は動かせません')); render(); return; }
+  App.drag = { type: 'width', touch: true, bar, li: ln.li, p0: p, x0: p.x, pushed: false, moved: false };
+  render();
+  // 끄는 동안 악보를 다시 그려서 처음 누른 그림 조각이 사라져도 터치는 그 조각으로 계속 와요 → 조각에 직접 귀를 달아요
+  const tgt = e.target;
+  const off = () => { tgt.removeEventListener('touchmove', mv); tgt.removeEventListener('touchend', end); tgt.removeEventListener('touchcancel', end); };
+  const mv = ev => {
+    const d = App.drag; if (!d || d.type !== 'width' || !d.touch) return off();
+    if (ev.cancelable) ev.preventDefault();
+    const tt = ev.touches[0]; if (!tt) return;
+    const q = pagePointAt(d.p0.page, tt.clientX, tt.clientY), dx = q.x - d.x0;
+    if (!d.pushed) {
+      if (Math.abs(dx) * UZ() < 3) return;    // 살짝 떨린 것은 무시
+      History.push(S()); freezeLineWidths(d.li); d.wa = S().measures[d.bar].width; d.wb = S().measures[d.bar + 1].width; d.pushed = true;
+    }
+    const a = S().measures[d.bar], b = S().measures[d.bar + 1];
+    const dd = Math.max(40 - d.wa, Math.min(d.wb - 40, dx));
+    a.width = d.wa + dd; b.width = d.wb - dd; d.moved = true;
+    render();
+  };
+  const end = () => { off(); const d = App.drag; if (d && d.type === 'width' && d.touch) { App.drag = null; if (d.moved) changed(); else render(); } };
+  tgt.addEventListener('touchmove', mv, { passive: false });
+  tgt.addEventListener('touchend', end); tgt.addEventListener('touchcancel', end);
+}
 function onSlurTouchMove(e) {
   const d = App.drag; if (!d || d.type !== 'slurMove' || !d.touch) return;
   e.preventDefault();
@@ -2071,6 +2141,7 @@ function onMouseDown(e) {
       const ln = lineOf(h.bar);
       App.selBar = h.bar;
       if (h.bar < ln.start + ln.count - 1) { History.push(S()); freezeLineWidths(ln.li); App.drag = { type: 'width', bar: h.bar, p0: p, x0: p.x, wa: S().measures[h.bar].width, wb: S().measures[h.bar + 1].width }; }
+      else toast(LG('줄 끝 마디선은 옮길 수 없어요 · 줄 가운데 파란 마디선을 끌어요', 'The bar line at the end of a line cannot move · drag a blue bar line inside the line', '行末の小節線は動かせません'));
       render(); return;
     }
     if (h.g) {
@@ -3767,7 +3838,7 @@ async function phonePane(el) {
 }
 const SHORTCUTS = [
   ['F1 음표', [['N', '쓰기 모드 켜기/끄기'], ['마디 오른쪽 위 ♩ 버튼 (쓰기 모드 끔)', '음표/쉼표 개수 고르기 — 고친 것은 두고 뒤쪽에서 늘리거나 줄임'], ['Caps Lock', '지금 마디(고른 음표·빈 마디 커서가 있는 마디)의 개수 창 열기 — ♩ 버튼과 같은 창'], ['H', '화음 탭으로 (멜로디를 다 쓴 다음에)'],['Shift + 클릭 (쓰기 모드)', '그 높이의 음을 화음으로 얹기 · 화음의 머리를 클릭하면 그 음만 고르기'], ['Alt + ↑ ↓', '큰보표·3단 악보에서 위/아래 줄로 옮기기'], ['개수 창이 떠 있을 때', '방향키 = 창 안에서 칸 옮기기 (음표/쉼표 · 숫자 · 쉼표로 채움) · Enter = 고르기 · Esc / Caps Lock = 닫기 — 개수가 정해지면 방향키는 다시 음표 이동'], ['빈 곳 클릭 (쓰기 모드 켬)', '그 높이에 음표 머리 추가'], ['음표 클릭', '고르기 (Shift = 범위, Ctrl = 하나씩 더하기)'], ['3 / ` / 1 / 2 / 4 (숫자열·넘패드)', '길이: 3=16분음표 `=8분음표 1=4분음표 2=2분음표 4=온음표'], ['. / 0', '점 붙이기 / 쉼표로 바꾸기'], ['쉼표 채움 버튼 두 개', '모든 부족한 박자 = 빈 마디까지 전부 · 작업한 마디만 = 음표를 넣어 빨갛게 된 마디만'], ['T', '셋잇단 켜고 끄기'], ['↑ ↓', '오선 한 칸 (Shift = 반음, Ctrl = 옥타브)'], ['A ~ G', '음 이름으로 바로'], ['← → / Enter', '이전·다음 음표 (Ctrl = 다음 마디)'], ['Alt + ← →', '고른 음표를 옆 음표와 자리 바꾸기'], ['끌기', '빈 곳에서 = 여러 개 고르기, 고른 음표 = 다른 마디로 옮기기 (쓰기 모드에선 위아래 = 음높이)'], ['Insert', '고른 음표 뒤에 새 음표'], ['꾸밈·셈여림·글자…', '악센트·스타카토·테누토·마르카토·늘임표 · 셈여림 · 템포·표현 글자 (♩=100 → 재생 빠르기도)'], ['Delete', '지우기']]],
-  ['H 화음 (멜로디 잠김)', [['← → / Enter · 클릭', '화음 넣을 자리 옮기기 — 멜로디 박마다, 넣은 화음 음의 시작·끝마다 멈춰요 (Ctrl = 다음 마디)'], ['3 / ` / 1 / 2 / 4', '그 자리에서 시작하는 화음 음 넣기 (멜로디 음 3도 아래) · 이미 있으면 길이 바꾸기 · 멜로디와 리듬이 달라도 돼요 · 마디당 16개까지'], ['.', '그 자리 화음 음에 바로 점 붙이기/떼기'], ['↑ ↓ / A ~ G', '화음 음 높이 (Shift = 반음, Ctrl = 옥타브)'], ['Insert', '그 화음 음에 한 음 더 (3도 아래)'], ['Delete', '그 자리 화음 음 지우기 (멜로디는 안 지워져요)'], ['보이는 모양', '멜로디와 같은 박·같은 길이면 한 기둥 화음 · 리듬이 다르면 멜로디 기둥은 위, 화음 기둥은 아래 · 8분음표끼리는 빔으로 이어요'], ['Alt + ↑ ↓', '위/아래 줄로'], ['Esc / H', '화음 쌓기 끝 → 음표 탭 (멜로디를 다시 고칠 수 있어요)']]],
+  ['H 화음 (멜로디 잠김)', [['← → / Enter · 클릭', '화음 넣을 자리 옮기기 — 멜로디 박마다, 넣은 화음 음의 시작·끝마다 멈춰요 (Ctrl = 다음 마디)'], ['3 / ` / 1 / 2 / 4', '그 자리에서 시작하는 화음 음 넣기 (멜로디 음 3도 아래) · 이미 있으면 길이 바꾸기 · 멜로디와 리듬이 달라도 돼요 · 마디당 16개까지'], ['.', '그 자리 화음 음에 바로 점 붙이기/떼기'], ['↑ ↓ / A ~ G', '화음 음 높이 (Shift = 반음, Ctrl = 옥타브)'], ['Insert / Shift+Insert', '그 화음 음에 한 음 더 (3도 아래 / 3도 위) · 화면의 "화음 쌓기 ＋아래 ＋위 −빼기" 단추도 같아요 · 한 자리에 6음까지'], ['넣을 때 1음~4음', '길이 단추로 새 화음 음을 넣을 때 한 번에 몇 음을 쌓을지 (3도씩 아래로)'], ['Delete', '그 자리 화음 음 지우기 (멜로디는 안 지워져요)'], ['보이는 모양', '멜로디와 같은 박·같은 길이면 한 기둥 화음 · 리듬이 다르면 멜로디 기둥은 위, 화음 기둥은 아래 · 8분음표끼리는 빔으로 이어요'], ['Alt + ↑ ↓', '위/아래 줄로'], ['Esc / H', '화음 쌓기 끝 → 음표 탭 (멜로디를 다시 고칠 수 있어요)']]],
   ['F2 악상기호', [['음표 클릭 → 단추', '스타카토·늘임표·악센트·테누토·마르카토·박자치기·꾸밈음·셋잇단·♭♮♯·셈여림·글자'], ['< · > 단추', '크레셴도·데크레셴도 (고른 음표 처음~끝) · 양 끝 ○ 끌기 = 길이 · 가운데 끌기 = 옮기기 · Delete = 지우기'], ['음표를 끌어 다른 음표에 놓기', '이음줄 만들기'], ['줄 클릭 → "붙임줄로 바꾸기" / T', '붙임줄 ↔ 이음줄 (붙임줄은 바로 옆 음끼리, 뒤 음 높이를 맞춰요)'], ['+ / S (음표 모드)', '다음 음과 붙임줄 / 이음줄']]],
   ['F3 ~ F6', [['F5 마디선', '마디선 클릭 = 도돌이·겹세로줄 · 마디 클릭 = 1·2번 괄호, D.S., Coda · 끌기·Shift+클릭 = 여러 마디에 괄호 · 아래 상태줄에 재생 순서'], ['F3 코드', '마디 위 점 클릭 → 입력 · Space / Shift+Space 또는 ◀▶ = 반 박씩 · Tab = 다음 점'], ['F4 가사', '마디 클릭 → 그 마디 가사 ([두근]처럼 묶으면 한 음에 두 글자 · _ = 건너뛰기 · 띄어쓰기 두 칸 = 빈 음 · - = 한 음) · 가사 줄(1절·2절…)은 곡 정보의 "가사 줄 수"로'], ['F6 송폼', '마디 위쪽 클릭 → Intro, Verse, Chorus …']]],
   ['F7 마디 편집', [['마디 클릭 / Shift+클릭 / 끌기', '마디 고르기'], ['고른 마디 끌기', '다른 자리로 옮기기 (음표·코드·가사 그대로)'], ['Ctrl+C / Ctrl+X / Ctrl+V', '복사 / 잘라내기 / 붙여넣기 (빈 마디면 채우기 · 아니면 뒤에 끼워 넣기)'], ['마디 우클릭 · 빈 곳 우클릭', '마디 복사 · 붙여넣기 메뉴 (모든 탭 · 음표 탭에서도 Ctrl+C/V)'], ['Delete', '고른 마디 지우기 — 그 줄만 마디가 줄어요'], ['Insert / "마디 추가하기"', '고른 마디 바로 뒤에 빈 마디'], ['"앞에·뒤에 줄 넣기"', '고른 마디가 놓인 줄 앞·뒤에 새 줄'], ['"줄 지우기"', '고른 마디가 놓인 줄 전체 지우기'], ['마디 폭 "직접 수정"', '파란 마디선을 끌어 폭 바꾸기 · 고른 마디선은 ←→ (Shift = 크게) · "이 줄 똑같이" · Esc = 끝'], ['마디 폭 "자동 수정"', '박자가 다 맞는 줄만 음표 수에 맞춰 폭 나누기']]],
@@ -4014,7 +4085,7 @@ async function libSave(asNew) {
 }
 /* ---------- 내 악보함 목록 (가나다 묶음) ----------
  * 곡목 첫 글자의 초성(ㄱ~ㅎ)으로 묶고, 왼쪽 초성 줄을 누르면 그 묶음으로 · 검색 = 곡목·작곡가 (초성만 써도 돼요: ㄴㄱ → 나 같은…)
- * 줄마다: 곡목 · 작곡가 · 마디 수 · 고친 날짜 · ⋯ (열기 · 이름 바꾸기 · 복사하기 · 휴지통으로) · 줄을 누르면 열기 */
+ * 줄마다: 곡목 · 작곡가 · 마디 수 · 고친 날짜 · ⋯ (열기 · 이름 바꾸기 · 복사하기 · 순서 바꾸기(악보집) · 휴지통으로) · 줄을 누르면 열기 */
 const CHO = ['ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
 const CHO_BASE = { 'ㄲ': 'ㄱ', 'ㄸ': 'ㄷ', 'ㅃ': 'ㅂ', 'ㅆ': 'ㅅ', 'ㅉ': 'ㅈ' };
 const LIB_INDEX = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ', 'A', '#'];
@@ -4034,6 +4105,8 @@ function libGroupOf(name) {
   return '#';
 }
 /** 검색: 곡목·작곡가에 들어 있거나, 초성만 쓴 검색어가 곡목 초성과 맞으면 */
+/** 내 악보함 줄이 악보집(합친 악보)인지: 작곡가 칸이 "악보집 · ○곡" */
+const libIsBook = it => /^(악보집|Songbook|楽譜集) · /.test(it.composer || '');
 function libMatch(it, q) {
   if (!q) return true;
   const qq = q.replace(/\s+/g, '').toLowerCase();
@@ -4146,7 +4219,7 @@ async function libraryDialog(fromSync) {
     const menu = (btn, it) => {
       closeMenu();
       const m = document.createElement('div'); m.className = 'lc-menu';
-      m.innerHTML = `<button data-a="open">📂 ${LG('열기', 'Open', '開く')}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="dup">⧉ ${LG('복사하기', 'Duplicate', '複製')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
+      m.innerHTML = `<button data-a="open">📂 ${LG('열기', 'Open', '開く')}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="dup">⧉ ${LG('복사하기', 'Duplicate', '複製')}</button><button data-a="ord">↕ ${libIsBook(it) ? LG('악보 순서 바꾸기', 'Reorder songs', '曲の順番') : LG('다른 악보와 합치기', 'Merge with others', '他の楽譜と結合')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
       md.appendChild(m);
       const r = btn.getBoundingClientRect(), mr = md.getBoundingClientRect();
       m.style.top = (r.bottom - mr.top + md.scrollTop + 2) + 'px'; m.style.right = (mr.right - r.right) + 'px';
@@ -4155,6 +4228,7 @@ async function libraryDialog(fromSync) {
         const a = e.target.closest('[data-a]'); if (!a) return;
         closeMenu();
         if (a.dataset.a === 'open') return open(it);
+        if (a.dataset.a === 'ord') return libReorder(it);
         if (a.dataset.a === 'ren') return askText(LG('악보 이름', 'Score name', '楽譜の名前'), '', it.name, async v => { v = v.trim(); if (!v) return; await Lib.rename(it.id, v); libraryDialog(); });
         if (a.dataset.a === 'dup') {
           // 이름: "곡목 (사본)" · 이미 있으면 (사본 2), (사본 3) …
@@ -5864,31 +5938,34 @@ function mergePiecesOf(o, title, from, cur) {
   const s = fixIds(JSON.parse(JSON.stringify(o))); delete s._bk;
   return [{ s, title: s.title || title, from, cur }];
 }
-function mergeDialog(initial) {
+/** edit = { id, name, bookId } → 내 악보함의 악보집을 그 자리에서 고쳐요 (순서 바꾸기 · 곡 빼기 · 다른 악보 넣기 → 저장) */
+function mergeDialog(initial, edit) {
   const keyName = k => k ? KEY_NAMES[k].split(' / ')[0] + LG('장조', ' major', '長調') : LG('다장조', 'C major', 'ハ長調');
   const pieces = initial || [];
   const curPieces = () => mergePiecesOf(docOut(), docTitle() || LG('지금 악보', 'Current score', '現在の楽譜'), LG('지금 악보', 'current', '現在'), true);
   if (!initial && !App.blank) pieces.push(...curPieces());
-  let libOpen = false, libItems = null;
+  let libOpen = false, libItems = null, libQ = '';
+  const minN = edit ? 1 : 2;
   const draw = md => {
     const list = $('#mgList', md);
     list.innerHTML = pieces.length ? pieces.map((p, i) => `<li class="mg-item" data-i="${i}">
       <span class="mg-no">${i + 1}</span>
       <div class="mg-main"><b data-notr>${esc(p.title)}</b><span class="muted small" data-notr>${p.s.measures.length}${LG('마디', ' meas.', '小節')} · ${LG(`오선 ${staffCount(p.s)}`, `${staffCount(p.s)} staff`, `五線${staffCount(p.s)}`)} · ${p.s.time.num}/${p.s.time.den} · ${keyName(p.s.key)} · ${esc(p.from)}</span></div>
       <button class="btn icon" data-mup title="${LG('위로', 'Up', '上へ')}"${i === 0 ? ' disabled' : ''}>▲</button><button class="btn icon" data-mdn title="${LG('아래로', 'Down', '下へ')}"${i === pieces.length - 1 ? ' disabled' : ''}>▼</button><button class="btn icon" data-mdel title="${LG('빼기', 'Remove', '外す')}">✕</button></li>`).join('')
-      : `<li class="muted mg-empty">${LG('아래에서 합칠 악보를 넣어 주세요 (2개 이상)', 'Add scores to merge below (2 or more)', '下から結合する楽譜を追加 (2つ以上)')}</li>`;
-    $('#mgGo', md).disabled = pieces.length < 2;
-    $('#mgCur', md).hidden = App.blank || pieces.some(p => p.cur);
+      : `<li class="muted mg-empty">${edit ? LG('아래에서 넣을 악보를 골라 주세요 (1개 이상)', 'Add at least one score below', '下から楽譜を追加 (1つ以上)') : LG('아래에서 합칠 악보를 넣어 주세요 (2개 이상)', 'Add scores to merge below (2 or more)', '下から結合する楽譜を追加 (2つ以上)')}</li>`;
+    $('#mgGo', md).disabled = pieces.length < minN;
+    $('#mgCur', md).hidden = App.blank || pieces.some(p => p.cur) || !!(edit && App.libId === edit.id);
     const tot = pieces.reduce((a, p) => a + p.s.measures.length, 0);
     $('#mgSum', md).textContent = pieces.length ? LG(`${pieces.length}곡 · 모두 ${tot}마디`, `${pieces.length} scores · ${tot} measures`, `${pieces.length}曲 · 計${tot}小節`) : '';
     const lb = $('#mgLib', md);
     lb.hidden = !libOpen;
-    if (libOpen) lb.innerHTML = !libItems ? `<div class="muted small">${LG('불러오는 중…', 'Loading…', '読み込み中…')}</div>`
-      : libItems.length ? libItems.map(it => `<div class="mg-lib-row"><span data-notr>${esc(it.name)}</span><span class="muted small">${it.measures}${LG('마디', ' meas.', '小節')}</span><button class="btn" data-ladd="${esc(it.id)}">＋ ${LG('넣기', 'Add', '追加')}</button></div>`).join('')
-      : `<div class="muted small">${LG('내 악보함이 비어 있어요', 'My scores is empty', 'マイ楽譜は空です')}</div>`;
+    const vis = libItems ? libItems.filter(it => !(edit && it.id === edit.id) && libMatch(it, libQ)) : null;
+    if (libOpen) $('#mgLibRows', md).innerHTML = !libItems ? `<div class="muted small">${LG('불러오는 중…', 'Loading…', '読み込み中…')}</div>`
+      : vis.length ? vis.map(it => `<div class="mg-lib-row"><span data-notr>${esc(it.name)}</span><span class="muted small">${it.measures}${LG('마디', ' meas.', '小節')}</span><button class="btn" data-ladd="${esc(it.id)}">＋ ${LG('넣기', 'Add', '追加')}</button></div>`).join('')
+      : `<div class="muted small">${libItems.length && libQ ? LG(`"${esc(libQ)}"에 맞는 악보가 없어요`, `No scores match "${esc(libQ)}"`, `「${esc(libQ)}」に合う楽譜はありません`) : LG('내 악보함이 비어 있어요', 'My scores is empty', 'マイ楽譜は空です')}</div>`;
   };
-  modal(`<h2>${LG('악보 합치기 · 순서 바꾸기', 'Merge scores · reorder', '楽譜の結合 · 順番')}</h2>
-    <p class="muted small">${LG('PDF 합치듯 위에서부터 차례로 한 파일에 담아요 · 곡마다 새 페이지에서 시작하고, 오선 수·악기가 달라도 돼요 · ▲▼ = 순서 바꾸기 · 원래 악보는 그대로예요 (Ctrl+Z 로 되돌리기)', 'Like joining PDFs: the scores go into one file top to bottom · each song starts on a new page, and staves or instruments may differ · ▲▼ = reorder · the originals are not changed (Ctrl+Z to undo)', 'PDFを結合するように上から順に1つのファイルにまとめます · 曲ごとに新しいページから始まり、五線の数や楽器が違ってもOK · ▲▼ = 順番 · 元の楽譜はそのまま')}</p>
+  modal(`<h2>${edit ? `↕ ${LG('순서 바꾸기 · 곡 넣기/빼기', 'Reorder · add/remove songs', '順番 · 曲の追加/削除')}` : LG('악보 합치기 · 순서 바꾸기', 'Merge scores · reorder', '楽譜の結合 · 順番')}</h2>
+    ${edit ? `<p class="muted small">${LG('▲▼ = 순서 바꾸기 · ✕ = 이 악보집에서 빼기 · ＋ = 내 악보함이나 내 파일에서 다른 악보 넣기 · "저장"을 누르면 내 악보함의 이 악보집이 바뀌어요 (빼낸 곡의 원래 악보는 그대로예요)', '▲▼ = reorder · ✕ = remove from this songbook · ＋ = add from My scores or a file · "Save" updates this songbook in My scores (the original scores are not changed)', '▲▼ = 順番 · ✕ = この楽譜集から外す · ＋ = マイ楽譜やファイルから追加 · 「保存」でマイ楽譜のこの楽譜集を更新')}</p>` : `<p class="muted small">${LG('PDF 합치듯 위에서부터 차례로 한 파일에 담아요 · 곡마다 새 페이지에서 시작하고, 오선 수·악기가 달라도 돼요 · ▲▼ = 순서 바꾸기 · 원래 악보는 그대로예요 (Ctrl+Z 로 되돌리기)', 'Like joining PDFs: the scores go into one file top to bottom · each song starts on a new page, and staves or instruments may differ · ▲▼ = reorder · the originals are not changed (Ctrl+Z to undo)', 'PDFを結合するように上から順に1つのファイルにまとめます · 曲ごとに新しいページから始まり、五線の数や楽器が違ってもOK · ▲▼ = 順番 · 元の楽譜はそのまま')}</p>`}
     <ol class="mg-list" id="mgList"></ol>
     <div class="mg-add">
       <button class="btn" id="mgCur">＋ ${LG('지금 악보', 'Current score', '現在の楽譜')}</button>
@@ -5896,10 +5973,12 @@ function mergeDialog(initial) {
       <button class="btn" id="mgFromFile">＋ ${LG('파일에서…', 'From a file…', 'ファイルから…')}</button>
       <span class="grow"></span><span class="muted small" id="mgSum"></span>
     </div>
-    <div class="mg-lib" id="mgLib" hidden></div>
-    <label class="fld">${LG('합친 악보 제목', 'Merged score title', '結合後のタイトル')}<input class="inp" id="mgTitle" placeholder="${LG('비우면 곡 제목을 이어서', 'Empty = titles joined', '空 = 曲名をつなげる')}"></label>
-    <div class="modal-btns"><button class="btn" data-close>${LG('취소', 'Cancel', 'キャンセル')}</button><button class="btn primary" id="mgGo">${LG('합치기', 'Merge', '結合')}</button></div>`, md => {
+    <div class="mg-lib" id="mgLib" hidden><input class="inp mg-lib-q" id="mgLibQ" placeholder="🔍 ${LG('곡목 · 작곡가 검색 (초성도 돼요: ㄴㄱ)', 'Search title · composer', '曲名・作曲者で検索')}" spellcheck="false"><div id="mgLibRows"></div></div>
+    <label class="fld">${edit ? LG('악보집 제목', 'Songbook title', '楽譜集のタイトル') : LG('합친 악보 제목', 'Merged score title', '結合後のタイトル')}<input class="inp" id="mgTitle" placeholder="${LG('비우면 곡 제목을 이어서', 'Empty = titles joined', '空 = 曲名をつなげる')}" value="${edit ? esc(edit.name || '') : ''}"></label>
+    <div class="modal-btns">${edit ? `<button class="btn" id="mgBack">← ${LG('내 악보함', 'My scores', 'マイ楽譜')}</button>` : `<button class="btn" data-close>${LG('취소', 'Cancel', 'キャンセル')}</button>`}<button class="btn primary" id="mgGo">${edit ? LG('저장', 'Save', '保存') : LG('합치기', 'Merge', '結合')}</button></div>`, md => {
     draw(md);
+    if (edit) $('#mgBack', md).addEventListener('click', () => libraryDialog());
+    $('#mgLibQ', md).addEventListener('input', e => { libQ = e.target.value; draw(md); });
     $('#mgList', md).addEventListener('click', e => {
       const li = e.target.closest('.mg-item'); if (!li) return;
       const i = +li.dataset.i;
@@ -5917,7 +5996,12 @@ function mergeDialog(initial) {
     $('#mgLib', md).addEventListener('click', async e => {
       const b = e.target.closest('[data-ladd]'); if (!b) return;
       const it = libItems.find(x => x.id === b.dataset.ladd); b.disabled = true;
-      try { pieces.push(...mergePiecesOf(await Lib.load(it.id), it.name, LG('내 악보함', 'My scores', 'マイ楽譜'))); draw(md); }
+      try {
+        const add = mergePiecesOf(await Lib.load(it.id), it.name, LG('내 악보함', 'My scores', 'マイ楽譜'));
+        pieces.push(...add); draw(md); b.disabled = false;
+        const ol = $('#mgList', md); ol.scrollTop = ol.scrollHeight;
+        toast(LG(`넣었어요 — ${it.name} (${pieces.length}번째)`, `Added — ${it.name} (#${pieces.length})`, `追加しました — ${it.name}`), 1800);
+      }
       catch (err) { console.error(err); toast(LG('열 수 없어요: ', 'Cannot open: ', '開けません: ') + err.message, 4000); b.disabled = false; }
     });
     $('#mgFromFile', md).addEventListener('click', async () => {
@@ -5931,8 +6015,9 @@ function mergeDialog(initial) {
       inp.addEventListener('change', async () => { for (const f of inp.files) await add(f); });
       inp.click();
     });
-    $('#mgGo', md).addEventListener('click', () => {
+    $('#mgGo', md).addEventListener('click', async () => {
       const title = $('#mgTitle', md).value.trim() || pieces.map(p => p.title).join(' + ');
+      if (edit) return mergeSaveEdit(edit, pieces, title, $('#mgGo', md));
       let s;
       try { s = makeBook(pieces.map(p => Object.assign(p.s, { title: p.s.title || p.title })), title); }
       catch (err) { console.error(err); toast(err.message, 5200); return; }
@@ -5944,6 +6029,39 @@ function mergeDialog(initial) {
       toast(LG(`합쳤어요 — ${pieces.length}곡 · 곡마다 새 페이지에서 시작해요 · 다른 곡 페이지를 누르면 그 곡을 고쳐요 · 파일 → 내 악보함에 저장으로 보관해요`, `Merged — ${pieces.length} songs · each starts on a new page · click a song's page to edit it · save it with File → Save to My scores`, `結合しました — ${pieces.length}曲 · 曲ごとに新しいページから · ページをクリックでその曲を編集`), 6000);
     });
   }, 'merge-modal');
+}
+/** 내 악보함의 악보집을 새 순서로 저장 (같은 자리에 덮어써요) · 지금 열려 있으면 화면도 새 순서로 */
+async function mergeSaveEdit(edit, pieces, title, btn) {
+  const songs = pieces.map(p => { const c = JSON.parse(JSON.stringify(p.s)); c.title = c.title || p.title; delete c._bk; return c; });
+  const doc = { bflatBook: 1, id: edit.bookId || Math.random().toString(16).slice(2, 12), title, cur: 0, songs };
+  if (btn) btn.disabled = true;
+  try {
+    const r = await Lib.save(doc, edit.id);
+    if (!r || r.error) {
+      toast(r && r.error === 'full' ? LG(`내 악보함이 꽉 찼어요 (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · 안 쓰는 악보를 지워 주세요`, `My scores is full (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · delete unused scores`, `マイ楽譜がいっぱいです`) : LG('저장하지 못했어요', 'Could not save', '保存できませんでした'), 4200);
+      if (btn) btn.disabled = false; return;
+    }
+    // 지금 이 악보집을 열어 둔 상태면 화면도 새 순서로 (Ctrl+Z = 바꾸기 전으로)
+    if (App.libId === edit.id && !App.blank) {
+      stopPlay(); History.push(App.s);
+      App.s = docIn(JSON.parse(JSON.stringify(doc))); App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0;
+      if (Native()) Native().set_title(title);
+      buildSubbar(); changed();
+    }
+    toast(LG(`저장했어요 — ${title} · ${songs.length}곡`, `Saved — ${title} · ${songs.length} songs`, `保存しました — ${title} · ${songs.length}曲`), 3200);
+    libraryDialog();
+  } catch (e) { console.error(e); toast(LG('저장하지 못했어요: ', 'Could not save: ', '保存できませんでした: ') + e.message, 4000); if (btn) btn.disabled = false; }
+}
+/** 내 악보함 ⋯ → 순서 바꾸기: 악보집이면 그 곡들을 합치기 창에 (지금 열려 있으면 고친 내용까지) · 한 곡이면 그 곡으로 새로 합치기 */
+async function libReorder(it) {
+  try {
+    const open = App.libId === it.id && !App.blank;
+    const src = open ? docOut() : await Lib.load(it.id);
+    if (!isBookDoc(src)) return mergeDialog(mergePiecesOf(src, it.name, LG('내 악보함', 'My scores', 'マイ楽譜')));
+    const pcs = mergePiecesOf(src, it.name, '');
+    pcs.forEach((p, k) => { p.from = LG(`원래 ${k + 1}번`, `was #${k + 1}`, `元 ${k + 1}番`); });
+    mergeDialog(pcs, { id: it.id, name: src.title || it.name, bookId: src.id });
+  } catch (e) { console.error(e); toast(LG('열 수 없어요: ', 'Cannot open: ', '開けません: ') + e.message, 4000); }
 }
 function exportMenu(x, y) {
   popMenu(x, y, [{ v: 'xml', html: '<b>MusicXML</b> <span class="muted">MuseScore·Sibelius 등에서 이어서</span>' }, { v: 'mid', html: '<b>MIDI</b> <span class="muted">도돌이표를 펼친 연주 순서</span>' }, { v: 'wav', html: '<b>오디오 WAV</b>' }, { v: 'pdf', html: '<b>PDF</b> <span class="muted">인쇄 창에서 "PDF로 저장"</span>' }, { v: 'json', html: '<b>BFlat 파일</b> (.bflat)' }], async v => {
@@ -6122,7 +6240,7 @@ function keyHarm(e) {
   if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); return harmNav(k === 'ArrowLeft' ? -1 : 1, e.ctrlKey); }
   if (k === 'Enter') { e.preventDefault(); return harmNav(e.shiftKey ? -1 : 1, e.ctrlKey); }
   if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); return harmDelete(); }
-  if (k === 'Insert') { e.preventDefault(); return harmAddTone(); }
+  if (k === 'Insert') { e.preventDefault(); return harmAddTone(e.shiftKey ? 1 : -1); }
   if (digit === '0') { e.preventDefault(); return harmRest(); }
   // 그 밖의 음표 단축키(셋잇단 등)는 멜로디를 바꾸니까 막아요
   if (/^[tTnNsS+]$/.test(k) || code === 'CapsLock') { e.preventDefault(); toast('화음 탭에서는 멜로디가 잠겨 있어요 · Esc 로 끝낸 다음 고쳐요'); }
@@ -6224,8 +6342,13 @@ function onAction(act, btn, e) {
     case 'hp': return addHairpin(btn.dataset.hp);
     case 'multiRest': return multiRestDialog();
     case 'harmDone': return leaveHarm();
+    case 'harmAddDown': return harmAddTone(-1);
+    case 'harmAddUp': return harmAddTone(1);
+    case 'harmDelTone': return harmDelTone();
+    case 'harmN': App.settings.harmStack = +btn.dataset.n; saveSettings(); $$('.harm-n .btn').forEach(b => b.classList.toggle('on', +b.dataset.n === harmStackN()));
+      toast(LG(`새 화음 음을 넣으면 ${harmStackN()}음씩 쌓아요 (3도씩 아래로)`, `New harmony notes get ${harmStackN()} tone(s), in 3rds downward`, `新しい和音は${harmStackN()}音ずつ (3度ずつ下へ)`)); return;
     case 'harmRest': return harmRest();
-    case 'harmAdd': return harmAddTone();
+    case 'harmAdd': return harmAddTone(-1);
     case 'harmStack': return harmStackDialog();
     case 'grace': return toggleGrace();
     case 'slurTool': return slurTool();
@@ -6250,7 +6373,7 @@ function onAction(act, btn, e) {
     case 'lineBefore': return addLine(false);
     case 'lineAfter': return addLine(true);
     case 'lineDel': return deleteLine();
-    case 'widthEdit': App.widthEdit = !App.widthEdit; if (!App.widthEdit) App.selBar = null; else toast('파란 마디선을 끌어 폭을 바꿔요 · Esc = 끝'); render(); return;
+    case 'widthEdit': App.widthEdit = !App.widthEdit; if (!App.widthEdit) App.selBar = null; else toast(isTouchUI() ? LG('파란 마디선을 손가락으로 눌러 옆으로 끌면 폭이 바뀌어요 · 다시 누르면 끝', 'Touch a blue bar line and drag sideways to change widths · tap again to finish', '青い小節線を指で横に動かすと幅が変わります') : LG('파란 마디선을 끌어 폭을 바꿔요 · ← → 로 조금씩 · Esc = 끝', 'Drag a blue bar line to change widths · ← → to nudge · Esc = done', '青い小節線をドラッグして幅を変更 · Esc = 終了'), 4200); render(); return;
     case 'widthSame': return widthSame();
     case 'widthAuto': return widthAuto();
     case 'nextBad': case 'nextEmpty': {
@@ -6311,6 +6434,8 @@ function init() {
   pages.addEventListener('touchend', onTapEnd, { passive: false });
   // 터치(손가락·S펜): 고른 이음줄을 끌어서 옮기기
   pages.addEventListener('touchstart', onSlurTouchStart, { passive: false });
+  // 터치: 마디 편집 → 직접 수정에서 파란 마디선을 손가락으로 끌기
+  pages.addEventListener('touchstart', onWidthTouchStart, { passive: false });
   document.addEventListener('keydown', onKey);
   // 인터넷 주소로 연 웹앱(아이폰 Safari 등): 인터넷이 없어도 열리게 (PC 프로그램·안드로이드 앱 안에서는 안 써요)
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.AndroidBridge && !/^(localhost|127\.|bflat\.app$)/.test(location.hostname)) {

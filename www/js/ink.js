@@ -24,7 +24,7 @@ const Ink = {
     pens.staff = Object.assign({ size: 2, color: '#222222', alpha: 100 }, (c.pens || {}).staff || {});   // 손그림 오선 도장
     this.cfg = { tool: c.tool || 'pen', pens, recent: Array.isArray(c.recent) && c.recent.length ? c.recent.slice(0, 4) : ['#222222', '#e53935', '#1e88e5', '#ffd400'],
       custom: Array.isArray(c.custom) ? c.custom.slice(0, 12) : [],   // 팔레트로 직접 만든 색
-      fit: !!c.fit, straight: !!c.straight, shape: c.shape !== false, show: c.show !== false, eraser: c.eraser || 2 };
+      fit: !!c.fit, straight: !!c.straight, shape: c.shape !== false, circleFix: !!c.circleFix, circleSize: +c.circleSize || 3, show: c.show !== false, eraser: c.eraser || 2 };
   },
   save() { try { localStorage.setItem('bflat.ink', JSON.stringify(this.cfg)); } catch (e) { } },
   pen() { return this.cfg.pens[this.cfg.tool] || this.cfg.pens.pen; },
@@ -161,8 +161,8 @@ const Ink = {
     sc.addEventListener('touchmove', e => this.tMove(e), { capture: true, passive: false });
     sc.addEventListener('touchend', e => this.tEnd(e), { capture: true, passive: true });
     sc.addEventListener('touchcancel', e => this.tEnd(e), { capture: true, passive: true });
-    // 아이패드 사파리: 쓰기 모드에서 브라우저 자체 확대(화면 전체)는 막고 악보만 확대해요
-    ['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => { if (App.ink) e.preventDefault(); }, { passive: false }));
+    // 아이패드 사파리: 브라우저 자체 확대(화면 전체 · 단추·상자까지)는 막고 악보만 확대해요 (쓰기 모드 · 휴대폰·태블릿 모두)
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => { if (App.ink || isTouchUI()) e.preventDefault(); }, { passive: false }));
     // 터치는 passive (평소 스크롤이 느려지지 않게) — 쓰기 모드의 화면 고정은 CSS touch-action: none 이 해요
     ['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu'].forEach(t => sc.addEventListener(t, block, { capture: true }));
     ['touchstart', 'touchend', 'touchmove'].forEach(t => sc.addEventListener(t, block, { capture: true, passive: true }));
@@ -217,12 +217,13 @@ const Ink = {
    * 손가락 가운데에 있던 악보 자리가 그대로 손가락 아래에 오게 스크롤을 맞춰요 */
   /** 손가락 터치만 (애플 펜슬 = stylus 는 빼요) */
   fingers(e) { return [...e.touches].filter(t => t.touchType !== 'stylus'); },
+  /* 쓰기 모드가 아니어도 휴대폰·태블릿이면 두 손가락 = 악보만 확대·축소 (위 막대·상자는 그대로) */
   tStart(e) {
-    if (!App.ink) return;
-    if (e.target.closest && e.target.closest('.bpage, .bhead')) return;
+    if (!App.ink && !isTouchUI()) return;
+    if (App.ink && e.target.closest && e.target.closest('.bpage, .bhead')) return;
     const f = this.fingers(e);
     if (f.length < 2) return;
-    if (this.penDown) return;   // 펜으로 쓰는 중 손바닥 닿음 = 무시
+    if (App.ink && this.penDown) return;   // 펜으로 쓰는 중 손바닥 닿음 = 무시
     if (e.cancelable) e.preventDefault();
     if (this.cur && this.cur.touch) this.cancel();   // 한 손가락으로 쓰던 획은 취소
     this.touches.clear(); f.slice(0, 2).forEach(t => this.touches.set(t.identifier, { x: t.clientX, y: t.clientY }));
@@ -233,7 +234,7 @@ const Ink = {
     }
   },
   tMove(e) {
-    if (!App.ink || !this.pan) return;
+    if (!this.pan || (!App.ink && !isTouchUI())) return;
     if (e.cancelable) e.preventDefault();
     if (this.pan.done || this.pan.hold) return;
     [...e.touches].forEach(t => { if (this.touches.has(t.identifier)) this.touches.set(t.identifier, { x: t.clientX, y: t.clientY }); });
@@ -355,8 +356,9 @@ const Ink = {
   },
 
   /* ---------- 손그림 오선 (깔끔 손그림) ----------
-   * 누른 자리 = 가운데 줄 · 줄 간격 = 악보 오선과 같아요 · 다섯 줄 + 왼쪽 세로줄이 한 묶음(g) → 지우개는 묶음째 지워요
-   * 자 없이 그은 듯: 줄마다 끝이 조금씩 다르고, 다 같이 살짝 기울고, 아주 조금 휘어요 (seed 로 끄는 동안 모양이 안 바뀌어요) */
+   * 누른 자리 = 가운데 줄 · 줄 간격 = 악보 오선과 같아요 · 다섯 줄 + 양쪽 세로줄이 한 묶음(g) → 지우개는 묶음째 지워요
+   * 자 없이 그은 듯: 다 같이 살짝 기울고, 줄마다 아주 조금 휘어요 (seed 로 끄는 동안 모양이 안 바뀌어요)
+   * 다섯 줄은 양쪽 세로줄에서 딱 맞게 시작하고 끝나요 (옆으로 삐져나오지 않게) */
   STAFF_LEN: 300,
   staffLines(sf, z) {
     const SP = L.SP;
@@ -366,17 +368,20 @@ const Ink = {
     if (x1 < x0) { const t = x0; x0 = x1; x1 = t; }
     let n = sf.seed; const r = () => { n = (n * 16807) % 2147483647; return n / 2147483647 - 0.5; };
     const len = x1 - x0, tilt = r() * Math.min(2.4, len * 0.01), bow = r() * Math.min(1.6, len * 0.006), top = sf.y - 2 * SP, out = [];
+    // 세로줄 자리 (위 → 아래로 살짝 기울어요) · 줄마다 그 세로줄 위의 점에서 시작하고 끝나요
+    const lx = x0 + 0.6 + r() * 0.6, leanL = r() * 0.8, rx = x1 + r() * 1.6, leanR = r() * 0.8;
+    const L0 = [], R0 = [];
     for (let i = 0; i < 5; i++) {
-      const y = top + i * SP + r() * 0.5, a = x0 + r() * 2.4, b = x1 + r() * 3.2;
+      const y = top + i * SP + r() * 0.5, a = lx + leanL * i / 4, b = rx + leanR * i / 4;
       const tl = tilt + r() * 0.5, bw = bow + r() * 0.5, pts = [];
-      for (let k = 0; k <= 14; k++) {   // 2차 곡선 (가운데가 bw 만큼 휘어요)
+      for (let k = 0; k <= 14; k++) {   // 2차 곡선 (가운데가 bw 만큼 휘어요) · 양 끝은 흔들지 않아요 (세로줄에 딱)
         const t = k / 14, x = a + (b - a) * t;
-        pts.push({ x, y: y + tl * t + bw * 4 * t * (1 - t) + r() * 0.12, f: 0.5 });
+        pts.push({ x, y: y + tl * t + bw * 4 * t * (1 - t) + (k && k < 14 ? r() * 0.12 : 0), f: 0.5 });
       }
       out.push(pts);
+      L0.push(Object.assign({}, pts[0])); R0.push(Object.assign({}, pts[14]));
     }
-    const bx = x0 + 0.6 + r() * 0.6, lean = r() * 0.8;
-    out.push([0, 1, 2, 3].map(k => ({ x: bx + lean * k / 3, y: top - 0.4 + (4 * SP + 0.8) * k / 3, f: 0.5 })));
+    out.push(L0, R0);   // 왼쪽 · 오른쪽 세로줄 = 첫째 줄 끝 ~ 다섯째 줄 끝
     return out;
   },
   finishStaff(c) {
@@ -409,6 +414,11 @@ const Ink = {
     if (this.cur !== c || c.shape) return;
     const sh = this.shapeOf(c.pts, c.z); if (!sh) return;
     sh.hold = c.stillPt || c.pts[c.pts.length - 1];
+    // 동그라미 크기 고정: 그린 크기와 상관없이 늘 정한 크기의 동그라미로 (그린 자리 가운데에)
+    if (sh.k !== 'line' && this.cfg.circleFix) {
+      const r = this.cfg.circleSize * L.SP / 2, A = c.pts[0];
+      Object.assign(sh, { k: 'circle', a: r, b: r, ang: 0, rot: 0, s: 1, t0: Math.atan2(A.y - sh.cy, A.x - sh.cx), fixed: true });
+    }
     c.shape = sh; c.spts = this.shapePts(sh);
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { }
     this.draw();
@@ -417,6 +427,7 @@ const Ink = {
   reshape(c, p) {
     const sh = c.shape;
     if (sh.k === 'line') { sh.b = this.hv(sh.a, p, c.z); }
+    else if (sh.fixed) return;   // 크기 고정 동그라미는 끌어도 크기가 그대로예요
     else {
       const h = sh.hold, d0 = Math.hypot(h.x - sh.cx, h.y - sh.cy), d1 = Math.hypot(p.x - sh.cx, p.y - sh.cy);
       if (d0 * c.z < 8) return;
@@ -700,6 +711,14 @@ const Ink = {
     const st = { t: tool, c: pn.color, w: this.width(tool, pn.size) * 1.1, a: pn.alpha / 100, p: pts };
     return `<svg viewBox="0 0 280 60" width="100%" height="60">${tool === 'pencil' ? this.grainDefs('igPrev') : ''}${this.strokeSvg(st, 0, 0, 'igPrev')}</svg>`;
   },
+  /** 동그라미 크기 미리 보기: 오선 위 음표에 그 크기의 동그라미 (악보와 같은 비율) */
+  circlePreview() {
+    const sp = 6, d = this.cfg.circleSize * sp, cy = 30, top = cy - 2 * sp;
+    const lines = [0, 1, 2, 3, 4].map(i => `<line x1="10" x2="270" y1="${top + i * sp}" y2="${top + i * sp}" stroke="#999" stroke-width="1"/>`).join('');
+    const note = `<ellipse cx="140" cy="${cy}" rx="3.6" ry="2.8" transform="rotate(-20 140 ${cy})" fill="#555"/><line x1="143.3" x2="143.3" y1="${cy - 1}" y2="${cy - 21}" stroke="#555" stroke-width="1"/>`;
+    const pn = this.pen();
+    return `<svg viewBox="0 0 280 60" width="100%" height="60">${lines}${note}<circle cx="140" cy="${cy}" r="${(d / 2).toFixed(1)}" fill="none" stroke="${esc(pn.color)}" stroke-opacity="${pn.alpha / 100}" stroke-width="1.6"/></svg>`;
+  },
   openPop() {
     this.closePop();
     const cf = this.cfg, tool = cf.tool, er = tool === 'eraser', pn = er ? null : this.pen();
@@ -716,6 +735,9 @@ const Ink = {
       <div class="ink-pal">${INK_PALETTE.concat(cf.custom.filter(c => !INK_PALETTE.includes(c.toLowerCase()))).map(c => `<button class="ink-dot${pn.color.toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-ip-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<button class="ink-dot ink-any" data-ip="pick" title="${esc(LG('색 추가 — 팔레트', 'Add a color — palette', '色を追加 — パレット'))}" aria-label="${esc(LG('색 추가', 'Add a color', '色を追加'))}">＋</button></div>`}
       ${tg('ipFit', cf.fit, LG('글자 크기에 맞춰 두께 조절', 'Match thickness to zoom', '文字サイズに合わせて太さ調整'), LG('켜면 화면을 크게 키울수록 가늘게 써져요 (작은 글씨용)', 'When on, lines get thinner as you zoom in (for small writing)', 'オンにすると拡大するほど細く書けます'))}
       ${tg('ipShape', cf.shape, LG('꾹 누르면 반듯하게', 'Hold to snap shapes', '長押しできれいな図形に'), LG('선·동그라미를 그리고 떼지 말고 잠깐 멈추면 곧은 선·동그라미로 바뀌어요', 'Draw a line or circle and pause without lifting — it snaps to a straight line or perfect circle', '線や円を描いて離さずに少し止めると、まっすぐな線・きれいな円になります'))}
+      ${tg('ipCircFix', cf.circleFix, LG('동그라미 크기 고정', 'Fixed circle size', '円の大きさを固定'), LG('꾹 눌러 반듯하게 만든 동그라미가 늘 아래 크기로 돼요 (음표 여러 개에 똑같은 동그라미)', 'Snapped circles always get the size below (same circle on many notes)', 'きれいにした円がいつも下の大きさになります'))}
+      <div class="ink-row2 ink-circ"${cf.circleFix ? '' : ' hidden'}><span>${LG('동그라미 크기', 'Circle size', '円の大きさ')}</span><button class="ink-pm" data-ip="cs-">−</button><input type="range" id="ipCirc" min="1" max="10" step="0.5" value="${cf.circleSize}"><button class="ink-pm" data-ip="cs+">＋</button><output id="ipCircV">${cf.circleSize}</output></div>
+      <div class="ink-circ-prev"${cf.circleFix ? '' : ' hidden'}>${this.circlePreview()}</div>
       ${tg('ipStraight', cf.straight, LG('직선 자동 보정', 'Auto-straighten lines', '直線の自動補正'), LG('거의 곧게 그은 선을 곧은 선으로', 'Nearly straight strokes become straight lines', 'ほぼまっすぐな線を直線に'))}
       ${tg('ipShow', cf.show, LG('손글씨 보이기', 'Show handwriting', '手書きを表示'), LG('끄면 화면·인쇄에서 손글씨를 숨겨요 (지우지는 않아요)', 'When off, handwriting is hidden on screen and in print (not deleted)', 'オフで画面・印刷から隠します (消えません)'))}
       <button class="btn ink-clear" data-ip="clear">${LG('이 곡 손글씨 모두 지우기', 'Clear all handwriting in this song', 'この曲の手書きをすべて消す')}</button>`;
@@ -727,6 +749,14 @@ const Ink = {
     $('#ipFit', el).addEventListener('change', e => { cf.fit = e.target.checked; this.save(); });
     $('#ipStraight', el).addEventListener('change', e => { cf.straight = e.target.checked; this.save(); });
     $('#ipShape', el).addEventListener('change', e => { cf.shape = e.target.checked; this.save(); });
+    const circUpd = () => { $('#ipCircV', el).textContent = cf.circleSize; $('#ipCirc', el).value = cf.circleSize; $('.ink-circ-prev', el).innerHTML = this.circlePreview(); };
+    $('#ipCircFix', el).addEventListener('change', e => {
+      cf.circleFix = e.target.checked;
+      if (cf.circleFix && !cf.shape) { cf.shape = true; $('#ipShape', el).checked = true; }   // 고정은 "꾹 누르면 반듯하게"가 켜져 있어야 돼요
+      $$('.ink-circ, .ink-circ-prev', el).forEach(x => { x.hidden = !cf.circleFix; });
+      this.save();
+    });
+    $('#ipCirc', el).addEventListener('input', e => { cf.circleSize = +e.target.value; this.save(); circUpd(); });
     $('#ipShow', el).addEventListener('change', e => { cf.show = e.target.checked; this.save(); this.paint(); });
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-ip], [data-ip-color]'); if (!b) return;
@@ -735,6 +765,11 @@ const Ink = {
       if (a === 'close') return this.closePop();
       if (a === 'pick') return this.openPicker();
       if (a === 'clear') { this.clearAll(); return; }
+      if (a === 'cs-' || a === 'cs+') {
+        this.cfg.circleSize = Math.max(1, Math.min(10, this.cfg.circleSize + (a === 'cs+' ? 0.5 : -0.5))); this.save();
+        $('#ipCircV', el).textContent = this.cfg.circleSize; $('#ipCirc', el).value = this.cfg.circleSize; $('.ink-circ-prev', el).innerHTML = this.circlePreview();
+        return;
+      }
       if (a === 'sz-' || a === 'sz+') { pn2.size = Math.max(1, Math.min(10, pn2.size + (a === 'sz+' ? 1 : -1))); }
       if (a === 'al-' || a === 'al+') { pn2.alpha = Math.max(10, Math.min(100, pn2.alpha + (a === 'al+' ? 5 : -5))); }
       this.save(); this.buildBar(); this.openPop();

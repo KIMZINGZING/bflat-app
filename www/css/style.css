@@ -72,6 +72,7 @@ select.btn { padding: 5px 8px; }
 .sep { width: 1px; height: 24px; background: var(--line); margin: 0 3px; }
 .seg { display: flex; gap: 2px; }
 .seg .btn { border-radius: 6px; }
+.seg-lbl { align-self: center; font-size: 12px; color: var(--muted); padding: 0 4px 0 2px; white-space: nowrap; }
 .mus, .btn.mus { font-family: 'Segoe UI Symbol', 'Noto Music', serif; }
 .btn.mus { font-size: 18px; padding: 1px 8px; min-width: 32px; line-height: 1.4; }
 .btn.mus.rest { font-size: 17px; }
@@ -636,6 +637,9 @@ body.slurbar-on #scroller { padding-bottom: 190px; }
 #inkPick .ipk-btns { display: flex; align-items: center; margin-top: 6px; border-top: 1px solid var(--line); }
 #inkPick .ipk-btns button { flex: 1; height: 50px; border: 0; background: transparent; color: var(--ink); font-size: 16px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
 #inkPick .ipk-btns span { width: 1px; height: 22px; background: var(--line2); }
+/* 휴대폰·태블릿: 화면 전체(단추·상자)는 확대되지 않게 · 두 손가락 확대는 악보만 (ink.js 가 받아요) */
+body.touch { touch-action: pan-x pan-y; }
+body.touch #scroller { touch-action: pan-x pan-y; }
 /* 쓰기 모드: 화면 고정 (손가락으로 밀어도 안 움직여요 · 두 손가락 = 옮기기) · 악보 편집 표시 숨기기 */
 body.inking #scroller { touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 body.inking #pages .page { cursor: crosshair; }
@@ -651,6 +655,9 @@ body.inking.touch.pad-on #scroller { padding-bottom: 60px; }
 #inkPop .ink-row2 > span { width: 46px; font-size: 13px; color: var(--muted); flex: none; }
 #inkPop .ink-row2 input[type=range] { flex: 1; min-width: 0; accent-color: var(--blue); }
 #inkPop .ink-row2 output { width: 26px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+#inkPop .ink-circ > span { width: auto; }
+#inkPop .ink-circ-prev { background: var(--paper, #fbf6e6); border-radius: 10px; margin: 0 0 8px; }
+#inkPop [hidden] { display: none !important; }
 #inkPop .ink-pm { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--ink); font-size: 16px; flex: none; cursor: pointer; }
 #inkPop .ink-pal { display: grid; grid-template-columns: repeat(auto-fill, 30px); gap: 10px; justify-content: space-between; margin: 12px 0 6px; }
 #inkPop .ink-pal .ink-dot { width: 30px; height: 30px; }
@@ -763,3 +770,4 @@ body.auth-open #touchPad { display: none; }
 .ac-form .btn { justify-content: center; }
 .ac-wait { background: var(--sub); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; line-height: 1.5; }
 .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+.mg-lib-q { position: sticky; top: -6px; z-index: 1; margin: -6px -6px 4px; border-radius: 10px 10px 0 0; width: auto; }

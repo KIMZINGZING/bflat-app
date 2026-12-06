@@ -1,6 +1,6 @@
 {
- "version": "170ae6cca765",
- "built": "2026-12-06 23:49",
+ "version": "614a233c83b2",
+ "built": "2026-12-06 23:53",
  "files": {
   "assets/apple-touch-icon.png": {
    "sha256": "e9aca0c2fe30a5f6300661decbd1d578c00c7c0cead84b40374e696224d6712f",
@@ -27,20 +27,20 @@
    "size": 1379
   },
   "css/style.css": {
-   "sha256": "d531d7a7f63a76109c00e32b8ae9802fb68b8b45b6ec0fa3adb3da8e37d731c9",
-   "size": 65691
+   "sha256": "8930ea3671b78d1f0e64bad8c0b8e873d4db61df2aa515ec72ea61d3b8135c23",
+   "size": 66350
   },
   "fonts/Griun_Yeeun-Rg.ttf": {
    "sha256": "866cfc5bfb52eacf4e39059524d719775895856eb94f170bcc4f4c89b2ae1aaa",
    "size": 1503416
   },
   "index.html": {
-   "sha256": "3b5279521321fd233a61eb54994a3438eaf76b8edfe9b000af5ed735c3058966",
-   "size": 7231
+   "sha256": "ec0401a9467fdae05d4073fac7692181da002f00b7189e77fb1a96468f32b216",
+   "size": 7266
   },
   "js/app.js": {
-   "sha256": "bba51c2134e44e32260755235a979865e8c781465c07b82b6af05d7081aee490",
-   "size": 525869
+   "sha256": "2702c8828839028cfc9bb14e4ae21bcbbf8c37d99c28dc2fc43108cca819fe79",
+   "size": 539180
   },
   "js/audio.js": {
    "sha256": "1214c19929c8703b5d3c25e5ba6a14ede3023229af04b9f845fb5d4181a710cd",
@@ -67,8 +67,8 @@
    "size": 90748
   },
   "js/ink.js": {
-   "sha256": "18a7f20177f0de939cf8c1799e8436d29c015cf647667ee711d26febfb25d621",
-   "size": 56670
+   "sha256": "b38afee67a056939276a6c550efd34955e1324170d3dc6a78e6893c1526cf59f",
+   "size": 60629
   },
   "js/io.js": {
    "sha256": "c8bc850b7f92aefff0cb991a8acb63e1b8619ea133b6c55829cfdc4691a6c2b1",
