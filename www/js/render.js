@@ -237,8 +237,9 @@ function computeLayout(s, ctxs, opt) {
         // 이 줄 음표에 붙은 셈여림·글자(오선 위에 써요)
         //  (윗줄 아래 기둥·빔 끝은 below 보다 9 더 내려와요 → 그만큼 더 띄워서 셈여림이 윗줄 빔에 닿지 않게)
         if (hpSt[si] || idxs.some(i => SNr(s.measures[i], si).some(n => n.dyn || n.text))) {
-          const upLow = stemLowPos(s, idxs, si - 1, clefs[si - 1], ctxs);
-          above = Math.max(above, 24 + (-upLow * L.SP / 2 - 9 > 0 ? 10 : 0));
+          // 셈여림 위 끝(오선 위 38) ≥ 윗줄 기둥·빔 아래 끝 + 2 가 되게: 윗줄 기둥이 오선 밑으로 내려간 만큼(9까지는 below 에 안 잡혀요)
+          const depth = Math.max(0, -stemLowPos(s, idxs, si - 1, clefs[si - 1], ctxs) * L.SP / 2);
+          above = Math.max(above, 24 + (depth > 0 ? Math.min(depth, 9) + 2 : 0));
         }
       }
       // 아래 덧줄 음: 머리 아래 끝까지 (가사·계이름이 머리에 닿지 않게)
@@ -570,7 +571,7 @@ function refitLines(s, opt) {
   let changed = false;
   for (let guard = 0; guard < 40; guard++) {
     const lay = computeLayout(s, computeContexts(s), opt || {});
-    const bad = lay.systems.find(sy => sy.overflow && sy.idxs.length > 1 && !sy.packed);
+    const bad = lay.systems.find(sy => mustSplit(sy, s));
     if (!bad) break;
     // 고르게 나누기: 2줄, 3줄 … 으로 나눠서 모든 줄이 들어가는 가장 적은 줄 수
     // 들어갈 수 있는 폭: 마디 앞뒤 여백은 (마디마다) 30%까지 줄일 수 있어요 — computeLayout 과 같은 규칙
@@ -584,11 +585,18 @@ function refitLines(s, opt) {
       const ok = sizes.every(z => { const sum = needs.slice(at, at + z).reduce((a, b) => a + b, 0); at += z; return z === 1 || sum - z * PADCUT <= avail; });
       if (ok) parts = sizes;
     }
-    s.lines.splice(bad.li, 1, ...(parts || needs.map(() => 1)));
+    if (bad.packed) {
+      // 여러 마디 쉼으로 다시 묶은 줄: 원래 줄(s.lines[li])을 같은 수의 줄로 고르게 나눠요 (숨은 마디까지 세어서)
+      const tot = s.lines[bad.li], k = Math.min(tot, parts ? parts.length : cnt);
+      if (k < 2) break;
+      s.lines.splice(bad.li, 1, ...Array.from({ length: k }, (_, q) => Math.floor(tot / k) + (q < tot % k ? 1 : 0)));
+    } else s.lines.splice(bad.li, 1, ...(parts || needs.map(() => 1)));
     changed = true;
   }
   return changed;
 }
+/** 넘친 줄을 나눠야 하는지: 마디가 둘 이상 · (여러 마디 쉼으로 다시 묶은 줄은 원래 줄이 있을 때만) */
+function mustSplit(sy, s) { return sy.overflow && sy.idxs.length > 1 && (!sy.packed || (sy.li < s.lines.length && s.lines[sy.li] > 1)); }
 /**
  * 쪽 수 줄이기 (찬송가는 웬만하면 한 장에): 넘친 쪽이 있으면 아래를 섞어 가장 적은 쪽 수를 찾고,
  * 그 쪽 수가 되는 것 중 음표가 가장 큰 모양을 골라요
@@ -602,7 +610,7 @@ function fitLayout(s, ctxs, lay, opt, relines) {
   opt = opt || {};
   const nP = lay.pages.length, sc0 = lay.scale || 1;
   if (nP < 2 && sc0 >= 1) return lay;
-  const ok = l => !l.systems.some(sy => sy.overflow && sy.idxs.length > 1 && !sy.packed);
+  const ok = l => !l.systems.some(sy => mustSplit(sy, s));
   const at = (sc, t) => computeLayout(s, ctxs, Object.assign({}, opt, { scale: sc, tight: t }));
   const old = s.lines.slice(), nM = s.measures.length, nL = lay.systems.length;
   // 줄 나눔 후보: 지금 그대로 → 한 줄씩 줄여서 고르게 (사용자가 마디 폭을 정했거나 여러 마디 쉼표가 있으면 그대로만)
@@ -640,7 +648,7 @@ function layoutScore(s, ctxs, opt, relines, refit) {
   const o0 = Object.assign({}, opt, { scale: memo ? memo.scale : 1 });
   let lay = computeLayout(s, ctxs, o0);
   // 한 줄에 다 안 들어가면(마디 여백을 줄여도 음표·가사·계이름이 겹치면) 그 줄을 나눠요
-  if (refit && lay.systems.some(sy => sy.overflow && sy.idxs.length > 1 && !sy.packed) && refitLines(s, o0)) lay = computeLayout(s, ctxs, o0);
+  if (refit && lay.systems.some(sy => mustSplit(sy, s)) && refitLines(s, o0)) lay = computeLayout(s, ctxs, o0);
   lay = fitLayout(s, ctxs, lay, opt, relines);
   _fitMemo.set(s, { key: fitKey(s, opt), scale: lay.scale, tight: lay.tight });
   return lay;
