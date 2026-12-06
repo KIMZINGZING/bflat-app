@@ -1678,6 +1678,51 @@ function onSlurTouchStart(e) {
   tgt.addEventListener('touchmove', onSlurTouchMove, { passive: false });
   tgt.addEventListener('touchend', end); tgt.addEventListener('touchcancel', end);
 }
+/* ---------- 마디 편집 → 직접 수정: 손가락(휴대폰·태블릿)으로 파란 마디선 끌기 ----------
+ * 마우스와 달리 손가락은 끌면 화면이 밀려서, 마디선 근처를 누르면 화면 밀기를 막고 마디선을 끌어요
+ * 손가락은 굵어서 화면에서 22px 안이면 잡혀요 (가장 가까운 마디선) */
+function widthBarNear(p, px) {
+  const lay = App.lay, sys = lay.systems.find(s => s.page === p.page && p.y >= s.top && p.y < s.bottom); if (!sys) return null;
+  const tops = sys.staffTops || [sys.staffTop], tol = px / UZ();
+  if (p.y < tops[0] - tol || p.y > (sys.staffBottom || tops[tops.length - 1] + 4 * L.SP) + tol) return null;
+  let best = null, bd = tol;
+  sys.idxs.forEach(i => { const m = lay.meas[i]; const d = Math.abs(p.x - (m.x + m.w)); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+function onWidthTouchStart(e) {
+  if (App.mode !== 'measure' || !App.widthEdit || App.blank || App.ink || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  const pg = t.target && t.target.closest && t.target.closest('.page[data-page]'); if (!pg) return;
+  const p = pagePointAt(+pg.dataset.page, t.clientX, t.clientY);
+  const bar = widthBarNear(p, 22); if (bar === null) return;
+  e.preventDefault();   // 화면이 밀리지 않게 (그리고 마우스 흉내 클릭도 안 와요)
+  closePop(); closeEditors();
+  App.selBar = bar;
+  const ln = lineOf(bar);
+  if (bar >= ln.start + ln.count - 1) { toast(LG('줄 끝 마디선은 옮길 수 없어요 · 줄 가운데 파란 마디선을 끌어요', 'The bar line at the end of a line cannot move · drag a blue bar line inside the line', '行末の小節線は動かせません')); render(); return; }
+  App.drag = { type: 'width', touch: true, bar, li: ln.li, p0: p, x0: p.x, pushed: false, moved: false };
+  render();
+  // 끄는 동안 악보를 다시 그려서 처음 누른 그림 조각이 사라져도 터치는 그 조각으로 계속 와요 → 조각에 직접 귀를 달아요
+  const tgt = e.target;
+  const off = () => { tgt.removeEventListener('touchmove', mv); tgt.removeEventListener('touchend', end); tgt.removeEventListener('touchcancel', end); };
+  const mv = ev => {
+    const d = App.drag; if (!d || d.type !== 'width' || !d.touch) return off();
+    if (ev.cancelable) ev.preventDefault();
+    const tt = ev.touches[0]; if (!tt) return;
+    const q = pagePointAt(d.p0.page, tt.clientX, tt.clientY), dx = q.x - d.x0;
+    if (!d.pushed) {
+      if (Math.abs(dx) * UZ() < 3) return;    // 살짝 떨린 것은 무시
+      History.push(S()); freezeLineWidths(d.li); d.wa = S().measures[d.bar].width; d.wb = S().measures[d.bar + 1].width; d.pushed = true;
+    }
+    const a = S().measures[d.bar], b = S().measures[d.bar + 1];
+    const dd = Math.max(40 - d.wa, Math.min(d.wb - 40, dx));
+    a.width = d.wa + dd; b.width = d.wb - dd; d.moved = true;
+    render();
+  };
+  const end = () => { off(); const d = App.drag; if (d && d.type === 'width' && d.touch) { App.drag = null; if (d.moved) changed(); else render(); } };
+  tgt.addEventListener('touchmove', mv, { passive: false });
+  tgt.addEventListener('touchend', end); tgt.addEventListener('touchcancel', end);
+}
 function onSlurTouchMove(e) {
   const d = App.drag; if (!d || d.type !== 'slurMove' || !d.touch) return;
   e.preventDefault();
@@ -1782,6 +1827,7 @@ function onMouseDown(e) {
       const ln = lineOf(h.bar);
       App.selBar = h.bar;
       if (h.bar < ln.start + ln.count - 1) { History.push(S()); freezeLineWidths(ln.li); App.drag = { type: 'width', bar: h.bar, p0: p, x0: p.x, wa: S().measures[h.bar].width, wb: S().measures[h.bar + 1].width }; }
+      else toast(LG('줄 끝 마디선은 옮길 수 없어요 · 줄 가운데 파란 마디선을 끌어요', 'The bar line at the end of a line cannot move · drag a blue bar line inside the line', '行末の小節線は動かせません'));
       render(); return;
     }
     if (h.g) {
@@ -5979,7 +6025,7 @@ function onAction(act, btn, e) {
     case 'lineBefore': return addLine(false);
     case 'lineAfter': return addLine(true);
     case 'lineDel': return deleteLine();
-    case 'widthEdit': App.widthEdit = !App.widthEdit; if (!App.widthEdit) App.selBar = null; else toast('파란 마디선을 끌어 폭을 바꿔요 · Esc = 끝'); render(); return;
+    case 'widthEdit': App.widthEdit = !App.widthEdit; if (!App.widthEdit) App.selBar = null; else toast(isTouchUI() ? LG('파란 마디선을 손가락으로 눌러 옆으로 끌면 폭이 바뀌어요 · 다시 누르면 끝', 'Touch a blue bar line and drag sideways to change widths · tap again to finish', '青い小節線を指で横に動かすと幅が変わります') : LG('파란 마디선을 끌어 폭을 바꿔요 · ← → 로 조금씩 · Esc = 끝', 'Drag a blue bar line to change widths · ← → to nudge · Esc = done', '青い小節線をドラッグして幅を変更 · Esc = 終了'), 4200); render(); return;
     case 'widthSame': return widthSame();
     case 'widthAuto': return widthAuto();
     case 'nextBad': case 'nextEmpty': {
@@ -6040,6 +6086,8 @@ function init() {
   pages.addEventListener('touchend', onTapEnd, { passive: false });
   // 터치(손가락·S펜): 고른 이음줄을 끌어서 옮기기
   pages.addEventListener('touchstart', onSlurTouchStart, { passive: false });
+  // 터치: 마디 편집 → 직접 수정에서 파란 마디선을 손가락으로 끌기
+  pages.addEventListener('touchstart', onWidthTouchStart, { passive: false });
   document.addEventListener('keydown', onKey);
   // 인터넷 주소로 연 웹앱(아이폰 Safari 등): 인터넷이 없어도 열리게 (PC 프로그램·안드로이드 앱 안에서는 안 써요)
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.AndroidBridge && !/^(localhost|127\.|bflat\.app$)/.test(location.hostname)) {
