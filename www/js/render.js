@@ -1429,7 +1429,12 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
       gg.dynBox = { page: sys.page, x0: gg.x - 10, x1: gg.x - 2 + dynW(n.dyn), y0: dy0 - 15, y1: dy0 + 5 };   // 셈여림 글자 누르기 (고치기·지우기)
       if (st.selDyn === n.id) o2 += `<rect x="${f1(gg.x - 9)}" y="${f1(dy0 - 14)}" width="${f1(dynW(n.dyn) + 6)}" height="18" rx="3" fill="none" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="3 2"/>`;
     }
-    if (n.text) o2 += `<text x="${f1(gg.x - 6 + (n.dyn ? dynW(n.dyn) + 6 : 0))}" y="${f1(top - 26 - rowDy)}" font-family="${font}" font-style="italic" font-size="14" fill="${col}">${esc(n.text)}</text>`;
+    if (n.text) {
+      const tx = gg.x - 6 + (n.dyn ? dynW(n.dyn) + 6 : 0), ty = top - 26 - rowDy, tw = n.text.length * 6.6;
+      o2 += `<text x="${f1(tx)}" y="${f1(ty)}" font-family="${font}" font-style="italic" font-size="14" fill="${col}">${esc(n.text)}</text>`;
+      gg.txtBox = { page: sys.page, x0: tx - 3, x1: tx + tw + 3, y0: ty - 15, y1: ty + 5 };   // 빠르기·표현 글자 누르기 (고치기·지우기)
+      if (st.selTxt === n.id) o2 += `<rect x="${f1(tx - 3)}" y="${f1(ty - 14)}" width="${f1(tw + 6)}" height="18" rx="3" fill="none" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="3 2"/>`;
+    }
     o2 += '</g>';
     out.push(o2);
   });
