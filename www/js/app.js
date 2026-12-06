@@ -12,6 +12,33 @@ const DYN_GROUPS = [
   [['갑자기 변하는', 'Sudden', '急な変化'], [['sf', '그 음만 특히 세게', 'that note strongly', 'その音だけ特に強く'], ['sfz', '그 음만 특히 세게', 'that note strongly', 'その音だけ特に強く'], ['sfp', '세게 친 뒤 바로 여리게', 'loud, then soft at once', '強く、すぐ弱く'], ['fp', '세게 친 뒤 바로 여리게', 'loud, then soft at once', '強く、すぐ弱く'], ['rf', '갑자기 세게', 'suddenly loud', '急に強く'], ['rfz', '갑자기 세게', 'suddenly loud', '急に強く'], ['subito p', '갑자기 여리게', 'suddenly soft', '急に弱く'], ['subito f', '갑자기 세게', 'suddenly loud', '急に強く']]],
   [['점점 변하는', 'Gradual', 'だんだん変化'], [['cresc.', '점점 세게', 'gradually louder', 'だんだん強く'], ['decresc.', '점점 여리게', 'gradually softer', 'だんだん弱く'], ['dim.', '점점 여리게', 'gradually softer', 'だんだん弱く'], ['morendo', '사라지듯 점점 여리게', 'dying away', '消えるように'], ['smorzando', '꺼지듯 점점 여리게', 'fading out', '消え入るように']]]];
 const DYNS = DYN_GROUPS.flatMap(g => g[1].map(d => d[0]));
+// 빠르기말: [악보에 쓰는 글자, 이름, 한국어 뜻, English, 日本語] → 음표의 템포·표현 글자(n.text)로 들어가요
+//  fermata = 늘임표 기호(𝄐)로 · 함께 쓰는 말(molto·poco …)은 그 음표의 빠르기말 앞에 붙어요 (molto rit.)
+const TEMPO_GROUPS = [
+  [['점점 느리게', 'Slowing down', 'だんだん遅く'], [
+    ['rit.', 'ritardando', '점점 느리게', 'gradually slower', 'だんだん遅く'], ['rall.', 'rallentando', '점점 느리게', 'gradually slower', 'だんだん遅く'],
+    ['riten.', 'ritenuto', '바로 느리게', 'held back at once', 'すぐ遅く'], ['allarg.', 'allargando', '점점 느리고 폭넓게', 'slower and broader', 'だんだん遅く幅広く'],
+    ['slentando', 'slentando', '점점 느리게', 'gradually slower', 'だんだん遅く'], ['lentando', 'lentando', '점점 느리게', 'gradually slower', 'だんだん遅く'],
+    ['calando', 'calando', '점점 느리고 여리게', 'slower and softer', 'だんだん遅く弱く'], ['smorz.', 'smorzando', '꺼지듯 느리고 여리게', 'fading, slower and softer', '消え入るように遅く弱く'],
+    ['morendo', 'morendo', '사라지듯 느리고 여리게', 'dying away', '消えるように遅く弱く'], ['perdendosi', 'perdendosi', '점점 사라지듯', 'gradually fading away', 'だんだん消えるように']]],
+  [['점점 빠르게', 'Speeding up', 'だんだん速く'], [
+    ['accel.', 'accelerando', '점점 빠르게', 'gradually faster', 'だんだん速く'], ['string.', 'stringendo', '몰아가듯 점점 빠르게', 'pressing forward', '追い込むようにだんだん速く'],
+    ['affrettando', 'affrettando', '서두르듯 점점 빠르게', 'hurrying', '急ぐようにだんだん速く'], ['incalzando', 'incalzando', '몰아치듯 빠르고 세게', 'faster and louder, driving', '追い立てるように速く強く'],
+    ['animando', 'animando', '점점 생기 있게', 'becoming lively', 'だんだん生き生きと'], ['stretto', 'stretto', '빠르게 몰아서', 'pressed, faster', '速く追い込んで']]],
+  [['지금보다', 'Than now', '今より'], [
+    ['più mosso', 'più mosso', '지금보다 빠르게', 'faster than now', '今より速く'], ['meno mosso', 'meno mosso', '지금보다 느리게', 'slower than now', '今より遅く'],
+    ['più lento', 'più lento', '지금보다 더 느리게', 'even slower', '今よりもっと遅く'], ['più allegro', 'più allegro', '지금보다 더 빠르게', 'even faster', '今よりもっと速く']]],
+  [['원래 빠르기', 'Back to tempo', '元の速さ'], [
+    ['a tempo', 'a tempo', '원래 빠르기로', 'back to the tempo', '元の速さで'], ['Tempo I', 'tempo primo', '처음 빠르기로', 'the first tempo', '最初の速さで'],
+    ["l'istesso tempo", "l'istesso tempo", '같은 빠르기로', 'the same tempo', '同じ速さで']]],
+  [['자유롭게', 'Freely', '自由に'], [
+    ['rubato', 'rubato', '빠르기를 자유롭게', 'tempo freely', '速さを自由に'], ['ad lib.', 'ad libitum', '마음대로', 'at will', '思いのままに'],
+    ['a piacere', 'a piacere', '자유롭게', 'freely', '自由に'], ['colla parte', 'colla parte', '주선율에 맞춰서', 'follow the melody', '主旋律に合わせて'],
+    ['fermata', 'fermata', '음을 늘여서 (늘임표 𝄐)', 'hold the note (𝄐)', '音を延ばして (𝄐)']]],
+  [['함께 쓰는 말', 'Modifiers', '組み合わせる言葉'], [
+    ['poco a poco', 'poco a poco', '조금씩', 'little by little', '少しずつ'], ['molto', 'molto', '매우', 'very', 'とても'],
+    ['poco', 'poco', '조금', 'a little', '少し'], ['subito', 'subito', '갑자기', 'suddenly', '急に']]]];
+const TEMPO_MODS = ['poco a poco', 'molto', 'poco', 'subito'];
 // 악상기호 탭 단추 순서: 스타카토 · 늘임표 · 악센트 · 테누토 · 마르카토 · 박자치기
 const ARTS = [['staccato', '·', '스타카토'], ['fermata', '𝄐', '늘임표'], ['accent', '>', '악센트'], ['tenuto', '–', '테누토'], ['marcato', '^', '마르카토'], ['x', '✕', '박자치기 (X 머리 · 손뼉·말하듯 리듬만)']];
 const DUR_GLYPH = { w: '𝅝', h: '𝅗𝅥', q: '♩', e: '♪', s: '𝅘𝅥𝅯' };
@@ -212,7 +239,7 @@ function render() {
   // 한 줄에 다 안 들어가면 그 줄을 나누고 (조옮김으로 ♭·♯ 계이름이 넓어졌을 때, 계이름을 켰을 때, 음표를 많이 넣었을 때)
   // 쪽이 넘치면 크기·간격·줄 나눔을 줄여 쪽 수를 줄여요 (찬송가는 웬만하면 한 장) · 가사 쓰기·마디 편집 중에는 줄 나눔은 안 바꿔요
   App.lay = App.blank ? computeLayout(s, App.ctxs, lopt) : layoutScore(s, App.ctxs, lopt, !lopt.noMr && !lopt.lyrAll, true);
-  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / UZ()) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
+  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, selTxt: App.selTxt, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / UZ()) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
   const pages = App.blank ? [] : renderScore(s, App.ctxs, App.lay, st);
   const z = App.zoom;
   // 열려 있는 코드·가사 입력칸은 다시 그려도 그대로 (마우스가 다른 마디로 가도 쓰던 글이 안 사라져요)
@@ -238,7 +265,7 @@ function render() {
   if (!App.blank) drawCountButtons();
   document.body.dataset.mode = App.mode;
   document.body.classList.toggle('writing', App.write);
-  document.body.classList.toggle('dyn-picking', !!App.dynPick && App.mode === 'slur');
+  document.body.classList.toggle('dyn-picking', !!(App.dynPick || App.tmpPick) && App.mode === 'slur');
   updateStatus();
   updateSlurBar();
 }
@@ -277,7 +304,7 @@ function updateStatus() {
   const dynS = $('#selDyn'); if (dynS) { dynS.disabled = !has; dynS.value = has && ns[0] && ns[0].n.dyn ? ns[0].n.dyn : ''; }
   const wb = $('#bWrite'); if (wb) { wb.classList.toggle('on', !!App.ink); wb.innerHTML = inkBtnLabel(); }
   const tb = $('#bTieToggle'); if (tb) { const sl = S().slurs.find(x => x.id === App.selSlur); tb.disabled = !sl; tb.textContent = sl && sl.type === 'tie' ? '이음줄로 바꾸기' : '붙임줄로 바꾸기'; }
-  const td = $('#bSlurDel'); if (td) td.disabled = !App.selSlur && !App.selHp && !(App.selDyn && App.sel.includes(App.selDyn));
+  const td = $('#bSlurDel'); if (td) td.disabled = !App.selSlur && !App.selHp && !(App.selDyn && App.sel.includes(App.selDyn)) && !(App.selTxt && App.sel.includes(App.selTxt));
   $$('[data-verse]').forEach(b => b.classList.toggle('on', +b.dataset.verse === App.verse));
   $$('[data-lyrunit]').forEach(b => b.classList.toggle('on', b.dataset.lyrunit === App.lyrUnit));
   const we = $('#bWidthEdit'); if (we) we.classList.toggle('on', App.widthEdit);
@@ -294,7 +321,7 @@ function setMode(m) {
   const from = App.mode;
   App.mode = m;
   App.selSlur = null; App.selHp = null; App.chordEdit = null;
-  App.head = null; App.lastTone = null; App.lyrPick = false; App.lyrPickFrom = null; App.dynPick = null;
+  App.head = null; App.lastTone = null; App.lyrPick = false; App.lyrPickFrom = null; App.dynPick = null; App.tmpPick = null;
   if (m === 'harm') {
     App.write = false;
     // 화음 탭: 고른 음표의 박에서 화음 넣을 자리(커서) 시작
@@ -345,6 +372,7 @@ function buildSubbar() {
     <div class="seg">${[[-1, '♭', '플랫 (반음 내림)'], [0, '♮', '제자리표'], [1, '♯', '샵 (반음 올림)']].map(([a, g, t]) => `<button class="btn need-sel art acc" data-act="acc" data-acc="${a}" title="${t} — 고른 음표에 · 다시 누르면 조표대로">${g}</button>`).join('')}</div>
     </div><div class="sub-row">
     <div class="seg"><button class="btn${App.dynPick ? ' on' : ''}" id="bDyn" data-act="dynPal" title="${T('셈여림 — 고른 뒤 악보에서 넣을 자리를 눌러요 (여러 곳 계속 · Esc = 끝)', 'Dynamics — pick one, then click where it goes (keep clicking · Esc = done)', '強弱 — 選んでから楽譜で入れる場所を押す (続けて · Esc = 終了)')}">${App.dynPick ? (App.dynPick === '-' ? `🗑 ${T('지우개', 'Eraser', '消しゴム')}` : `${T('셈여림', 'Dynamics', '強弱')}: <b class="dyn-g">${esc(App.dynPick)}</b>`) : T('셈여림', 'Dynamics', '強弱')} ▾</button>${App.dynPick ? `<button class="btn" data-act="dynOff" title="${T('넣기 끝 (Esc)', 'Stop (Esc)', '終了 (Esc)')}">✕</button>` : ''}</div>
+    <div class="seg"><button class="btn${App.tmpPick ? ' on' : ''}" id="bTmp" data-act="tmpPal" title="${T('빠르기 (rit. · accel. · a tempo …) — 고른 뒤 악보에서 넣을 자리를 눌러요 (여러 곳 계속 · Esc = 끝)', 'Tempo (rit. · accel. · a tempo …) — pick one, then click where it goes (keep clicking · Esc = done)', '速度 (rit. · accel. · a tempo …) — 選んでから楽譜で入れる場所を押す (続けて · Esc = 終了)')}">${App.tmpPick ? (App.tmpPick === '-' ? `🗑 ${T('지우개', 'Eraser', '消しゴム')}` : `${T('빠르기', 'Tempo', '速度')}: <b class="dyn-g tmp-g">${esc(App.tmpPick)}</b>`) : T('빠르기', 'Tempo', '速度')} ▾</button>${App.tmpPick ? `<button class="btn" data-act="tmpOff" title="${T('넣기 끝 (Esc)', 'Stop (Esc)', '終了 (Esc)')}">✕</button>` : ''}</div>
     <div class="seg"><button class="btn need-sel art hp" data-act="hp" data-hp="cresc" title="${T('크레셴도 (점점 세게) — 고른 음표 처음~끝 · 끝 ○ 을 끌어 길이를 바꿔요', 'Crescendo (gradually louder) — over the selected notes · drag an end ○ to change the length', 'クレシェンド — 選んだ音符の最初〜最後 · 端の○をドラッグで長さ')}">${HP_ICON.cresc}</button><button class="btn need-sel art hp" data-act="hp" data-hp="dim" title="${T('데크레셴도 (점점 여리게) — 고른 음표 처음~끝 · 끝 ○ 을 끌어 길이를 바꿔요', 'Decrescendo (gradually softer) — over the selected notes · drag an end ○ to change the length', 'デクレシェンド — 選んだ音符の最初〜最後 · 端の○をドラッグで長さ')}">${HP_ICON.dim}</button></div>
     <button class="btn need-sel" data-act="text" title="템포·표현 글자 (rit., Swing, ♩=100 …)">글자…</button>
     <span class="sep"></span>
@@ -1105,8 +1133,10 @@ function dynPalette(btn) {
   pop.classList.add('dyn-pop');
 }
 function dynPickSet(v) {
+  const was = App.dynPick || App.tmpPick;   // 이미 넣는 중이었으면 고른 음표 = 방금 넣은 자리 → 덮어쓰지 않아요
   App.dynPick = v || null;
-  if (v && v !== '-' && App.sel.length) {
+  if (v) App.tmpPick = null;   // 빠르기 넣기와 동시에는 안 돼요
+  if (v && v !== '-' && App.sel.length && !was) {
     setDyn(v);
     toast(LG(`고른 음표에 ${v} 넣었어요 · 다른 자리를 누르면 거기에도 넣어요 · Esc = 끝`, `${v} added to the selected notes · click elsewhere to add more · Esc = done`, `選んだ音符に ${v} · 他の場所を押すとそこにも · Esc = 終了`), 3600);
   } else if (v === '-') toast(LG('지우개: 지울 셈여림(또는 그 음표)을 누르세요 · Esc = 끝', 'Eraser: click a dynamic (or its note) to remove it · Esc = done', '消しゴム: 消す強弱を押す · Esc = 終了'), 3600);
@@ -1136,6 +1166,74 @@ function dynMenu(g, x, y) {
   DYN_GROUPS.forEach(([, list], gi) => { if (gi) items.push('-'); list.forEach(([d, ko, en, ja]) => items.push({ v: d, html: `<b class="dyn-g">${esc(d)}</b><span class="muted">${esc(LG(ko, en, ja))}</span>`, on: d === cur })); });
   const pop = popMenu(x, y, items, v => setDyn(v), `${g.mi + 1}${LG('마디', ' · m', '小節')} · ${LG('셈여림', 'Dynamic', '強弱')} <b>${esc(cur)}</b>`);
   pop.classList.add('dyn-pop');
+}
+/** 모양을 바꾼 뒤 창 밖으로 나가면 다시 안으로 */
+function popFit(pop) { const r = pop.getBoundingClientRect(); if (r.right > innerWidth - 8) pop.style.left = Math.max(8, innerWidth - r.width - 8) + 'px'; if (r.bottom > innerHeight - 8) pop.style.top = Math.max(8, innerHeight - r.height - 8) + 'px'; }
+/* ---------- 빠르기말 (악상기호 탭 [빠르기 ▾]) — 셈여림과 똑같이: 고르고 → 악보에서 누른 자리에 ---------- */
+/** 빠르기말 표의 칸들 (cur = 지금 고른 것) */
+function tmpItems(cur) {
+  const items = [];
+  TEMPO_GROUPS.forEach(([, list], gi) => { if (gi) items.push('-'); list.forEach(([t, name, ko, en, ja]) => items.push({ v: t, html: `<b class="dyn-g tmp-g">${esc(t)}</b><span class="muted">${esc(LG(ko, en, ja))}${name !== t ? ` <i>${esc(name)}</i>` : ''}</span>`, on: t === cur })); });
+  return items;
+}
+/** 음표 글자에 빠르기말 t 를 넣은 결과 (함께 쓰는 말은 앞에 붙이기 · 함께 쓰는 말만 있던 곳엔 뒤에 붙이기) */
+function tmpMerge(old, t) {
+  old = (old || '').trim();
+  if (!old) return t;
+  const onlyMods = s => { let r = ' ' + s + ' '; TEMPO_MODS.forEach(m => { r = r.split(' ' + m + ' ').join(' '); }); return !r.trim(); };
+  if (TEMPO_MODS.includes(t)) return (' ' + old + ' ').includes(' ' + t + ' ') ? old : `${t} ${old}`;   // molto + rit. → molto rit.
+  if (onlyMods(old)) return `${old} ${t}`;   // poco a poco + accel. → poco a poco accel.
+  return t;
+}
+/** 음표 하나에 빠르기말 넣기 ('' = 지우기 · fermata = 늘임표 기호) — commit 안에서 불러요 */
+function tmpApply(n, v) {
+  if (v === 'fermata') { n.art = (n.art || []).filter(a => a !== 'fermata'); n.art.push('fermata'); return; }
+  n.text = v ? tmpMerge(n.text, v) : '';
+}
+function setTmp(v) { editNotes(n => tmpApply(n, v === '-' ? '' : v)); if (v === '-') App.selTxt = null; }
+function tmpPalette(btn) {
+  const r = btn.getBoundingClientRect(), cur = App.tmpPick;
+  const items = [{ v: '-', html: `🗑 <b>${esc(LG('빠르기 지우개', 'Tempo eraser', '速度消しゴム'))}</b><span class="muted">${esc(LG('누른 빠르기말을 지워요', 'click a tempo mark to remove it', '押した速度記号を削除'))}</span>`, on: cur === '-' }];
+  if (cur) items.push({ v: 'off', html: `✕ ${esc(LG('넣기 끝', 'Stop placing', '入力を終了'))} <kbd>Esc</kbd>` });
+  items.push('-', ...tmpItems(cur));
+  const pop = popMenu(r.left, r.bottom + 4, items, v => tmpPickSet(v === 'off' ? null : v), LG('빠르기 — 고른 뒤 악보에서 넣을 자리를 누르세요', 'Tempo — pick one, then click where it goes', '速度 — 選んでから楽譜で入れる場所を押す'));
+  pop.classList.add('dyn-pop', 'tmp-pop'); popFit(pop);
+}
+function tmpPickSet(v) {
+  const was = App.tmpPick || App.dynPick;   // 이미 넣는 중이었으면 고른 음표 = 방금 넣은 자리 → 덮어쓰지 않아요
+  App.tmpPick = v || null;
+  if (v) App.dynPick = null;   // 셈여림 넣기와 동시에는 안 돼요
+  if (v && v !== '-' && App.sel.length && !was) {
+    setTmp(v);
+    toast(LG(`고른 음표에 ${v} 넣었어요 · 다른 자리를 누르면 거기에도 넣어요 · Esc = 끝`, `${v} added to the selected notes · click elsewhere to add more · Esc = done`, `選んだ音符に ${v} · 他の場所を押すとそこにも · Esc = 終了`), 3600);
+  } else if (v === '-') toast(LG('지우개: 지울 빠르기말(또는 그 음표)을 누르세요 · Esc = 끝', 'Eraser: click a tempo mark (or its note) to remove it · Esc = done', '消しゴム: 消す速度記号を押す · Esc = 終了'), 3600);
+  else if (v) toast(LG(`${v} — 악보에서 넣을 자리(음표)를 누르세요 · 여러 곳 계속 · Esc = 끝`, `${v} — click where it goes (a note) · keep clicking for more · Esc = done`, `${v} — 楽譜で入れる場所(音符)を押す · 続けて何か所でも · Esc = 終了`), 3600);
+  buildSubbar(); render();
+}
+/** 넣기 상태에서 악보를 눌렀을 때: 누른 음표(빈 곳이면 그 줄 가장 가까운 음표)에 빠르기말 넣기·지우기 */
+function tmpAt(h, p) {
+  let g = h.txt || h.dyn || h.note;
+  if (!g && h.sys) {
+    let bd = 1e9;
+    for (const i of h.sys.idxs) (App.lay.meas[i].notesGeo || []).forEach(n => { if (n.si !== h.si || n.ov) return; const d = Math.abs(n.x - p.x); if (d < bd) { bd = d; g = n; } });
+  }
+  const f = g && findNote(g.id); if (!f) return;
+  const v = App.tmpPick === '-' ? '' : App.tmpPick;
+  App.sel = [g.id]; App.anchor = g.id; App.staff = f.si; App.selTxt = v && v !== 'fermata' ? g.id : null; App.selDyn = null; App.selSlur = null; App.selHp = null;
+  const before = JSON.stringify([f.n.text || '', f.n.art || []]);
+  const tmp = { text: f.n.text, art: (f.n.art || []).slice() }; tmpApply(tmp, v);
+  if (JSON.stringify([tmp.text || '', tmp.art]) === before) { render(); return; }
+  commit(() => tmpApply(f.n, v));
+}
+/** 악보의 빠르기·표현 글자를 눌렀을 때: 그 음표를 고르고 바꾸기·지우기 메뉴 */
+function tmpMenu(g, x, y) {
+  App.sel = [g.id]; App.anchor = g.id; App.head = null; App.selMeasures = []; App.selSlur = null; App.selHp = null; App.selDyn = null; App.selTxt = null;
+  App.staff = g.si; App.selTxt = g.id;
+  render();
+  const cur = g.n.text;
+  const items = [{ v: '-', html: `🗑 ${esc(LG('글자 지우기', 'Remove text', '文字を削除'))} <kbd>Delete</kbd>` }, { v: '=', html: `✎ ${esc(LG('직접 고쳐 쓰기…', 'Edit text…', '直接編集…'))}` }, '-', ...tmpItems(cur)];
+  const pop = popMenu(x, y, items, v => v === '=' ? editText() : setTmp(v), `${g.mi + 1}${LG('마디', ' · m', '小節')} · ${LG('빠르기', 'Tempo', '速度')} <b>${esc(cur)}</b>`);
+  pop.classList.add('dyn-pop', 'tmp-pop'); popFit(pop);
 }
 function editText() {
   const ns = selNotes(); if (!ns.length) return;
@@ -1608,6 +1706,8 @@ function hit(p) {
   for (const i of sys.idxs) (lay.meas[i].notesGeo || []).forEach(n => {
     const b = n.dynBox;
     if (b && p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1) out.dyn = n;
+    const tb = n.txtBox;   // 빠르기·표현 글자 (rit., a tempo …)
+    if (tb && p.x >= tb.x0 && p.x <= tb.x1 && p.y >= tb.y0 && p.y <= tb.y1) out.txt = n;
   });
   const top = tops[si], bot = top + 4 * SP;
   if (p.y > tops[0] - 8 && p.y < (sys.staffBottom || bot) + 8) for (const i of sys.idxs) { const m = lay.meas[i]; if (Math.abs(p.x - (m.x + m.w)) < 6) out.bar = i; }
@@ -1900,9 +2000,14 @@ function onMouseDown(e) {
   if (App.selVolta) { App.selVolta = null; render(); }
   // 셈여림 넣기 중 (악상기호 탭에서 셈여림을 고른 뒤): 누른 자리 음표에 넣기 · 지우개면 지우기
   if (App.dynPick && App.mode === 'slur' && (h.dyn || h.sys)) { dynAt(h, p); return; }
+  // 빠르기 넣기 중 (악상기호 탭에서 빠르기말을 고른 뒤): 누른 자리 음표에 넣기 · 지우개면 지우기
+  if (App.tmpPick && App.mode === 'slur' && (h.txt || h.dyn || h.sys)) { tmpAt(h, p); return; }
+  // 빠르기·표현 글자(rit., a tempo …) 누르기 = 그 음표 고르기 + 바꾸기·지우기 메뉴 (Delete = 지우기)
+  if (h.txt && !h.dyn && (App.mode === 'note' || App.mode === 'slur') && !(App.mode === 'note' && App.write && h.note)) { tmpMenu(h.txt, e.clientX, e.clientY); return; }
   // 셈여림 글자(f, mp, cresc. …) 누르기 = 그 음표 고르기 + 바꾸기·지우기 메뉴 (Delete = 지우기)
   if (h.dyn && (App.mode === 'note' || App.mode === 'slur') && !(App.mode === 'note' && App.write && h.note)) { dynMenu(h.dyn, e.clientX, e.clientY); return; }
   if (App.selDyn) App.selDyn = null;
+  if (App.selTxt) App.selTxt = null;
   // 줄 맨 앞 음자리표를 누르면 음자리표 바꾸기 (가온음자리표는 줄 위치 옮기기)
   if (h.sys && h.header && p.x < h.sys.x0 + 36 && h.zone === 'staff') { clefMenu(h.si || 0, e.clientX, e.clientY); return; }
   // 악상기호 탭: 크레셴도·데크레셴도 잡기 (끝 ○ = 길이 · 가운데 = 통째로 옮기기)
@@ -2191,6 +2296,7 @@ function onContext(e) {
   if (h.volta) { voltaMenu(h.volta, e.clientX, e.clientY); return; }   // 1·2번 괄호 위
   if (h.keySig) { keySigMenu(h.keySig.mi, h.keySig.si, e.clientX, e.clientY); return; }   // 조표 위 = 그 줄 조표 바꾸기
   if (h.dyn && App.mode !== 'harm') { dynMenu(h.dyn, e.clientX, e.clientY); return; }   // 셈여림 글자 위 = 바꾸기·지우기
+  if (h.txt && App.mode !== 'harm') { tmpMenu(h.txt, e.clientX, e.clientY); return; }   // 빠르기 글자 위 = 바꾸기·지우기
   if (!h.g) { App.lastCtx = null; clipMenuEmpty(p, e.clientX, e.clientY); return; }   // 악보 빈 곳 = 마디 붙여넣기
   // 끌어서 고른 음표들 위 우클릭 = 그 마디들 복사 메뉴 (음표 하나만 고른 것이면 음표 메뉴)
   const range = clipRange();
@@ -2563,7 +2669,7 @@ function deleteVolta(a) {
 function voltaMenu(vt, x, y) {
   const sp = voltaSpan(vt.a); if (!sp) return;
   const [a, b] = sp, ms = S().measures, v = ms[a].volta;
-  App.selVolta = { a: vt.a }; App.sel = []; App.selSlur = null; App.selHp = null; App.selDyn = null;
+  App.selVolta = { a: vt.a }; App.sel = []; App.selSlur = null; App.selHp = null; App.selDyn = null; App.selTxt = null;
   render();
   const items = [
     { v: 'del', html: `🗑 ${esc(LG('괄호 지우기', 'Remove bracket', '括弧を削除'))} <kbd>Delete</kbd>` }, '-',
@@ -5927,13 +6033,15 @@ function onKey(e) {
   if (k === 'Escape') {
     if (App.mode === 'harm') { e.preventDefault(); return leaveHarm(); }
     if (App.lyrPick) { App.lyrPick = false; App.lyrPickFrom = null; buildSubbar(); }
-    if (App.dynPick) { App.dynPick = null; buildSubbar(); }
-    closePop(); closeEditors(); if (App.widthEdit) { App.widthEdit = false; App.selBar = null; } App.sel = []; App.selSlur = null; App.selDyn = null; App.selVolta = null; App.selHp = null; App.slurEdit = false; App.selMeasures = []; render(); return;
+    if (App.dynPick || App.tmpPick) { App.dynPick = null; App.tmpPick = null; buildSubbar(); }
+    closePop(); closeEditors(); if (App.widthEdit) { App.widthEdit = false; App.selBar = null; } App.sel = []; App.selSlur = null; App.selDyn = null; App.selTxt = null; App.selVolta = null; App.selHp = null; App.slurEdit = false; App.selMeasures = []; render(); return;
   }
   // 악보에서 누른 1·2번 괄호: Delete = 괄호 지우기
   if (App.selVolta && (k === 'Delete' || k === 'Backspace')) { e.preventDefault(); closePop(); return deleteVolta(App.selVolta.a); }
   // 악보에서 누른 셈여림 글자: Delete = 그 셈여림만 지우기 (음표는 그대로)
   if (App.selDyn && (k === 'Delete' || k === 'Backspace') && App.sel.includes(App.selDyn)) { e.preventDefault(); closePop(); setDyn('-'); toast(LG('셈여림을 지웠어요', 'Dynamic removed', '強弱を削除しました')); return; }
+  // 악보에서 누른 빠르기·표현 글자: Delete = 그 글자만 지우기
+  if (App.selTxt && (k === 'Delete' || k === 'Backspace') && App.sel.includes(App.selTxt)) { e.preventDefault(); closePop(); setTmp('-'); toast(LG('글자를 지웠어요', 'Text removed', '文字を削除しました')); return; }
   // 고른 이음줄·붙임줄 (이음줄 모드 · 음표 모드): Delete = 지우기 · ←→ = 앞·뒤 음으로 옮기기 · T = 붙임줄↔이음줄
   if (App.selSlur &&(App.mode === 'slur' || App.mode === 'note')) {
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); return deleteSelSlur(); }
@@ -6111,7 +6219,10 @@ function onAction(act, btn, e) {
     case 'toggleTie': return toggleTieType();
     case 'dynPal': return dynPalette(btn);
     case 'dynOff': return dynPickSet(null);
+    case 'tmpPal': return tmpPalette(btn);
+    case 'tmpOff': return tmpPickSet(null);
     case 'delSlur': if (App.selDyn && App.sel.includes(App.selDyn)) { setDyn('-'); toast(LG('셈여림을 지웠어요', 'Dynamic removed', '強弱を削除しました')); return; }
+      if (App.selTxt && App.sel.includes(App.selTxt)) { setTmp('-'); toast(LG('글자를 지웠어요', 'Text removed', '文字を削除しました')); return; }
       if (App.selHp) return deleteHairpin(); commit(() => S().slurs = S().slurs.filter(x => x.id !== App.selSlur)); App.selSlur = null; render(); return;
     case 'mAdd': return addMeasureAfter(Math.max(...App.selMeasures));
     case 'mDel': commit(() => deleteMeasures(App.selMeasures)); App.selMeasures = []; render(); return;
