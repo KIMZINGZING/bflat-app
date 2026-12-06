@@ -352,8 +352,9 @@ const Ink = {
   },
 
   /* ---------- 손그림 오선 (깔끔 손그림) ----------
-   * 누른 자리 = 가운데 줄 · 줄 간격 = 악보 오선과 같아요 · 다섯 줄 + 왼쪽 세로줄이 한 묶음(g) → 지우개는 묶음째 지워요
-   * 자 없이 그은 듯: 줄마다 끝이 조금씩 다르고, 다 같이 살짝 기울고, 아주 조금 휘어요 (seed 로 끄는 동안 모양이 안 바뀌어요) */
+   * 누른 자리 = 가운데 줄 · 줄 간격 = 악보 오선과 같아요 · 다섯 줄 + 양쪽 세로줄이 한 묶음(g) → 지우개는 묶음째 지워요
+   * 자 없이 그은 듯: 다 같이 살짝 기울고, 줄마다 아주 조금 휘어요 (seed 로 끄는 동안 모양이 안 바뀌어요)
+   * 다섯 줄은 양쪽 세로줄에서 딱 맞게 시작하고 끝나요 (옆으로 삐져나오지 않게) */
   STAFF_LEN: 300,
   staffLines(sf, z) {
     const SP = L.SP;
@@ -363,17 +364,20 @@ const Ink = {
     if (x1 < x0) { const t = x0; x0 = x1; x1 = t; }
     let n = sf.seed; const r = () => { n = (n * 16807) % 2147483647; return n / 2147483647 - 0.5; };
     const len = x1 - x0, tilt = r() * Math.min(2.4, len * 0.01), bow = r() * Math.min(1.6, len * 0.006), top = sf.y - 2 * SP, out = [];
+    // 세로줄 자리 (위 → 아래로 살짝 기울어요) · 줄마다 그 세로줄 위의 점에서 시작하고 끝나요
+    const lx = x0 + 0.6 + r() * 0.6, leanL = r() * 0.8, rx = x1 + r() * 1.6, leanR = r() * 0.8;
+    const L0 = [], R0 = [];
     for (let i = 0; i < 5; i++) {
-      const y = top + i * SP + r() * 0.5, a = x0 + r() * 2.4, b = x1 + r() * 3.2;
+      const y = top + i * SP + r() * 0.5, a = lx + leanL * i / 4, b = rx + leanR * i / 4;
       const tl = tilt + r() * 0.5, bw = bow + r() * 0.5, pts = [];
-      for (let k = 0; k <= 14; k++) {   // 2차 곡선 (가운데가 bw 만큼 휘어요)
+      for (let k = 0; k <= 14; k++) {   // 2차 곡선 (가운데가 bw 만큼 휘어요) · 양 끝은 흔들지 않아요 (세로줄에 딱)
         const t = k / 14, x = a + (b - a) * t;
-        pts.push({ x, y: y + tl * t + bw * 4 * t * (1 - t) + r() * 0.12, f: 0.5 });
+        pts.push({ x, y: y + tl * t + bw * 4 * t * (1 - t) + (k && k < 14 ? r() * 0.12 : 0), f: 0.5 });
       }
       out.push(pts);
+      L0.push(Object.assign({}, pts[0])); R0.push(Object.assign({}, pts[14]));
     }
-    const bx = x0 + 0.6 + r() * 0.6, lean = r() * 0.8;
-    out.push([0, 1, 2, 3].map(k => ({ x: bx + lean * k / 3, y: top - 0.4 + (4 * SP + 0.8) * k / 3, f: 0.5 })));
+    out.push(L0, R0);   // 왼쪽 · 오른쪽 세로줄 = 첫째 줄 끝 ~ 다섯째 줄 끝
     return out;
   },
   finishStaff(c) {
