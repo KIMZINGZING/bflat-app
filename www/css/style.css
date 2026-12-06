@@ -204,6 +204,11 @@ body.touch .ed-ok { padding: 7px 12px; font-size: 14px; }
 .dyn-pop .pop-title, .dyn-pop .pop-sep, .dyn-pop .pop-item[data-v="-"] { grid-column: 1 / -1; }
 .dyn-pop .pop-item { padding: 4px 8px; }
 .dyn-pop .dyn-g { font: italic 700 16px 'Times New Roman', serif; min-width: 58px; }
+.tmp-pop { min-width: min(520px, calc(100vw - 16px)); }
+@media (max-width: 600px) { .tmp-pop { grid-template-columns: 1fr; } .tmp-pop .tmp-g { min-width: 96px; } }
+.tmp-pop .pop-item[data-v="="] { grid-column: 1 / -1; }
+.tmp-pop .tmp-g { font-size: 15px; min-width: 104px; display: inline-block; }
+.tmp-pop .muted i { opacity: .75; font-size: .92em; }
 .prev { color: var(--muted); font-size: 15px; letter-spacing: 1px; }
 /* 마디 개수 정하기 창 */
 .count-pop2 { width: 300px; padding: 12px 12px 14px; min-width: 0; }
