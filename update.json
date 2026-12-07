@@ -1,6 +1,6 @@
 {
- "version": "cb81522deae3",
- "built": "2026-12-07 00:10",
+ "version": "542701280458",
+ "built": "2026-12-07 10:10",
  "files": {
   "assets/apple-touch-icon.png": {
    "sha256": "e9aca0c2fe30a5f6300661decbd1d578c00c7c0cead84b40374e696224d6712f",
@@ -27,24 +27,24 @@
    "size": 1379
   },
   "css/style.css": {
-   "sha256": "8930ea3671b78d1f0e64bad8c0b8e873d4db61df2aa515ec72ea61d3b8135c23",
-   "size": 66350
+   "sha256": "427ccfd085ba35d5a9a146fd0816ddb640b52cf1ac5ef9f16261a7b911a5da23",
+   "size": 66767
   },
   "fonts/Griun_Yeeun-Rg.ttf": {
    "sha256": "866cfc5bfb52eacf4e39059524d719775895856eb94f170bcc4f4c89b2ae1aaa",
    "size": 1503416
   },
   "index.html": {
-   "sha256": "ec0401a9467fdae05d4073fac7692181da002f00b7189e77fb1a96468f32b216",
-   "size": 7266
+   "sha256": "de6a77dba812bf1438295e50924735daf75832fe8b1b38efb1008e35c2a80d81",
+   "size": 7531
   },
   "js/app.js": {
-   "sha256": "2702c8828839028cfc9bb14e4ae21bcbbf8c37d99c28dc2fc43108cca819fe79",
-   "size": 539180
+   "sha256": "ed08ffd79072930f0f6ff4a15a6bd599b745e20acde4a940d66047cb1ca74513",
+   "size": 542782
   },
   "js/audio.js": {
-   "sha256": "1214c19929c8703b5d3c25e5ba6a14ede3023229af04b9f845fb5d4181a710cd",
-   "size": 15376
+   "sha256": "a4d3e1c46db21a6270f11ae5bc5f9f053195b96bf0a055aa203a6dd21f897510",
+   "size": 16407
   },
   "js/auth-config.js": {
    "sha256": "7e40c28a9121a9edd838a79a6c605bad0e1b6f701f9637318fa020c67333fd90",
@@ -63,8 +63,8 @@
    "size": 27935
   },
   "js/i18n.js": {
-   "sha256": "63fcd81488ae72c54bbd7de7fad327a7d3690fb4a4f4b3a322ca554c755633eb",
-   "size": 90748
+   "sha256": "e504c81507f745d729216bfdc94fb713c0652c23ab0401ecafd64d785db82217",
+   "size": 91602
   },
   "js/ink.js": {
    "sha256": "b38afee67a056939276a6c550efd34955e1324170d3dc6a78e6893c1526cf59f",
@@ -100,10 +100,10 @@
   }
  },
  "apk": {
-  "versionCode": 3,
-  "versionName": "1.2",
+  "versionCode": 6,
+  "versionName": "1.5",
   "path": "BFlatStudio.apk",
-  "sha256": "fb4f61a4d6e63a70deb151dd5d1d9b2c54665889a77d88d2b2832d73b4fc64fc",
-  "size": 1919133
+  "sha256": "93af7e542258feefb35ce42c8554ee30c3ed0e08ef6674036d8e32a219187ca3",
+  "size": 2066723
  }
 }
