@@ -703,6 +703,7 @@ const I18N_DICT = {
   '피아노와 관악 5중주': ['Quintet for piano and winds', 'ピアノと管楽器のための五重奏'],
   '현악 5중주 (비올라 2)': ['String quintet (2 violas)', '弦楽五重奏 (ヴィオラ2)'],
   '현악 5중주 (첼로 2)': ['String quintet (2 cellos)', '弦楽五重奏 (チェロ2)'],
+  '· 합창 주고받기 = 아래 오선 바로 밑을 누르거나 [아래 성부 가사] 단추 → 그 성부만 부르는 마디에만 쓰기': ['· Call-and-response (choir) = click just below a lower staff or use [Part lyrics] → write only the measures that part sings alone', '· 掛け合い (合唱) = 下の段のすぐ下を押すか [パート歌詞] → そのパートだけの小節に書く'],
   '현악 5중주 (콘트라베이스)': ['String quintet (double bass)', '弦楽五重奏 (コントラバス)'],
   '클라리넷 5중주': ['Clarinet quintet', 'クラリネット五重奏'],
   '호른 5중주': ['Horn quintet', 'ホルン五重奏'],
