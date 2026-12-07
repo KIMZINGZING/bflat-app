@@ -468,6 +468,17 @@ function lyrSetText(m, v, text) {
   lyrStyRemap(m, v, m.lyrics[v] || '', text || '');
   if (text) m.lyrics[v] = text; else delete m.lyrics[v];
 }
+/* ---------- 아래 성부 가사 (합창에서 가사를 주고받는 부분) ----------
+ *  m.slyr = { 오선 번호(1~): 가사 글 } · 맨 윗줄(0) 가사는 m.lyrics (절마다)
+ *  쓰고 싶은 마디에만 써요 — 안 쓴 마디·줄은 악보에 안 나와요 · 그 오선 음표·쉼표 하나 = 한 음절 */
+function slyrOf(m, si) { return (si > 0 && m && m.slyr && m.slyr[si]) || ''; }
+function slyrSet(m, si, text) {
+  if (!(si > 0)) return;
+  if (text && text.trim()) { m.slyr = m.slyr || {}; m.slyr[si] = text; }
+  else if (m.slyr) { delete m.slyr[si]; if (!Object.keys(m.slyr).length) delete m.slyr; }
+}
+/** 그 마디·그 오선에서 가사가 붙는 음표·쉼표 수 */
+function slyrSlots(m, si) { return SNr(m, si).filter(n => lyrSlot(n)).length; }
 /** 가사 한 음절이 붙는 자리: 첫 줄 음표(붙임줄로 이어 받은 음은 빼고) · 쉼표도 한 자리 */
 //  — 음표 머리·쉼표 하나 = 가사 한 자리 (붙임줄·이음줄로 이어진 음도 따로 셉니다 · 이어진 음에는 '-' 를 써요)
 function lyrSlot(n) { return !!n && (n.rest || !!n.p); }
