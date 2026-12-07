@@ -801,6 +801,29 @@ function moveStep(dir, kind) {
   });
   if (ok) previewSel();
 }
+/** 우클릭 메뉴 "옥타브 올리기·내리기": 고른 음표들을 통째로 (화음 머리·꾸밈음까지) 한 옥타브 옮겨요
+ *  쉼표는 그대로 · 악보 범위를 넘어가는 음표는 건드리지 않아요 */
+function octaveNotes(ids, dir) {
+  const ns = ids.map(findNote).filter(x => x && !x.n.rest && x.n.p);
+  if (!ns.length) { toast(LG('옮길 음표가 없어요 (쉼표만 골랐어요)', 'No notes to move (only rests selected)', '移動する音符がありません')); return; }
+  const heads = n => [-1].concat((n.ps || []).map((_, k) => k), (n.gr || []).map((_, g) => -2 - g));
+  const fits = n => heads(n).every(k => { const p = headPitch(n, k); return !p || (p.d + 7 * dir >= 7 && p.d + 7 * dir <= 63); });
+  const ok = ns.filter(x => fits(x.n)), skip = ns.length - ok.length;
+  if (!ok.length) { toast(LG('더 옮길 수 없어요 (음역 끝)', 'Can\'t go further (end of range)', 'これ以上移動できません')); return; }
+  commit(() => ok.forEach(x => {
+    heads(x.n).forEach(k => { const p = headPitch(x.n, k); if (p) setHeadPitch(x.n, k, { d: p.d + 7 * dir, a: p.a }); });
+    x.n.edited = true;
+  }));
+  App.sel = ok.map(x => x.n.id); App.head = null; render(); previewSel();
+  const up = dir > 0;
+  toast(LG(`음표 ${ok.length}개 한 옥타브 ${up ? '올렸어요' : '내렸어요'}${skip ? ` · ${skip}개는 음역 끝이라 그대로` : ''} (되돌리기 Ctrl+Z)`,
+    `Moved ${ok.length} note(s) an octave ${up ? 'up' : 'down'}${skip ? ` · ${skip} left (end of range)` : ''} (undo: Ctrl+Z)`,
+    `音符 ${ok.length}個を1オクターブ${up ? '上げました' : '下げました'}${skip ? ` · ${skip}個は音域の端` : ''}`));
+}
+const octItems = n => [
+  { v: 'octUp', label: '↑ ' + LG(`옥타브 올리기${n > 1 ? ` (${n}개)` : ''}`, `Octave up${n > 1 ? ` (${n})` : ''}`, `1オクターブ上げる${n > 1 ? ` (${n})` : ''}`) },
+  { v: 'octDown', label: '↓ ' + LG(`옥타브 내리기${n > 1 ? ` (${n}개)` : ''}`, `Octave down${n > 1 ? ` (${n})` : ''}`, `1オクターブ下げる${n > 1 ? ` (${n})` : ''}`) },
+];
 /** ♭ ♮ ♯ 단추: 고른 음표의 같은 자리(줄·칸)에 임시표 (화음이면 모든 머리 · 한 머리만 골랐으면 그 머리)
  *  이미 그 임시표면 다시 누를 때 조표대로 돌아가요 */
 function setAccidental(a) {
@@ -1452,9 +1475,14 @@ function clipMenu(idx, mi, x, y) {
     items.push({ v: 'after', html: kb(LG(`${mi + 1}마디 뒤에 끼워 넣기`, `Insert after m. ${mi + 1}`, `${mi + 1}小節の後に挿入`), empty ? '' : 'Ctrl+V') });
     items.push({ v: 'before', label: LG(`${mi + 1}마디 앞에 끼워 넣기`, `Insert before m. ${mi + 1}`, `${mi + 1}小節の前に挿入`) });
   } else items.push({ v: 'none', label: LG('붙여넣기 (복사한 마디 없음)', 'Paste (nothing copied)', '貼り付け (コピーなし)'), disabled: true });
+  // 끌어서 음표를 여러 개 골랐으면: 고른 음표 한꺼번에 옥타브 올리기·내리기
+  const octSel = App.mode !== 'harm' ? App.sel.slice() : [];
+  const nOct = octSel.map(findNote).filter(x => x && !x.n.rest && x.n.p).length;
+  if (nOct) items.push('-', ...octItems(nOct));
   items.push('-', { v: 'more', label: LG('마디 메뉴 더 보기…', 'More measure options…', '小節メニュー…') });
   const pop = popMenu(x, y, items, v => {
-    if (v === 'copy') copyMeasures(false, idx);
+    if (v === 'octUp' || v === 'octDown') octaveNotes(octSel, v === 'octUp' ? 1 : -1);
+    else if (v === 'copy') copyMeasures(false, idx);
     else if (v === 'cut') copyMeasures(true, idx);
     else if (v === 'over') pasteMeasures('over', mi);
     else if (v === 'after') pasteMeasures('after', mi);
@@ -2496,8 +2524,16 @@ function noteMenu(h, x, y) {
       : multi ? [{ v: 'del', label: LG('이 음만 삭제', 'Delete this note only', 'この音だけ削除') }, { v: 'delAll', label: LG('이 화음 머리 모두 삭제', 'Delete the whole chord', '和音ごと削除') }]
         : [{ v: 'del', label: LG('음표 삭제', 'Delete note', '音符を削除') }];
   const where = isOv ? LG('화음 음', 'harmony note', '和音の音') : LG('멜로디', 'melody', 'メロディ');
-  App.sel = [g.id]; App.head = k !== -1 ? { id: g.id, k } : null; render();
-  popMenu(x, y, items.concat(['-', chordItem]), v => v === 'chordListen' ? chordPick() : deleteNoteHead(g.id, v === 'delAll' ? null : k), `${g.mi + 1}${LG('마디', ' · m', '小節')} · ${where}`);
+  // 끌어서 여러 개 고른 채 그중 하나를 우클릭했으면 옥타브는 고른 음표 전부에
+  const group = App.sel.length > 1 && App.sel.includes(g.id) ? App.sel.slice() : [g.id];
+  if (group.length === 1) { App.sel = [g.id]; App.head = k !== -1 ? { id: g.id, k } : null; render(); }
+  const nOct = group.map(findNote).filter(x => x && !x.n.rest && x.n.p).length;
+  const oct = nOct ? octItems(nOct) : [];
+  popMenu(x, y, items.concat(oct, ['-', chordItem]), v => {
+    if (v === 'chordListen') chordPick();
+    else if (v === 'octUp' || v === 'octDown') octaveNotes(group, v === 'octUp' ? 1 : -1);
+    else deleteNoteHead(g.id, v === 'delAll' ? null : k);
+  }, `${g.mi + 1}${LG('마디', ' · m', '小節')} · ${where}${group.length > 1 ? ' · ' + LG(`${group.length}개 고름`, `${group.length} selected`, `${group.length}個選択`) : ''}`);
 }
 /** 음 하나 지우기: k = -1 원래 음 · 0.. 화음 머리 · -2.. 꾸밈음 · null = 그 음표 통째로 (다른 음표·성부는 건드리지 않아요) */
 function deleteNoteHead(id, k) {
