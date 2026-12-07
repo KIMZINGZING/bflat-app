@@ -1,6 +1,6 @@
 {
- "version": "fb2a3e62287b",
- "built": "2026-12-07 10:25",
+ "version": "3edd5c519163",
+ "built": "2026-12-07 19:09",
  "files": {
   "assets/apple-touch-icon.png": {
    "sha256": "e9aca0c2fe30a5f6300661decbd1d578c00c7c0cead84b40374e696224d6712f",
@@ -39,8 +39,8 @@
    "size": 7531
   },
   "js/app.js": {
-   "sha256": "e3e2807435c052e892fb37f7725ea026ab9d444c55924f6a24fc023da0579e6d",
-   "size": 544542
+   "sha256": "d31360007a7d87ae18899277a748c2d3e94b28a1e2d9756dbf7d4d86fcea1470",
+   "size": 550195
   },
   "js/audio.js": {
    "sha256": "a4d3e1c46db21a6270f11ae5bc5f9f053195b96bf0a055aa203a6dd21f897510",
