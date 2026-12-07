@@ -390,6 +390,84 @@ function parseLyrics(text) {
   flush();
   return out;
 }
+/** parseLyrics 와 똑같이 나누면서 글 안의 자리도 → [{ t, a, b }] (a~b = 그 음절 글자 자리 · 가사 칸에서 고른 글자 → 음절) */
+function parseLyricsPos(text) {
+  const out = [];
+  if (!text) return out;
+  let i = 0, buf = '', b0 = 0;
+  const flush = () => { if (buf) { out.push({ t: buf, a: b0, b: b0 + buf.length }); buf = ''; } };
+  while (i < text.length) {
+    const c = text[i];
+    if (c === '[') { flush(); const j = text.indexOf(']', i); const e = j < 0 ? text.length : j; const g = text.slice(i + 1, e); if (g) out.push({ t: g, a: i, b: Math.min(text.length, e + 1) }); i = j < 0 ? text.length : j + 1; continue; }
+    if (/\s/.test(c)) {
+      flush();
+      let j = i; while (j < text.length && /\s/.test(text[j])) j++;
+      if (j < text.length) for (let k = 1; k < j - i; k++) out.push({ t: '', a: i + k, b: i + k });
+      i = j; continue;
+    }
+    if (c === '-') { if (buf) flush(); else out.push({ t: '-', a: i, b: i + 1 }); i++; continue; }
+    if (c === '_') { flush(); out.push({ t: '_', a: i, b: i + 1 }); i++; continue; }
+    if (HANGUL.test(c)) { flush(); out.push({ t: c, a: i, b: i + 1 }); i++; continue; }
+    if (!buf) b0 = i;
+    buf += c; i++;
+  }
+  flush();
+  return out;
+}
+/* ===== 가사 모양 (크기 · 굵기 · 색) =====
+ *  s.lyrFont = { z, w, c }            곡 전체
+ *  s.verseMeta[v].sty = { z, w, c }   그 절(후렴 줄)만
+ *  m.lyrSty[v][k] = { z, w, c }       그 마디 그 절의 k번째 음절 (k = parseLyrics 순서)
+ *  z = 글자 크기(px) · w = 굵기 300/400/700/900 · c = 색 '#rrggbb' · 우선순위: 음절 > 절 > 곡 전체 > 기본 */
+const LYR_DEF = { z: 14, w: 400, c: '#111111' };
+const LYR_Z = [10, 28];
+function lyrStyleOf(s, m, v, k) {
+  const o = Object.assign({}, LYR_DEF, s && s.lyrFont);
+  const vm = s && s.verseMeta && s.verseMeta[v]; if (vm && vm.sty) Object.assign(o, vm.sty);
+  const ms = m && m.lyrSty && m.lyrSty[v] && m.lyrSty[v][k]; if (ms) Object.assign(o, ms);
+  return o;
+}
+/** 악보에서 가장 큰 가사 글자 (가사 줄 간격을 정해요) */
+function lyrMaxZ(s) {
+  let z = Math.max(LYR_DEF.z, (s.lyrFont && s.lyrFont.z) || 0);
+  (s.verseMeta || []).forEach(vm => { if (vm && vm.sty && vm.sty.z) z = Math.max(z, vm.sty.z); });
+  s.measures.forEach(m => { if (m.lyrSty) Object.values(m.lyrSty).forEach(row => Object.values(row || {}).forEach(o => { if (o && o.z) z = Math.max(z, o.z); })); });
+  return z;
+}
+/** 모양 조각 정리: 빈 칸은 빼요 → 남는 게 없으면 null */
+function lyrStyClean(o) {
+  if (!o) return null;
+  const r = {};
+  if (o.z) r.z = Math.max(LYR_Z[0], Math.min(LYR_Z[1], Math.round(+o.z)));
+  if (o.w) r.w = +o.w;
+  if (o.c) r.c = String(o.c).toLowerCase();
+  return Object.keys(r).length ? r : null;
+}
+/** 가사 글을 바꿀 때 음절 모양을 따라가게: 음절 수가 같으면 자리 그대로 · 다르면 같은 글자끼리 맞춰서 (LCS) */
+function lyrStyRemap(m, v, oldText, newText) {
+  const row = m.lyrSty && m.lyrSty[v];
+  if (!row || !Object.keys(row).length) return;
+  const a = parseLyrics(oldText || ''), b = parseLyrics(newText || '');
+  const out = {};
+  if (a.length === b.length) Object.keys(row).forEach(k => { if (+k < b.length) out[k] = row[k]; });
+  else {
+    const n = a.length, q = b.length, L = Array.from({ length: n + 1 }, () => new Array(q + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = q - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    let i = 0, j = 0;
+    while (i < n && j < q) {
+      if (a[i] === b[j]) { if (row[i]) out[j] = row[i]; i++; j++; }
+      else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+    }
+  }
+  if (Object.keys(out).length) m.lyrSty[v] = out; else delete m.lyrSty[v];
+  if (!Object.keys(m.lyrSty).length) delete m.lyrSty;
+}
+/** 마디의 그 절 가사 글 바꾸기 (음절 모양도 따라가요) · 빈 글 = 지우기 */
+function lyrSetText(m, v, text) {
+  m.lyrics = m.lyrics || {};
+  lyrStyRemap(m, v, m.lyrics[v] || '', text || '');
+  if (text) m.lyrics[v] = text; else delete m.lyrics[v];
+}
 /** 가사 한 음절이 붙는 자리: 첫 줄 음표(붙임줄로 이어 받은 음은 빼고) · 쉼표도 한 자리 */
 //  — 음표 머리·쉼표 하나 = 가사 한 자리 (붙임줄·이음줄로 이어진 음도 따로 셉니다 · 이어진 음에는 '-' 를 써요)
 function lyrSlot(n) { return !!n && (n.rest || !!n.p); }
