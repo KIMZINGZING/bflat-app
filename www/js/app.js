@@ -1661,6 +1661,44 @@ function stopPlay() {
   _playingIds = [];
   updateStatus();
 }
+/* ---------- 화음 재생: 켠 뒤 음표를 누르면 그 박에 쌓인 음(모든 줄 · 둘째 성부까지)이 한꺼번에 ---------- */
+function toggleChordListen() {
+  App.chordListen = !App.chordListen;
+  if (App.chordListen && Player.playing) stopPlay();
+  updateChordBtn();
+  toast(App.chordListen
+    ? LG('화음 재생 켬 — 음표를 누르면 그 박에 쌓인 음이 한꺼번에 울려요 · 버튼을 다시 누르면 꺼요', 'Chord play on — click a note to hear every note stacked at that beat · click the button again to turn off', '和音再生オン — 音符をクリックするとその拍に重なった音が一度に鳴ります · もう一度押すとオフ')
+    : LG('화음 재생 끔', 'Chord play off', '和音再生オフ'), 3200);
+}
+function updateChordBtn() {
+  const b = $('#btnChord'); if (b) b.classList.toggle('on', !!App.chordListen);
+  document.body.classList.toggle('chord-listen', !!App.chordListen);
+}
+/** 그 마디 그 박(t)에 울리고 있는 음표들 — 모든 줄, 앞에서 시작해 아직 끌고 있는 음도 */
+function notesSoundingAt(mi, t) {
+  const m = S().measures[mi], c = App.ctxs[mi], out = [];
+  if (!m || !c) return out;
+  for (let si = 0; si < nStaves(); si++) {
+    const take = (n, a) => { const d = noteTicks(n, c.cap); if (!n.rest && n.p && !isClap(n) && t >= a && t < a + d) out.push({ n, si }); };
+    let a = 0;
+    SNr(m, si).forEach(n => { take(n, a); a += noteTicks(n, c.cap); });
+    OVr(m, si).forEach(n => take(n, n.t || 0));
+  }
+  return out;
+}
+let _chordFlash = null;
+/** 누른 음표 자리의 화음 울리기 · 울린 음표를 잠깐 초록으로 — 울린 게 없으면 false */
+function playChordAtGeo(geo) {
+  const hits = notesSoundingAt(geo.mi, geo.t || 0);
+  const midis = [...new Set(hits.flatMap(x => notePitches(x.n).map(p => soundMidi(p, x.si))))].filter(Number.isFinite).sort((a, b) => a - b);
+  if (!midis.length) return false;
+  Player.chord(midis, App.settings);
+  if (_chordFlash) { clearTimeout(_chordFlash.timer); _chordFlash.els.forEach(el => el.classList.remove('playing')); }
+  const els = hits.map(x => $(`#pages g[data-id="${x.n.id}"]`)).filter(Boolean);
+  els.forEach(el => el.classList.add('playing'));
+  _chordFlash = { els, timer: setTimeout(() => { els.forEach(el => el.classList.remove('playing')); _chordFlash = null; }, 1000) };
+  return true;
+}
 let _lastMi = -1;
 function onPlayFrame(el, perf) {
   const mk = perf.marks.find(m => el >= m.time && el < m.time + m.dur) || perf.marks[perf.marks.length - 1];
@@ -3842,7 +3880,7 @@ const SHORTCUTS = [
   ['F2 악상기호', [['음표 클릭 → 단추', '스타카토·늘임표·악센트·테누토·마르카토·박자치기·꾸밈음·셋잇단·♭♮♯·셈여림·글자'], ['< · > 단추', '크레셴도·데크레셴도 (고른 음표 처음~끝) · 양 끝 ○ 끌기 = 길이 · 가운데 끌기 = 옮기기 · Delete = 지우기'], ['음표를 끌어 다른 음표에 놓기', '이음줄 만들기'], ['줄 클릭 → "붙임줄로 바꾸기" / T', '붙임줄 ↔ 이음줄 (붙임줄은 바로 옆 음끼리, 뒤 음 높이를 맞춰요)'], ['+ / S (음표 모드)', '다음 음과 붙임줄 / 이음줄']]],
   ['F3 ~ F6', [['F5 마디선', '마디선 클릭 = 도돌이·겹세로줄 · 마디 클릭 = 1·2번 괄호, D.S., Coda · 끌기·Shift+클릭 = 여러 마디에 괄호 · 아래 상태줄에 재생 순서'], ['F3 코드', '마디 위 점 클릭 → 입력 · Space / Shift+Space 또는 ◀▶ = 반 박씩 · Tab = 다음 점'], ['F4 가사', '마디 클릭 → 그 마디 가사 ([두근]처럼 묶으면 한 음에 두 글자 · _ = 건너뛰기 · 띄어쓰기 두 칸 = 빈 음 · - = 한 음) · 가사 줄(1절·2절…)은 곡 정보의 "가사 줄 수"로'], ['F6 송폼', '마디 위쪽 클릭 → Intro, Verse, Chorus …']]],
   ['F7 마디 편집', [['마디 클릭 / Shift+클릭 / 끌기', '마디 고르기'], ['고른 마디 끌기', '다른 자리로 옮기기 (음표·코드·가사 그대로)'], ['Ctrl+C / Ctrl+X / Ctrl+V', '복사 / 잘라내기 / 붙여넣기 (빈 마디면 채우기 · 아니면 뒤에 끼워 넣기)'], ['마디 우클릭 · 빈 곳 우클릭', '마디 복사 · 붙여넣기 메뉴 (모든 탭 · 음표 탭에서도 Ctrl+C/V)'], ['Delete', '고른 마디 지우기 — 그 줄만 마디가 줄어요'], ['Insert / "마디 추가하기"', '고른 마디 바로 뒤에 빈 마디'], ['"앞에·뒤에 줄 넣기"', '고른 마디가 놓인 줄 앞·뒤에 새 줄'], ['"줄 지우기"', '고른 마디가 놓인 줄 전체 지우기'], ['마디 폭 "직접 수정"', '파란 마디선을 끌어 폭 바꾸기 · 고른 마디선은 ←→ (Shift = 크게) · "이 줄 똑같이" · Esc = 끝'], ['마디 폭 "자동 수정"', '박자가 다 맞는 줄만 음표 수에 맞춰 폭 나누기']]],
-  ['어디서나', [['F1 ~ F7', '모드 바로 가기 (새로고침은 Ctrl+R)'], ['Tab / Shift+Tab', '다음 / 이전 모드'], ['Space', '재생 / 정지 — 초록 표시부터 · 도돌이표·괄호·D.S./D.C.·Coda·Fine을 따라가요'], ['파란 마디', '아직 작업하지 않은 빈 마디'], ['음표 누르기', '그 음을 재생 시작점으로 · ⏮ = 처음부터'], ['Ctrl+Z / Ctrl+Y', '되돌리기 / 다시'], ['Ctrl+S / Ctrl+O / Ctrl+P', '저장 / 열기 (MusicXML도) / 인쇄·PDF'], ['내보내기', 'MusicXML · MIDI · 오디오 WAV · PDF'], ['오른쪽 클릭', '마디 넣기·지우기, 박자 바꾸기, 못갖춘마디, 조 바꾸기'], ['.mid 파일을 마디에 끌어 놓기', '놓은 마디·박부터 악보로 (16분음표 단위, 맨 위 음)'], ['Ctrl + 휠', '확대 / 축소']]]];
+  ['어디서나', [['F1 ~ F7', '모드 바로 가기 (새로고침은 Ctrl+R)'], ['Tab / Shift+Tab', '다음 / 이전 모드'], ['Space', '재생 / 정지 — 초록 표시부터 · 도돌이표·괄호·D.S./D.C.·Coda·Fine을 따라가요'], ['파란 마디', '아직 작업하지 않은 빈 마디'], ['음표 누르기', '그 음을 재생 시작점으로 · ⏮ = 처음부터'], ['♬ 화음 재생 버튼', '켠 뒤 음표 누르기 = 그 박에 쌓인 화음을 한꺼번에 듣기 (편집은 안 해요)'],['Ctrl+Z / Ctrl+Y', '되돌리기 / 다시'], ['Ctrl+S / Ctrl+O / Ctrl+P', '저장 / 열기 (MusicXML도) / 인쇄·PDF'], ['내보내기', 'MusicXML · MIDI · 오디오 WAV · PDF'], ['오른쪽 클릭', '마디 넣기·지우기, 박자 바꾸기, 못갖춘마디, 조 바꾸기'], ['.mid 파일을 마디에 끌어 놓기', '놓은 마디·박부터 악보로 (16분음표 단위, 맨 위 음)'], ['Ctrl + 휠', '확대 / 축소']]]];
 function shortcutsDialog() {
   modal(`<h2>단축키</h2><div class="sc">${SHORTCUTS.map(([t, rows]) => `<h3>${t}</h3><table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>`).join('')}</div><div class="modal-btns"><button class="btn primary" data-close>닫기</button></div>`, null, 'wide');
 }
@@ -6322,6 +6360,7 @@ function onAction(act, btn, e) {
     case 'undo': return undo();
     case 'redo': return redo();
     case 'play': return togglePlay();
+    case 'chordListen': return toggleChordListen();
     case 'rewind': App.playStart = { m: 0, t: 0 }; if (Player.playing) { stopPlay(); togglePlay(); } render(); return;
     case 'zoomIn': return setZoom(App.zoom + .1);
     case 'zoomOut': return setZoom(App.zoom - .1);
@@ -6419,6 +6458,19 @@ function init() {
     if (e.target.id === 'lyrLineOnly') App.lyrLineOnly = e.target.checked;
   });
   const pages = $('#pages');
+  // 화음 재생이 켜져 있으면: 음표를 누르면 화음만 울리고 그 누름은 편집(고르기·옮기기)으로 안 보내요
+  //  pointerdown(마우스·손가락 공통)에서 먼저 받고, 바로 뒤따르는 mousedown·touch·click 은 삼켜요
+  let chordEat = 0;
+  pages.addEventListener('pointerdown', e => {
+    if (!App.chordListen || App.blank || App.ink || e.button > 0) return;
+    if (!e.target.closest || e.target.closest('.bpage, .bhead, .editor, .count-btn')) return;
+    const p = pagePoint(e); if (!p || !App.lay) return;
+    const h = hit(p);
+    if (h.note && playChordAtGeo(h.note)) chordEat = Date.now();
+  }, true);
+  const chordSwallow = e => { if (Date.now() - chordEat < 700) { e.stopPropagation(); if (e.type === 'touchend' && e.cancelable) e.preventDefault(); } };
+  ['mousedown', 'click', 'dblclick', 'touchstart'].forEach(t => pages.addEventListener(t, chordSwallow, { capture: true, passive: true }));
+  pages.addEventListener('touchend', chordSwallow, { capture: true, passive: false });
   // 악보집의 다른 곡 페이지: 고치기 대신 누르면 그 곡으로 바꿔요 (먼저 받아서 아래 편집 처리로 안 가게)
   const bookBlock = e => { if (e.target.closest && e.target.closest('.bpage, .bhead')) e.stopPropagation(); };
   ['mousedown', 'dblclick', 'contextmenu', 'touchstart', 'touchend'].forEach(t => pages.addEventListener(t, bookBlock, { capture: true, passive: true }));
