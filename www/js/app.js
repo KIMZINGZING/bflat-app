@@ -235,11 +235,12 @@ function render() {
   const s = App.s;
   App.ctxs = computeContexts(s);
   // 쉬는 마디 여러 개 = 한 마디에 숫자로 (마디 편집 모드에서는 하나하나 펼쳐서 고칠 수 있게)
-  const lopt = { noMr: App.mode === 'measure', lyrAll: App.mode === 'lyric' };
+  if (!(App.lyrStaff > 0 && App.lyrStaff < staffCount(s))) App.lyrStaff = 0;   // 아래 성부 가사를 쓰는 오선 (0 = 맨 윗줄 절 가사)
+  const lopt = { noMr: App.mode === 'measure', lyrAll: App.mode === 'lyric', slyrAll: App.mode === 'lyric' ? App.lyrStaff : 0 };
   // 한 줄에 다 안 들어가면 그 줄을 나누고 (조옮김으로 ♭·♯ 계이름이 넓어졌을 때, 계이름을 켰을 때, 음표를 많이 넣었을 때)
   // 쪽이 넘치면 크기·간격·줄 나눔을 줄여 쪽 수를 줄여요 (찬송가는 웬만하면 한 장) · 가사 쓰기·마디 편집 중에는 줄 나눔은 안 바꿔요
   App.lay = App.blank ? computeLayout(s, App.ctxs, lopt) : layoutScore(s, App.ctxs, lopt, !lopt.noMr && !lopt.lyrAll, true);
-  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, lyrSel: App.lyrSel, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, selTxt: App.selTxt, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / UZ()) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
+  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, lyrStaff: App.lyrStaff, lyrSel: App.lyrSel, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, selTxt: App.selTxt, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / UZ()) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
   const pages = App.blank ? [] : renderScore(s, App.ctxs, App.lay, st);
   const z = App.zoom;
   // 열려 있는 코드·가사 입력칸은 다시 그려도 그대로 (마우스가 다른 마디로 가도 쓰던 글이 안 사라져요)
@@ -306,7 +307,8 @@ function updateStatus() {
   const wb = $('#bWrite'); if (wb) { wb.classList.toggle('on', !!App.ink); wb.innerHTML = inkBtnLabel(); }
   const tb = $('#bTieToggle'); if (tb) { const sl = S().slurs.find(x => x.id === App.selSlur); tb.disabled = !sl; tb.textContent = sl && sl.type === 'tie' ? '이음줄로 바꾸기' : '붙임줄로 바꾸기'; }
   const td = $('#bSlurDel'); if (td) td.disabled = !App.selSlur && !App.selHp && !(App.selDyn && App.sel.includes(App.selDyn)) && !(App.selTxt && App.sel.includes(App.selTxt));
-  $$('[data-verse]').forEach(b => b.classList.toggle('on', +b.dataset.verse === App.verse));
+  $$('[data-verse]').forEach(b => b.classList.toggle('on', +b.dataset.verse === App.verse && !App.lyrStaff));
+  $$('[data-lyrstaff]').forEach(b => b.classList.toggle('on', +b.dataset.lyrstaff === App.lyrStaff));
   $$('[data-lyrunit]').forEach(b => b.classList.toggle('on', b.dataset.lyrunit === App.lyrUnit));
   const we = $('#bWidthEdit'); if (we) we.classList.toggle('on', App.widthEdit);
   $$('.need-msel').forEach(b => b.disabled = !App.selMeasures.length);
@@ -385,13 +387,14 @@ function buildSubbar() {
     h = `<div class="hint one">${LG('마디 위 점(또는 점 사이 빈 곳 = 가장 가까운 반 박)을 클릭해 코드 입력 · Enter = 저장 · → ← = 한 박씩 (<< >>) · ↑ ↓ = 반 박씩 (◀ ▶) · Tab = 다음 점 · 빈칸으로 저장 = 지우기', 'Click a dot above a measure to type a chord · Enter = save · → ← = one beat (<< >>) · ↑ ↓ = half a beat (◀ ▶) · Tab = next dot · save empty = remove', '小節上の点をクリックしてコード入力 · Enter = 保存 · → ← = 1拍ずつ (<< >>) · ↑ ↓ = 半拍ずつ (◀ ▶) · Tab = 次の点 · 空で保存 = 削除').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>`;
   } else if (m === 'lyric') {
     const n = S().lyricLines || 1;
-    h = `<div class="hint">절 칸(1절·2절…)을 눌러 그 절 가사 쓰기 · 빈 칸은 비워 두면 안 나와요 (후렴처럼 1절만 쓰는 줄) · 음표 머리·쉼표 하나 = 한 음절 · 붙임줄·이음줄로 이어진 음 = - · [두근] 또는 글자를 드래그해 ✓ 한 음절로 = 한 음에 여러 글자 · _ = 한 음 건너뛰기 · 띄어쓰기 두 칸 = 빈 음 · 줄씩 쓸 때 | = 다음 마디</div>
+    h = `<div class="hint">절 칸(1절·2절…)을 눌러 그 절 가사 쓰기 · 빈 칸은 비워 두면 안 나와요 (후렴처럼 1절만 쓰는 줄) · 음표 머리·쉼표 하나 = 한 음절 · 붙임줄·이음줄로 이어진 음 = - · [두근] 또는 글자를 드래그해 ✓ 한 음절로 = 한 음에 여러 글자 · _ = 한 음 건너뛰기 · 띄어쓰기 두 칸 = 빈 음 · 줄씩 쓸 때 | = 다음 마디${staffCount(S()) > 1 ? '<span> · 합창 주고받기 = 아래 오선 바로 밑을 누르거나 [아래 성부 가사] 단추 → 그 성부만 부르는 마디에만 쓰기</span>' : ''}</div>
     <div class="seg">${Array.from({ length: n }, (_, k) => `<button class="btn" data-verse="${k}">${esc(verseLabel(S(), k))}</button>`).join('')}</div>
     <button class="btn" data-act="verseAdd" title="${esc(LG('절 하나 더 (모든 줄에 빈 칸 · "고른 줄에만"을 켜면 그 줄에만)', 'One more verse (all lines · only the chosen line when "Chosen line only" is on)', '番を追加 (全段 ·「選んだ段だけ」なら その段だけ)'))}"${n >= MAX_VERSES ? ' disabled' : ''}>＋ ${LG('절 추가', 'Verse', '番を追加')}</button>
     <button class="btn" data-act="verseDel" title="지금 고른 절을 지워요 (Ctrl+Z 로 되돌리기)"${n <= 1 ? ' disabled' : ''}>− 이 절 지우기</button>
     <button class="btn" data-act="refrainAdd" title="${esc(LG('후렴 가사 줄 하나 더 (번호 없이 "후렴" · 인쇄할 때 1. 2. 번호가 안 붙어요)', 'Add a refrain lyric line (no verse number)', 'リフレインの歌詞行を追加 (番号なし)'))}"${n >= MAX_VERSES ? ' disabled' : ''}>＋ ${LG('후렴구 추가', 'Refrain', 'リフレイン追加')}</button>
     <label class="mini" title="${esc(LG('켜면 절·후렴 추가가 마지막으로 누른 마디의 줄(오선 한 줄)에만 칸을 만들어요', 'When on, a new verse/refrain row appears only on the line you last clicked', 'オンにすると最後に押した段だけに欄を作ります'))}"><input type="checkbox" id="lyrLineOnly"${App.lyrLineOnly ? ' checked' : ''}> ${LG('고른 줄에만', 'Chosen line only', '選んだ段だけ')}</label>
     <button class="btn${App.lyrPick ? ' on' : ''}" data-act="refrainUnify" title="${esc(LG('후렴 마디를 드래그(또는 처음·끝 마디를 차례로 탭)해서 고르고 → 통일할 절을 체크 → 지금 절의 가사를 그 절들에 똑같이 복사', 'Drag over the refrain measures (or tap first and last), tick verses → copies this verse\'s lyrics to them', 'リフレインの小節をドラッグして選び → 統一する番をチェック → 今の番の歌詞をコピー'))}">${LG('후렴 가사 통일…', 'Unify refrain…', 'リフレイン統一…')}</button>
+    ${lyrStaffBtns()}
     <span class="sep"></span>
     <span class="mini">입력 칸</span>
     <div class="seg"><button class="btn" data-lyrunit="measure" title="마디 하나씩 입력 · Enter = 다음 마디">마디씩</button><button class="btn" data-lyrunit="line" title="한 줄(여러 마디)을 한 번에 입력 · 음표 수대로 마디에 나눠 넣어요 · | 로 마디를 직접 나눌 수도 있어요 · Enter = 다음 줄">줄씩</button></div>
@@ -963,7 +966,7 @@ function applyMultiRest(a, cur, n) {
   const restMeasure = m => {
     removeSlursFor(measureAllNotes(m).map(x => x.id));
     for (let si = 0; si < nStaves(); si++) { const r = newNote('w', null, true); r.full = true; r.edited = true; setSN(m, si, [r]); OV(m, si).splice(0); }
-    m.chords = []; m.lyrics = {}; delete m.lyrSty; m.width = 0;
+    m.chords = []; m.lyrics = {}; delete m.lyrSty; delete m.slyr; m.width = 0;
   };
   commit(() => {
     const keep = Math.min(cur, n);
@@ -1462,6 +1465,7 @@ function pasteMeasures(how, at) {
         t.chords = clone(src.chords || []);
         const hasLyr = Object.values(t.lyrics || {}).some(v => (v || '').trim());
         if (!hasLyr) { t.lyrics = clone(src.lyrics || {}); if (src.lyrSty) t.lyrSty = clone(src.lyrSty); else delete t.lyrSty; }   // 가사가 이미 있으면 그대로
+        if (src.slyr && !t.slyr) Object.keys(src.slyr).forEach(k => { if (+k < Math.min(ns, cb.ns || 1)) slyrSet(t, +k, src.slyr[k]); });   // 아래 성부 가사도
         if (s.hairpins) s.hairpins = s.hairpins.filter(x => !(x.a && x.a.m === t.id) && !(x.b && x.b.m === t.id));
       });
     } else {
@@ -2228,6 +2232,14 @@ function onMouseDown(e) {
       App.drag = { type: 'msel', from: h.mi, lyrPick: true };
       render(); return;
     }
+    // 아래 성부 가사: 아래 오선 바로 밑을 누르면 그 오선 가사 · 아래 성부를 골라 둔 채 마디를 누르면 그 오선 가사 · 맨 윗줄(절 칸)을 누르면 다시 절 가사
+    const sk = slyrStaffAt(h.sys, p.y);
+    if (sk > 0 || (sk < 0 && App.lyrStaff > 0)) {
+      const si = sk > 0 ? sk : App.lyrStaff;
+      if (App.lyrStaff !== si) { App.lyrStaff = si; App.lyrSel = []; render(); }
+      openStaffLyricEditor(h.mi, si); return;
+    }
+    if (App.lyrStaff) { App.lyrStaff = 0; App.lyrSel = []; render(); }
     // 음절 고르기 (색·굵기 넣을 곳): Shift·Ctrl+클릭 = 하나씩 더하기·빼기 · 음절에서 옆 음절로 끌기 = 그 사이 전부
     const sy = lyrSylAt(p);
     if (sy && (e.shiftKey || e.ctrlKey || e.metaKey)) {
@@ -3254,7 +3266,90 @@ function lyricPasteDialog() {
     });
   }, 'wide');
 }
+/* ---------- 아래 성부 가사 (합창: 성부끼리 가사를 주고받는 부분) ----------
+ *  맨 윗줄 = 절 가사(m.lyrics) · 아래 오선 = m.slyr[오선] 한 줄 · 쓰고 싶은 마디에만 쓰면 돼요 (안 쓴 곳은 안 나와요) */
+function lyrStaffName(si) {
+  const st = (S().staves || [])[si] || {};
+  return st.short || shortInstName(st.name) || LG(`${si + 1}번째 줄`, `Staff ${si + 1}`, `${si + 1}段目`);
+}
+function lyrStaffBtns() {
+  const n = staffCount(S());
+  if (n < 2) return '';
+  const tip = esc(LG('이 오선 아래에 따로 가사 쓰기 (합창에서 성부끼리 가사를 주고받는 부분만) · 쓴 마디에만 나와요 · 다시 누르면 맨 윗줄 절 가사로', 'Separate lyrics under this staff (only where parts answer each other) · shown only where written · click again = back to the top verses', 'この段の下に別の歌詞 (掛け合いの部分だけ) · 書いた所だけ表示 · もう一度押すと上の歌詞へ'));
+  return `<span class="sep"></span><span class="mini">${LG('아래 성부 가사', 'Part lyrics', 'パート歌詞')}</span><div class="seg">${Array.from({ length: n - 1 }, (_, k) => `<button class="btn" data-lyrstaff="${k + 1}" title="${tip}">${k + 2}. ${esc(lyrStaffName(k + 1))}</button>`).join('')}</div>`;
+}
+/** 가사 모드에서 누른 높이 → 어느 오선의 가사인지: 1~ = 그 오선 바로 아래(가사 줄) · 0 = 맨 윗줄과 절 칸 · -1 = 그 밖 (오선 위 등) */
+function slyrStaffAt(sys, y) {
+  if (!sys || !sys.staffTops || sys.staffTops.length < 2) return -1;
+  for (let si = 1; si < sys.staffTops.length; si++) if (y > sys.staffTops[si] + 4 * L.SP + 2 && y < slyrRowY(sys, si) + 8) return si;
+  const lastRow = sys.verses.length ? lyrRowY(sys, sys.verses.length - 1) : sys.staffTops[0] + 4 * L.SP;
+  return y < Math.min(lastRow + 8, sys.staffTops[1] - 6) ? 0 : -1;
+}
+/** 아래 성부 가사 칸: 마디씩 / 줄씩 (입력 칸 단위를 따라가요) · Enter = 다음 마디(줄) · 비우면 그 마디 가사 없음 */
+function openStaffLyricEditor(mi, si) {
+  closeEditors();
+  const g0 = App.lay.meas[mi]; if (!g0 || !(si > 0)) return;
+  const s = S(), line = App.lyrUnit === 'line';
+  const idxs = line ? g0.sys.idxs.slice() : [mi];
+  const sysNo = App.lay.systems.indexOf(g0.sys);
+  App.lyrMi = mi;
+  const slots = idxs.map(i => slyrSlots(s.measures[i], si));
+  const total = slots.reduce((a, b) => a + b, 0);
+  const a = idxs[0] + 1, b = idxs[idxs.length - 1] + 1;
+  let cur;
+  if (line) { const seg = idxs.map(i => slyrOf(s.measures[i], si)); while (seg.length && !seg[seg.length - 1].trim()) seg.pop(); cur = seg.join(' | '); }
+  else cur = slyrOf(s.measures[mi], si);
+  const where = line ? LG(`${sysNo + 1}번째 줄 (${a}–${b}마디)`, `Line ${sysNo + 1} (m.${a}–${b})`, `${sysNo + 1}段目 (${a}–${b}小節)`) : LG(`${mi + 1}마디`, `m.${mi + 1}`, `${mi + 1}小節`);
+  const box = document.createElement('div');
+  box.className = 'editor lyric-ed' + (line ? ' line' : '');
+  box.innerHTML = `<div class="ed-label">${where} · <b style="color:#7c3aed">${esc(lyrStaffName(si))} ${LG('가사', 'lyrics', '歌詞')}</b> · ${LG(`음표·쉼표 ${total}개`, `${total} notes/rests`, `音符・休符 ${total}個`)} <span class="cnt"></span>${line ? ` <span class="muted">${LG('· | = 다음 마디로', '· | = next measure', '· | = 次の小節へ')}</span>` : ''}</div><div class="ed-row"><input value="${esc(cur)}" placeholder="${esc(LG('이 성부만 따로 부르는 가사 (예: 사 랑 의 왕) · 비우면 안 나와요', 'Lyrics only this part sings · empty = none', 'このパートだけの歌詞 · 空 = なし'))}" spellcheck="false"><button class="ed-ok" tabindex="-1">${LG('입력', 'OK', '入力')}</button></div>`;
+  box._place = () => {
+    const g = App.lay.meas[idxs[0]]; if (!g || !g.sys.staffTops[si]) return false;
+    const pg = $(`.page[data-page="${g.page}"]`); if (!pg) return false;
+    if (box.parentNode !== pg) pg.appendChild(box);
+    const z = UZ();
+    box.style.left = (g.x + 2) * z + 'px';
+    box.style.top = (slyrRowY(g.sys, si) - 15) * z + 'px';
+    box.style.width = Math.max(line ? 320 : 220, ((line ? g.sys.x1 - g.x : g.w) - 4) * z) + 'px';
+    return true;
+  };
+  box._place();
+  const inp = box.querySelector('input'), cnt = box.querySelector('.cnt');
+  lyrMergeUI(box, inp);
+  const parts = () => line ? splitLineLyrics(inp.value.trimEnd(), slots) : [inp.value.trimEnd()];
+  const upd = () => {
+    const ps = parts(), k = ps.reduce((acc, t) => acc + parseLyrics(t).length, 0);
+    cnt.textContent = LG(`· 음절 ${k}개`, `· ${k} syllables`, `· 音節 ${k}個`);
+    cnt.style.color = ps.some((t, j) => parseLyrics(t).length > slots[j]) ? '#dc2626' : '';
+  };
+  upd(); inp.addEventListener('input', upd);
+  inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+  let saved = false;
+  const save = () => {
+    if (saved) return; saved = true;
+    const ps = parts(), norm = t => (t && t.trim()) ? t : '';
+    if (idxs.every((i, j) => slyrOf(S().measures[i], si) === norm(ps[j]))) return;
+    History.push(S());
+    idxs.forEach((i, j) => slyrSet(S().measures[i], si, norm(ps[j])));
+    changed(true);
+  };
+  box._save = save;
+  box.querySelector('.ed-ok').addEventListener('mousedown', e => { e.preventDefault(); save(); box._save = null; box.remove(); render(); });
+  const go = d => {
+    save(); box._save = null; box.remove(); render();
+    const nx = line ? (App.lay.systems[sysNo + d] || {}).idxs : [mi + d];
+    const ni = nx && nx[0];
+    if (ni !== undefined && ni >= 0 && ni < S().measures.length) { openStaffLyricEditor(ni, si); scrollToMeasure(ni); }
+  };
+  inp.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) { e.preventDefault(); go(1); }
+    else if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); go(-1); }
+    else if (e.key === 'Escape') { saved = true; box.remove(); render(); }
+  });
+}
 function openLyricEditor(mi) {
+  if (App.lyrStaff > 0) return openStaffLyricEditor(mi, App.lyrStaff);
   if (App.lyrUnit === 'line') return openLyricLineEditor(mi);
   closeEditors();
   const g = App.lay.meas[mi];
@@ -3627,6 +3722,8 @@ function convertType(s, newT, staves) {
     m.notes = map[0] >= 0 ? old[map[0]] : [];
     m.sn = {}; m.ov = {};
     map.forEach((k, ni) => { if (ni > 0) m.sn[ni] = k >= 0 ? old[k] : []; if (k >= 0 && oldOv[k].length) m.ov[ni] = oldOv[k]; });
+    // 아래 성부 가사도 새 줄 차례로 (맨 윗줄로 가면 버려요 — 맨 윗줄은 절 가사)
+    if (m.slyr) { const o = m.slyr; delete m.slyr; map.forEach((k, ni) => { if (ni > 0 && k > 0 && o[k]) slyrSet(m, ni, o[k]); }); }
   });
   removeSlursFor(lost.map(n => n.id));
   s.type = newT; s.staves = staves; s.clef = staves[0].clef;
@@ -6819,7 +6916,15 @@ function init() {
     const b = e.target.closest('[data-act]'); if (b && !b.disabled) { onAction(b.dataset.act, b, e); return; }
     const d = e.target.closest('[data-dur]'); if (d) { setDur(d.dataset.dur, true); return; }
     const a = e.target.closest('[data-art]'); if (a && !a.disabled) { toggleArt(a.dataset.art); return; }
-    const v = e.target.closest('[data-verse]'); if (v) { closeEditors(); App.verse = +v.dataset.verse; render(); return; }
+    const v = e.target.closest('[data-verse]'); if (v) { closeEditors(); App.verse = +v.dataset.verse; App.lyrStaff = 0; render(); return; }
+    const lsb = e.target.closest('[data-lyrstaff]'); if (lsb) {
+      closeEditors();
+      const k = +lsb.dataset.lyrstaff;
+      App.lyrStaff = App.lyrStaff === k ? 0 : k; App.lyrSel = [];
+      render();
+      if (App.lyrStaff) toast(LG(`${k + 1}. ${lyrStaffName(k)} 아래 보라색 칸을 눌러, 가사를 주고받는 마디에만 쓰세요 · 안 쓴 마디·줄은 악보에 안 나와요`, `Click the purple row under ${lyrStaffName(k)} and write only where this part has its own words · empty measures are not shown`, `${lyrStaffName(k)}の下の紫の欄を押して、掛け合いの小節だけ書いてください · 空の所は表示されません`), 4200);
+      return;
+    }
     if (e.target.closest('#lyrPasteBtn')) { closeEditors(); lyricPasteDialog(); return; }
     const lu = e.target.closest('[data-lyrunit]'); if (lu) { closeEditors(); App.lyrUnit = lu.dataset.lyrunit; try { localStorage.setItem('bflat.lyrUnit', App.lyrUnit); } catch (_) { } render(); return; }
   });
