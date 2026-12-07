@@ -246,6 +246,18 @@ const Player = {
     const g = this.ac.createGain(); g.gain.value = settings.volume; g.connect(this.ac.destination);
     voice(this.ac, g, midi, this.ac.currentTime + .01, .35, .7, settings.timbre);
     setTimeout(() => g.disconnect(), 1200);
+  },
+  /** 화음 한꺼번에 듣기 (화음 재생 버튼) — 앞에 울리던 화음은 바로 줄여서 겹치지 않게 */
+  chord(midis, settings) {
+    if (!this.ac) this.ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.ac.state === 'suspended') this.ac.resume();
+    const now = this.ac.currentTime;
+    if (this._chordG) { const old = this._chordG; try { old.gain.setTargetAtTime(0, now, .03); } catch (e) { } setTimeout(() => { try { old.disconnect(); } catch (e) { } }, 300); }
+    const g = this.ac.createGain(); g.gain.value = settings.volume; g.connect(this.ac.destination);
+    this._chordG = g;
+    const vel = Math.max(.3, Math.min(.7, 1.9 / midis.length));   // 음이 많을수록 하나하나는 작게 (전체 소리 크기는 비슷하게)
+    midis.forEach(md => { try { voice(this.ac, g, md, now + .01, 1.3, vel, settings.timbre); } catch (e) { } });
+    setTimeout(() => { if (this._chordG === g) this._chordG = null; try { g.disconnect(); } catch (e) { } }, 2200);
   }
 };
 
