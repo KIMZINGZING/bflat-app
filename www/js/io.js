@@ -187,7 +187,12 @@ function exportMusicXML(s) {
             if (!n.rest) for (let v = 0; v < s.lyricLines; v++) {
               const sy = syls[v][sylIdx];
               // '-' = 붙임줄·이음줄로 이어진 음 (MusicXML 에는 가사 없음 → 다시 불러오면 '-' 로 돌아와요)
-              if (sy && sy !== '_' && sy !== '-') x +=`<lyric number="${v + 1}"><syllabic>single</syllabic><text>${esc(sy)}</text></lyric>`;
+              if (sy && sy !== '_' && sy !== '-') {
+                // 가사 모양 (크기·굵기·색) — 기본과 다를 때만
+                const ls = lyrStyleOf(s, m, v, sylIdx);
+                const at = (ls.z !== LYR_DEF.z ? ` font-size="${ls.z * 0.75}"` : '') + (ls.w >= 600 ? ' font-weight="bold"' : '') + (ls.c !== LYR_DEF.c ? ` color="${ls.c.toUpperCase()}"` : '');
+                x += `<lyric number="${v + 1}"><syllabic>single</syllabic><text${at}>${esc(sy)}</text></lyric>`;
+              }
             }
             sylIdx++;
           }
