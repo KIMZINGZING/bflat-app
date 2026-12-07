@@ -156,7 +156,7 @@ function bookTargetWire(md, reopen) {
 const _bookPages = new WeakMap();
 /** 악보집의 다른 곡 페이지 (고치지 않는 곡이라 인쇄 모양으로 · 바뀌지 않으면 다시 안 그려요) */
 function bookSongPages(so, lopt) {
-  const key = `${App.settings.scoreFont}|${lopt.noMr}|${lopt.lyrAll}`;
+  const key = `${App.settings.scoreFont}|${_tw.gen}|${lopt.noMr}|${lopt.lyrAll}`;
   const c = _bookPages.get(so); if (c && c.key === key) return c.pages;
   // 계이름을 켜서 한 줄이 넘치면 그 줄을 나눠요 (고칠 때와 같은 모양)
   const cx = computeContexts(so), ly = layoutScore(so, cx, lopt, !lopt.noMr && !lopt.lyrAll, !lopt.noMr && !lopt.lyrAll);
@@ -4230,7 +4230,8 @@ function settingsDialog(tab) {
     <label class="chk"><input type="checkbox" id="sAcc"${st.chordAccomp ? ' checked' : ''}> 코드 반주 — 재생할 때 코드 이름으로 화음·베이스도 울려요</label>
     <div class="row2"><label class="fld">음색<select class="inp" id="sTim"><option value="piano">피아노</option><option value="organ">오르간</option><option value="sine">부드러운 소리</option></select></label>
     <label class="fld">소리 크기<input type="range" id="sVol" min="0" max="1" step=".05" value="${st.volume}"></label></div>
-    <label class="fld">악보 글꼴 (제목·코드·가사)<select class="inp" id="sFont"><option value="main">그리운 예은체</option><option value="basic">기본 고딕</option></select></label>
+    <div class="fld">악보 글꼴 (제목·코드·가사)<input type="hidden" id="sFont">
+      <div class="font-grid">${SCORE_FONTS.map(f => `<button type="button" class="font-card" data-font="${f.id}" style="font-family:${scoreFontCss(f.id).replace(/'/g, '&quot;')}"><b>${f.name}</b><span data-notr>주 하나님 지으신 모든 세계 · C G7 Am</span></button>`).join('')}</div></div>
   </div>
   <div class="tab-pane" data-pane="screen">
     <div class="fld">언어 · Language · 言語</div>
@@ -4255,7 +4256,10 @@ function settingsDialog(tab) {
     <p class="muted small">인쇄·PDF는 항상 흰 종이로 나와요.</p>
   </div>
   <div class="modal-btns"><button class="btn" data-close>취소</button><button class="btn primary" data-ok>저장</button></div>`, md => {
-    $('#sTim', md).value = st.timbre; $('#sFont', md).value = st.scoreFont;
+    $('#sTim', md).value = st.timbre;
+    const pickFont = id => { $('#sFont', md).value = id; $$('[data-font]', md).forEach(c => c.classList.toggle('on', c.dataset.font === id)); };
+    pickFont(SCORE_FONTS.some(f => f.id === st.scoreFont) ? st.scoreFont : 'main');
+    $$('[data-font]', md).forEach(c => c.addEventListener('click', () => pickFont(c.dataset.font)));
     const show = name => { $$('[data-tab]', md).forEach(b => b.classList.toggle('on', b.dataset.tab === name)); $$('[data-pane]', md).forEach(p => p.hidden = p.dataset.pane !== name); if (name === 'phone') phonePane($('#phonePane', md)); if (name === 'account') Auth.pane($('#accountPane', md)); };
     $$('[data-tab]', md).forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
     show(tab || 'screen');
@@ -4274,6 +4278,8 @@ function settingsDialog(tab) {
       App.onModalClose = null;
       st.chordAccomp = $('#sAcc', md).checked; st.timbre = $('#sTim', md).value; st.volume = +$('#sVol', md).value; st.scoreFont = $('#sFont', md).value;
       saveSettings(); closeModal(); render();
+      // 새 글꼴이 다 올라오면 글자 폭을 다시 재서 한 번 더 그려요
+      if (document.fonts) Promise.all([document.fonts.load(`16px ${scoreFontFamily()}`, '가'), document.fonts.load(`700 16px ${scoreFontFamily()}`, '가')]).then(() => { _tw.cache.clear(); _tw.gen++; render(); }).catch(() => {});
     });
   });
 }
@@ -5625,7 +5631,7 @@ function snapHead(box, x, y, sp) {
 /** 인식한 음표 자리마다 계이름 (원래 PDF 위에 겹쳐서) */
 function drawPdfSol() {
   const lay = Pdf.lay; if (!lay || !Pdf.canvases) return;
-  const font = App.settings.scoreFont === 'basic' ? "'Malgun Gothic',sans-serif" : "'Yeeun','Malgun Gothic',sans-serif";
+  const font = scoreFontCss(App.settings.scoreFont);
   const mctx = document.createElement('canvas').getContext('2d');
   const tw = (t, fs) => { mctx.font = `700 ${fs}px ${font}`; return mctx.measureText(t).width; };
   let missed = 0;
