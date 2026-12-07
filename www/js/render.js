@@ -27,12 +27,24 @@ function isCompound(c) { return c.den === 8 && c.num % 3 === 0 && c.num > 3; }
 /* ---------- 글자 폭 (실제 글꼴로 재요) ----------
  * 가사·계이름·코드 이름이 서로 겹치지 않게 간격을 정할 때, 글자 수로 어림하지 않고
  * 악보에 쓰는 글꼴 그대로 캔버스에서 폭을 재요. (글꼴이 늦게 올라오면 다시 재요) */
-function scoreFontFamily() {
-  const basic = typeof App !== 'undefined' && App.settings && App.settings.scoreFont === 'basic';
-  return basic ? "'Malgun Gothic','Noto Sans KR',sans-serif" : "'Yeeun','Malgun Gothic',sans-serif";
+// 악보 글꼴 목록 — 설정 창에서 고르는 순서 그대로. css 이름은 style.css 의 @font-face 와 같아야 해요
+const SCORE_FONTS = [
+  { id: 'main', name: '그리운 예은체', css: "'Yeeun'" },
+  { id: 'dahyun', name: '온글잎 박다현체', css: "'BF ParkDaHyun'" },
+  { id: 'hakgyo', name: '학교안심 그림일기', css: "'BF Geurimilgi'" },
+  { id: 'netmarble', name: '넷마블체', css: "'BF Netmarble'" },
+  { id: 'nanum', name: '나눔고딕', css: "'BF NanumGothic'" },
+  { id: 'basic', name: '기본 고딕', css: '' },
+];
+function scoreFontCss(id) {
+  const f = SCORE_FONTS.find(x => x.id === id) || SCORE_FONTS[0];
+  return (f.css ? f.css + ',' : '') + "'Malgun Gothic','Noto Sans KR',sans-serif";
 }
-const _tw = { cache: new Map(), ctx: null };
-if (typeof document !== 'undefined' && document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => _tw.cache.clear());
+function scoreFontFamily() {
+  return scoreFontCss(typeof App !== 'undefined' && App.settings ? App.settings.scoreFont : 'main');
+}
+const _tw = { cache: new Map(), ctx: null, gen: 0 };
+if (typeof document !== 'undefined' && document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { _tw.cache.clear(); _tw.gen++; });
 function textW(str, size, bold, family) {
   str = String(str);
   family = family || scoreFontFamily();
@@ -655,7 +667,7 @@ function fitLayout(s, ctxs, lay, opt, relines) {
 /** 그릴 모양: 지난번에 고른 크기로 그려 보고 · 넘치는 줄은 나누고 · 쪽 수 줄이기 (악보가 그대로면 지난번 결과 그대로) */
 const _fitMemo = new WeakMap();
 function fitKey(s, opt) {
-  try { return JSON.stringify(s) + '|' + JSON.stringify(opt || {}) + '|' + (typeof App !== 'undefined' && App.settings ? App.settings.scoreFont : '') + '|' + (typeof I18N !== 'undefined' ? I18N.lang : ''); } catch (e) { return ''; }
+  try { return JSON.stringify(s) + '|' + JSON.stringify(opt || {}) + '|' + (typeof App !== 'undefined' && App.settings ? App.settings.scoreFont : '') + '|' + _tw.gen + '|' + (typeof I18N !== 'undefined' ? I18N.lang : ''); } catch (e) { return ''; }
 }
 function layoutScore(s, ctxs, opt, relines, refit) {
   opt = opt || {};
@@ -935,7 +947,7 @@ function svgTime(num, den, x, staffTop) {
 
 /* ---------- 악보 전체 그리기 ---------- */
 function renderScore(s, ctxs, lay, st) {
-  const font = st.scoreFont === 'basic' ? "'Malgun Gothic','Noto Sans KR',sans-serif" : "'Yeeun','Malgun Gothic',sans-serif";
+  const font = scoreFontCss(st.scoreFont);
   const PW = lay.pw || L.PW;
   const pages = lay.pages.map(p => ({ index: p.index, h: p.h, pw: PW, sc: lay.scale || 1, parts: [] }));
   const selSet = new Set(st.sel || []);
