@@ -48,6 +48,11 @@ button, select, input { font-family: inherit; font-size: inherit; color: inherit
 .btn.outline { border-color: var(--blue); color: var(--blue); }
 .btn.on { background: var(--blue-l); border-color: #93b4f5; color: var(--blue-d); }
 .btn.play { font-weight: 700; padding: 5px 16px; }
+/* 화음 재생: 켜 두면 초록 · 악보 위 음표에 손가락 모양 */
+.btn.chord-listen.on { background: #dcfce7; border-color: #22c55e; color: #15803d; font-weight: 700; }
+:root[data-theme="dark"] .btn.chord-listen.on { background: #14532d; border-color: #22c55e; color: #bbf7d0; }
+body.chord-listen #pages .note { cursor: pointer; }
+@media (max-width: 760px) { .btn.chord-listen .lbl { display: none; } }
 .btn.good { border-color: #9fdcb6; color: #15803d; background: #f0fdf4; }
 .btn.warn { border-color: #f5b1b1; color: var(--red); background: #fef2f2; }
 .btn.chk-empty { border-color: #a8d0f0; color: #1d6fb8; background: #f0f8ff; }
