@@ -56,6 +56,8 @@ function lyrRowY(sys, row) { return sys.staffTop + 4 * L.SP + (sys.lyrB || 25) +
 /** 가사 줄 간격: 가장 큰 가사 글자에 맞춰요 (기본 14px → 21 · 첫 줄은 글자가 클수록 오선에서 조금 더 아래) */
 function lyrRowsOf(s) { const z = lyrMaxZ(s); return { rh: Math.max(21, Math.round(z * 1.5)), b: 25 + Math.max(0, Math.round((z - 14) * 0.9)) }; }
 function lyrBlockH(lr, n) { return n ? n * lr.rh + (lr.b - 25) : 0; }
+/** 아래 성부(오선 si ≥ 1) 가사 줄의 글자 밑줄 y — 그 오선 아래 (계이름이 있으면 그 아래) */
+function slyrRowY(sys, si) { return sys.staffTops[si] + 4 * L.SP + (sys.lyrB || 25) + Math.max(0, ((sys.ext && sys.ext[si]) ? sys.ext[si].below : 0) + ((sys.solH && sys.solH[si]) || 0)); }
 
 /* ---------- 레이아웃 ---------- */
 function computeLayout(s, ctxs, opt) {
@@ -274,18 +276,20 @@ function computeLayout(s, ctxs, opt) {
       const stemExtra = Math.max(0, -ext[si].lowPos * L.SP / 2 - ext[si].below);
       return Math.min(6, rows) * 14 + 10 + stemExtra;
     });
+    // 아래 성부 가사 줄 (합창 주고받기): 이 줄(시스템)에 쓴 마디가 있는 오선만 · 가사 모드에서 그 오선을 고르면 모든 줄에 칸
+    const slyrOn = clefs.map((_, si) => si > 0 && (idxs.some(i => slyrOf(s.measures[i], si).trim()) || !!(opt && opt.slyrAll === si)));
     const staffTops = [];
     let cy = y + above0;
     for (let si = 0; si < nSt; si++) {
       if (si > 0) {
-        const prevBelow = ext[si - 1].below + solH[si - 1] + (si === 1 ? lyrBlockH(LR, verses.length) : 0);
+        const prevBelow = ext[si - 1].below + solH[si - 1] + (si === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[si - 1] ? lyrBlockH(LR, 1) : 0);
         const sameGrp = s.staves[si].grp && s.staves[si].grp === s.staves[si - 1].grp;
-        const gap = Math.max((sameGrp ? 46 : 40) - 6 * tight, 18 - 6 * tight + prevBelow + ext[si].above + (si === 1 && verses.length ? 14 : 0));
+        const gap = Math.max((sameGrp ? 46 : 40) - 6 * tight, 18 - 6 * tight + prevBelow + ext[si].above + ((si === 1 && verses.length) || slyrOn[si - 1] ? 14 : 0));
         cy += 4 * L.SP + gap;
       }
       staffTops.push(cy);
     }
-    const belowLast = 30 - 14 * tight + ext[nSt - 1].below + solH[nSt - 1] + (nSt === 1 ? lyrBlockH(LR, verses.length) : 0);
+    const belowLast = 30 - 14 * tight + ext[nSt - 1].below + solH[nSt - 1] + (nSt === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[nSt - 1] ? lyrBlockH(LR, 1) : 0);
     const h = (staffTops[nSt - 1] - y) + 4 * L.SP + belowLast;
     if (page.systems.length && y + h > MAXH - BOTM) {
       // 모든 쪽은 A4 크기 그대로 (PW:MAXH = 210:297)
@@ -294,7 +298,7 @@ function computeLayout(s, ctxs, opt) {
       const dy = TOPM - y; y = TOPM;
       for (let si = 0; si < nSt; si++) staffTops[si] += dy;
     }
-    const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], lyrRH: LR.rh, lyrB: LR.b, solH, ext, overflow, hasChords, expRows, expRow: expR.row };
+    const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], lyrRH: LR.rh, lyrB: LR.b, solH, ext, slyrOn, overflow, hasChords, expRows, expRow: expR.row };
     sys.staffBottom = staffTops[nSt - 1] + 4 * L.SP;
     idxs.forEach((i, k) => {
       const g = Object.assign(gs[k], { sys, page: page.index, staffTop: staffTops[0], staffTops });
@@ -405,6 +409,13 @@ function measureSegs(s, c, m, nSt, tied, verses) {
     parseLyrics(m.lyrics[v]).forEach((sy, k) => { const e = lyrTargets[k]; if (!e || !sy || sy === '_') return; const ls = lyrStyleOf(s, m, v, k); const w = textW(sy, ls.z, ls.w >= 600); row.push({ t: e.t, l: w / 2, r: w / 2 }); });
     rowCons(row, 7);
   });
+  // 아래 성부 가사 (그 오선 음표·쉼표마다 한 음절 · 곡 전체 가사 모양)
+  if (m.slyr) for (let si = 1; si < nSt; si++) {
+    const txt = slyrOf(m, si); if (!txt.trim()) continue;
+    const tg = evs.filter(e => e.si === si && !e.ov && lyrSlot(e.n)), ls = lyrStyleOf(s, null, 0, -1), row = [];
+    parseLyrics(txt).forEach((sy, k) => { const e = tg[k]; if (!e || !sy || sy === '_') return; const w = textW(sy, ls.z, ls.w >= 600); row.push({ t: e.t, l: w / 2, r: w / 2 }); });
+    rowCons(row, 7);
+  }
   // 계이름 (켠 줄마다 · 화음이면 가장 넓은 글자)
   if (s.solfa && s.solfa.staves) {
     const style = s.solfa.style || 'ko';
@@ -520,6 +531,7 @@ function staffExtPos(m, si, clef, c) {
 function isRestMeasure(s, c, m) {
   if (!c || c.status !== 'ok' || m.pickup || m.form || m.volta || (m.marks && m.marks.length) || (m.chords && m.chords.length)) return false;
   if (Object.values(m.lyrics || {}).some(t => (t || '').trim())) return false;
+  if (m.slyr && Object.values(m.slyr).some(t => (t || '').trim())) return false;
   const nSt = staffCount(s);
   for (let si = 0; si < nSt; si++) {
     const arr = SNr(m, si);
@@ -1004,6 +1016,21 @@ function renderScore(s, ctxs, lay, st) {
         out.push(`<rect x="${f1(g.x + 5)}" y="${f1(yy - ra + 2)}" width="${f1(Math.max(8, g.w - 10))}" height="${f1(rh - 5)}" rx="3" fill="none" stroke="${cur ? '#60a5fa' : '#b7c3de'}" stroke-width="1" stroke-dasharray="3 3"/>`);
       });
     });
+    // 가사 모드 · 아래 성부 가사 줄: 고른 오선은 파란 띠 + 빈 마디 점선 칸 · 다른 오선의 가사 줄은 이름만
+    if (st.mode === 'lyric') (sys.slyrOn || []).forEach((on, si) => {
+      if (!on) return;
+      const yy = slyrRowY(sys, si), cur = st.lyrStaff === si;
+      const xa = lay.meas[sys.idxs[0]].x, xb = sys.x1;
+      const rh = sys.lyrRH || 21, ra = Math.round(rh * 0.72);
+      if (cur) out.push(`<rect x="${f1(xa)}" y="${f1(yy - ra)}" width="${f1(xb - xa)}" height="${f1(rh - 1)}" rx="3" fill="rgba(124,58,237,.10)"/>`);
+      const nm = (s.staves[si] && (s.staves[si].short || shortInstName(s.staves[si].name))) || `${si + 1}`;
+      out.push(`<text x="${f1(xa - 4)}" y="${f1(yy)}" text-anchor="end" font-family="sans-serif" font-size="11" font-weight="${cur ? 700 : 400}" fill="${cur ? '#7c3aed' : '#a99bd0'}">${esc(nm)}</text>`);
+      if (cur) sys.idxs.forEach(i => {
+        if (slyrOf(s.measures[i], si).trim()) return;
+        const g = lay.meas[i];
+        out.push(`<rect x="${f1(g.x + 5)}" y="${f1(yy - ra + 2)}" width="${f1(Math.max(8, g.w - 10))}" height="${f1(rh - 5)}" rx="3" fill="none" stroke="#a78bfa" stroke-width="1" stroke-dasharray="3 3"/>`);
+      });
+    });
     // 오선 (줄마다)
     tops.forEach(t => { for (let k = 0; k < 5; k++) out.push(`<line x1="${sys.x0}" y1="${f1(t + k * SP)}" x2="${sys.x1}" y2="${f1(t + k * SP)}" stroke="#222" stroke-width="1"/>`); });
     // 맨 앞 세로줄: 모든 줄을 이어요
@@ -1309,6 +1336,30 @@ function drawMeasure(s, ctxs, lay, sys, i, k, out, o) {
       if (st.mode === 'lyric' && sy.length > 1 && HANGUL.test(sy)) out.push(`<path d="M${f1(x - w / 2 + 1)} ${f1(yy + 4)} Q${f1(x)} ${f1(yy + 10)} ${f1(x + w / 2 - 1)} ${f1(yy + 4)}" fill="none" stroke="#2563eb" stroke-width="1.3" stroke-linecap="round"/>`);
       if (prefix) { const vs = lyrStyleOf(s, null, v, -1); out.push(`<text x="${f1(x - w / 2 - 3)}" y="${f1(yy)}" text-anchor="end" font-family="${font}" font-size="${f1(vs.z * 13 / 14)}"${vs.w !== 400 ? ` font-weight="${vs.w}"` : ''} fill="${vs.c}">${prefix}</text>`); }
       lay.lyr.push({ mi: i, v, k: kk, x, y: yy, w, page: sys.page });
+      lastX = x; lastW = w;
+    });
+  });
+  // 아래 성부 가사 (합창 주고받기 · 그 오선 바로 아래 한 줄)
+  (sys.slyrOn || []).forEach((on, si) => {
+    if (!on) return;
+    const syl = parseLyrics(slyrOf(m, si));
+    if (!syl.length || !g.geoSt[si]) return;
+    const tgs = g.geoSt[si].filter(gg => !gg.ov && lyrSlot(gg.n));
+    const yy = slyrRowY(sys, si), ls = lyrStyleOf(s, null, 0, -1), zf = ls.z / 14;
+    let lastX = null, lastW = 0;
+    syl.forEach((sy, kk) => {
+      const tg = tgs[kk];
+      let x, red = false;
+      if (tg) x = tg.x;
+      else { red = true; x = (lastX !== null ? lastX + Math.max(18, lastW + 8) : g.cx + 6); }
+      if (sy === '_') {
+        if (lastX !== null) out.push(`<line x1="${f1(lastX + lastW / 2 + 2)}" y1="${f1(yy + 2)}" x2="${f1(x + 6)}" y2="${f1(yy + 2)}" stroke="#333" stroke-width="1"/>`);
+        lastX = x; lastW = 0; return;
+      }
+      if (!sy) { lastX = x; lastW = 0; return; }
+      const w = sy.length * (HANGUL.test(sy) ? 13 : 7.5) * zf;
+      out.push(`<text x="${f1(x)}" y="${f1(yy)}" text-anchor="middle" font-family="${font}" font-size="${ls.z}"${ls.w !== 400 ? ` font-weight="${ls.w}"` : ''} fill="${red ? '#dc2626' : ls.c}">${esc(sy)}</text>`);
+      if (st.mode === 'lyric' && sy.length > 1 && HANGUL.test(sy)) out.push(`<path d="M${f1(x - w / 2 + 1)} ${f1(yy + 4)} Q${f1(x)} ${f1(yy + 10)} ${f1(x + w / 2 - 1)} ${f1(yy + 4)}" fill="none" stroke="#2563eb" stroke-width="1.3" stroke-linecap="round"/>`);
       lastX = x; lastW = w;
     });
   });
