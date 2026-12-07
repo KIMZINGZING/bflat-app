@@ -40,6 +40,8 @@ function buildPerformance(s, ctxs, opt) {
     const mi = order[k], m = s.measures[mi], c = ctxs[mi];
     const skip = (k === k0) ? startT : 0;
     const len = Math.max(c.cap, c.sum);
+    // 박자 자유 마디: 적힌 박(len)을 박자표 길이(playLen)에 맞춰 빠르게/느리게
+    const sc = c.playLen && len ? c.playLen / len : 1;
     const mStart = time;
     // 이 마디의 빠르기 변화 (첫 줄 글자 기준) → 박 위치를 초로 바꾸는 함수
     const changes = [{ t: 0, tempo }];
@@ -51,7 +53,7 @@ function buildPerformance(s, ctxs, opt) {
         const a = Math.max(changes[q].t, skip), b = Math.min(q + 1 < changes.length ? changes[q + 1].t : Infinity, tick);
         if (b > a) sec += (b - a) * 60 / changes[q].tempo / TPQ;
       }
-      return sec;
+      return sec * sc;
     };
     tempo = changes[changes.length - 1].tempo;
     // 스윙: 박 안의 앞 8분음표는 길게(2/3), 뒤 8분음표는 짧게(1/3) — 박 경계는 그대로
