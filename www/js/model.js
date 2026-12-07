@@ -307,8 +307,11 @@ function computeContexts(s) {
     const sum = Math.max(...sums);
     let cap = full;
     if (m.pickup && sums[0] > 0 && sums[0] < full) cap = sums[0];
+    // 박자 자유 마디: 악보에 적힌 대로 (박자표보다 길거나 짧아도) — 마디 길이 = 가장 긴 줄
+    const free = !!m.free && sum > 0;
+    if (free) cap = sum;
     // 줄마다 상태: 비었음 / 맞음 / 모자람 / 넘침
-    const st = sums.map((sm, si) => ({ sum: sm, status: !SNr(m, si).length ? 'empty' : sm < cap ? 'short' : sm > cap ? 'over' : 'ok' }));
+    const st = sums.map((sm, si) => ({ sum: sm, status: !SNr(m, si).length ? 'empty' : free ? 'ok' : sm < cap ? 'short' : sm > cap ? 'over' : 'ok' }));
     let status = 'ok';
     if (st.every(x => x.status === 'empty')) status = 'empty';
     else if (st.some(x => x.status === 'over')) status = 'over';
@@ -316,7 +319,9 @@ function computeContexts(s) {
     // 줄마다 조표 (조옮김 악기 줄은 곡 조와 달라요)
     const keys = [], prevKeys = [];
     for (let si = 0; si < nSt; si++) { const tr = staffTr(s, si); keys.push(writtenKey(key, tr)); prevKeys.push(writtenKey(prevKey, tr)); }
-    out.push({ num, den, key, prevKey, keys, prevKeys, keyChanged, timeChanged, full, cap, sum, status, st, beat: 192 / den });
+    // 재생 길이: 박자 자유 마디는 기본으로 박자표 길이(full)에 맞춰 줄이거나 늘려요 · 'stretch' = 적힌 길이대로
+    const playLen = free && m.freePlay !== 'stretch' ? full : Math.max(cap, sum);
+    out.push({ num, den, key, prevKey, keys, prevKeys, keyChanged, timeChanged, full, cap, sum, status, st, beat: 192 / den, free, playLen });
   });
   return out;
 }
