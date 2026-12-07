@@ -247,17 +247,26 @@ function render() {
   const keep = $$('#pages .editor').map(el => { const i = el.querySelector('input'); return { el, focus: !!i && document.activeElement === i, a: i ? i.selectionStart : 0, b: i ? i.selectionEnd : 0 }; });
   // 종이 폭은 늘 같고(A4), 작게 그린 악보(p.sc < 1)는 악보 단위 쪽(p.pw)을 그 폭에 줄여 넣어요
   // 손글씨(ink)는 악보 위에 한 겹 더 (쓰기 모드 · 펜 메모)
-  const pageHtml = (p, attr, ink) => { const pw = p.pw || L.PW, k = z * (p.sc || 1); return `<div class="page${attr ? ' bpage' : ''}" ${attr || `data-page="${p.index}"`} style="width:${f1(pw * k)}px;height:${f1(p.h * k)}px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(pw)} ${f1(p.h)}" width="${f1(pw * k)}" height="${f1(p.h * k)}">${p.parts.join('')}${ink || ''}</svg></div>`; };
+  // 인쇄·PDF 내보내기: 쪽마다 맨 아래 가운데에 쪽 번호 (악보집은 곡을 넘어 이어서 · 한 쪽뿐이면 안 써요)
+  let pgNo = 0, pgTotal = 0;
+  const pageNum = p => {
+    if (App.mode !== 'print' || pgTotal < 2) return '';
+    const sc = p.sc || 1, pw = p.pw || L.PW;
+    return `<text class="page-no" x="${f1(pw / 2)}" y="${f1(p.h - 18 / sc)}" text-anchor="middle" font-family="${scoreFontCss(App.settings.scoreFont)}" font-size="${f1(14 / sc)}" fill="#333">${++pgNo}</text>`;
+  };
+  const pageHtml = (p, attr, ink) => { const pw = p.pw || L.PW, k = z * (p.sc || 1); return `<div class="page${attr ? ' bpage' : ''}" ${attr || `data-page="${p.index}"`} style="width:${f1(pw * k)}px;height:${f1(p.h * k)}px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(pw)} ${f1(p.h)}" width="${f1(pw * k)}" height="${f1(p.h * k)}">${p.parts.join('')}${pageNum(p)}${ink || ''}</svg></div>`; };
   // 악보집: 곡마다 새 페이지에서 · 지금 고치는 곡만 고칠 수 있고, 다른 곡 페이지를 누르면 그 곡으로
   const bk = App.blank ? null : curBook();
   if (bk) bk.songs[bk.cur] = s;
+  const bookPages = bk ? bk.songs.map((so, k) => k === bk.cur ? null : bookSongPages(so, lopt)) : null;
+  pgTotal = bk ? bookPages.reduce((a, bp, k) => a + (k === bk.cur ? pages.length : bp.length), 0) : pages.length;
   const tip = esc(LG('눌러서 이 곡 고치기', 'Click to edit this song', 'クリックでこの曲を編集'));
   // 곡마다 제목줄: 지금 고치는 곡 / 눌러서 고치기 (인쇄할 때는 안 나와요)
   const head = (so, k) => App.mode === 'print' ? '' : `<div class="bhead${k === bk.cur ? ' cur' : ''}" data-bsong="${k}" style="width:${f1(L.PW * z)}px"><b>${k + 1}</b><span class="bt" data-notr>${esc(so.title || LG('제목 없음', 'Untitled', '無題'))}</span><span class="bs">${k === bk.cur ? LG('✎ 지금 고치는 곡', '✎ Editing now', '✎ 編集中') : LG('눌러서 이 곡 고치기', 'Click to edit', 'クリックで編集')}</span></div>`;
   const curPages = () => pages.map(p => pageHtml(p, null, Ink.svg(s, App.lay, p.index, 'c'))).join('');
   $('#pages').innerHTML = !bk ? curPages()
     : bk.songs.map((so, k) => head(so, k) + (k === bk.cur ? curPages()
-      : (bp => bp.map(p => pageHtml(p, `data-bsong="${k}" title="${tip}"`, Ink.svg(so, bp._lay, p.index, 'b' + k))).join(''))(bookSongPages(so, lopt)))).join('');
+      : (bp => bp.map(p => pageHtml(p, `data-bsong="${k}" title="${tip}"`, Ink.svg(so, bp._lay, p.index, 'b' + k))).join(''))(bookPages[k]))).join('');
   keep.forEach(k => {
     if (!k.el._place || !k.el._place()) { if (k.el._save) k.el._save(); return; }
     const i = k.el.querySelector('input');
