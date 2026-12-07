@@ -239,7 +239,7 @@ function render() {
   // 한 줄에 다 안 들어가면 그 줄을 나누고 (조옮김으로 ♭·♯ 계이름이 넓어졌을 때, 계이름을 켰을 때, 음표를 많이 넣었을 때)
   // 쪽이 넘치면 크기·간격·줄 나눔을 줄여 쪽 수를 줄여요 (찬송가는 웬만하면 한 장) · 가사 쓰기·마디 편집 중에는 줄 나눔은 안 바꿔요
   App.lay = App.blank ? computeLayout(s, App.ctxs, lopt) : layoutScore(s, App.ctxs, lopt, !lopt.noMr && !lopt.lyrAll, true);
-  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, selTxt: App.selTxt, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / UZ()) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
+  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, lyrSel: App.lyrSel, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, selTxt: App.selTxt, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / UZ()) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
   const pages = App.blank ? [] : renderScore(s, App.ctxs, App.lay, st);
   const z = App.zoom;
   // 열려 있는 코드·가사 입력칸은 다시 그려도 그대로 (마우스가 다른 마디로 가도 쓰던 글이 안 사라져요)
@@ -268,6 +268,7 @@ function render() {
   document.body.classList.toggle('dyn-picking', !!(App.dynPick || App.tmpPick) && App.mode === 'slur');
   updateStatus();
   updateSlurBar();
+  updateLyrStyBar();
 }
 function updateStatus() {
   const s = S(), c = App.ctxs;
@@ -321,7 +322,7 @@ function setMode(m) {
   const from = App.mode;
   App.mode = m;
   App.selSlur = null; App.selHp = null; App.chordEdit = null;
-  App.head = null; App.lastTone = null; App.lyrPick = false; App.lyrPickFrom = null; App.dynPick = null; App.tmpPick = null;
+  App.head = null; App.lastTone = null; App.lyrPick = false; App.lyrPickFrom = null; App.dynPick = null; App.tmpPick = null; App.lyrSel = [];
   if (m === 'harm') {
     App.write = false;
     // 화음 탭: 고른 음표의 박에서 화음 넣을 자리(커서) 시작
@@ -394,7 +395,8 @@ function buildSubbar() {
     <span class="sep"></span>
     <span class="mini">입력 칸</span>
     <div class="seg"><button class="btn" data-lyrunit="measure" title="마디 하나씩 입력 · Enter = 다음 마디">마디씩</button><button class="btn" data-lyrunit="line" title="한 줄(여러 마디)을 한 번에 입력 · 음표 수대로 마디에 나눠 넣어요 · | 로 마디를 직접 나눌 수도 있어요 · Enter = 다음 줄">줄씩</button></div>
-    <button class="btn" id="lyrPasteBtn" title="인터넷 등에서 복사한 가사 글 전체를 붙여 넣으면 고른 마디부터 음표마다 한 음절씩 채워요 (자동 인식이 잘못 읽은 가사를 한 번에 바꾸기)">📋 ${LG('곡 전체 붙여넣기', 'Paste whole lyrics', '歌詞をまとめて貼り付け')}</button>`;
+    <button class="btn" id="lyrPasteBtn" title="인터넷 등에서 복사한 가사 글 전체를 붙여 넣으면 고른 마디부터 음표마다 한 음절씩 채워요 (자동 인식이 잘못 읽은 가사를 한 번에 바꾸기)">📋 ${LG('곡 전체 붙여넣기', 'Paste whole lyrics', '歌詞をまとめて貼り付け')}</button>
+    ${lyrStyBarHtml()}`;
   } else if (m === 'form') {
     h = `<div class="hint one">마디 위쪽 클릭 → Intro, Verse, Chorus … (직접 입력도 돼요)</div>`;
   } else if (m === 'measure') {
@@ -923,7 +925,7 @@ function applyMultiRest(a, cur, n) {
   const restMeasure = m => {
     removeSlursFor(measureAllNotes(m).map(x => x.id));
     for (let si = 0; si < nStaves(); si++) { const r = newNote('w', null, true); r.full = true; r.edited = true; setSN(m, si, [r]); OV(m, si).splice(0); }
-    m.chords = []; m.lyrics = {}; m.width = 0;
+    m.chords = []; m.lyrics = {}; delete m.lyrSty; m.width = 0;
   };
   commit(() => {
     const keep = Math.min(cur, n);
@@ -1421,7 +1423,7 @@ function pasteMeasures(how, at) {
         }
         t.chords = clone(src.chords || []);
         const hasLyr = Object.values(t.lyrics || {}).some(v => (v || '').trim());
-        if (!hasLyr) t.lyrics = clone(src.lyrics || {});   // 가사가 이미 있으면 그대로
+        if (!hasLyr) { t.lyrics = clone(src.lyrics || {}); if (src.lyrSty) t.lyrSty = clone(src.lyrSty); else delete t.lyrSty; }   // 가사가 이미 있으면 그대로
         if (s.hairpins) s.hairpins = s.hairpins.filter(x => !(x.a && x.a.m === t.id) && !(x.b && x.b.m === t.id));
       });
     } else {
@@ -2182,6 +2184,16 @@ function onMouseDown(e) {
       App.drag = { type: 'msel', from: h.mi, lyrPick: true };
       render(); return;
     }
+    // 음절 고르기 (색·굵기 넣을 곳): Shift·Ctrl+클릭 = 하나씩 더하기·빼기 · 음절에서 옆 음절로 끌기 = 그 사이 전부
+    const sy = lyrSylAt(p);
+    if (sy && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+      const cur = (App.lyrSel || []).filter(q => q.v === sy.v);
+      const has = cur.some(q => q.mi === sy.mi && q.k === sy.k);
+      App.lyrSel = has ? cur.filter(q => !(q.mi === sy.mi && q.k === sy.k)) : cur.concat({ mi: sy.mi, v: sy.v, k: sy.k });
+      lyrSelChanged(); return;
+    }
+    if ((App.lyrSel || []).length) { App.lyrSel = []; render(); }
+    if (sy) App.drag = { type: 'lsel', from: sy, p0: p, moved: false };
     // 오선 아래 절 칸을 누르면 그 절로 바꿔요 (오선 위를 누르면 지금 고른 절 그대로)
     const row = lyrRowAt(h.sys, p.y);
     if (row >= 0 && App.verse !== h.sys.verses[row]) { App.verse = h.sys.verses[row]; render(); }
@@ -2305,6 +2317,13 @@ function onMouseMove(e) {
     const pp = pagePoint(e); const h = pp ? hit(pp) : null;
     if (d.type === 'msel' && h && h.g) { const a = Math.min(d.from, h.mi), b = Math.max(d.from, h.mi); const ns = Array.from({ length: b - a + 1 }, (_, k) => a + k); if (ns.length !== App.selMeasures.length || ns[0] !== App.selMeasures[0]) { App.selMeasures = ns; d.moved = true; render(); } }
     if (d.type === 'mmove') { if (Math.hypot(p.x - d.p0.x, p.y - d.p0.y) > 6) d.moved = true; if (d.moved) showDropHint(h && h.g ? h : null, true); }
+  } else if (d.type === 'lsel') {
+    const pp = pagePoint(e), sy = pp ? lyrSylAt(pp, d.from.v) : null;
+    if (!sy || (sy.mi === d.from.mi && sy.k === d.from.k)) return;
+    if (!d.moved) { d.moved = true; closeEditors(); }
+    const key = q => q.mi * 1000 + q.k, a = Math.min(key(d.from), key(sy)), b = Math.max(key(d.from), key(sy));
+    const sel = App.lay.lyr.filter(q => q.v === d.from.v && key(q) >= a && key(q) <= b).map(q => ({ mi: q.mi, v: q.v, k: q.k }));
+    if (sel.length !== (App.lyrSel || []).length) { App.lyrSel = sel; lyrSelChanged(); }
   } else if (d.type === 'width') {
     const dx = p.x - d.x0;
     const a = S().measures[d.bar], b = S().measures[d.bar + 1];
@@ -2398,6 +2417,7 @@ function onMouseUp(e) {
     return;
   }
   if (d.type === 'width') { if (d.moved) changed(); }
+  if (d.type === 'lsel' && d.moved && (App.lyrSel || []).length) toast(LG(`음절 ${App.lyrSel.length}개 고름 — 강조색 점 · Aa 자세히 로 꾸미세요`, `${App.lyrSel.length} syllables selected — use a highlight color or Aa`, `${App.lyrSel.length}音節を選択 — 強調色・Aa で装飾`), 2600);
 }
 function onDblClick(e) {
   if (App.tapMenuAt && Date.now() - App.tapMenuAt < 700) return;   // 휴대폰 두 번 탭 = 마디 메뉴
@@ -2931,7 +2951,8 @@ function openChordEditor(mi, t) {
 /** 가사 칸 줄(row) 찾기: y 가 몇 번째 절 칸인지 (-1 = 칸 밖 · 오선 위 등) */
 function lyrRowAt(sys, y) {
   if (!sys || !sys.verses.length) return -1;
-  const row = Math.floor((y - (lyrRowY(sys, 0) - 15)) / 21);
+  const rh = sys.lyrRH || 21;
+  const row = Math.floor((y - (lyrRowY(sys, 0) - Math.round(rh * 0.72))) / rh);
   return row >= 0 && row < sys.verses.length ? row : -1;
 }
 /** 절 추가 · 지우기 (절은 마디마다 m.lyrics[절] 에 따로 있어요 · 빈 절 칸은 악보에 안 나와요) */
@@ -2983,7 +3004,15 @@ function refrainUnifyDialog(idxs) {
       const to = $$('#ruDst input:checked', md).map(x => +x.value).filter(v => v !== from);
       closeModal();
       if (!to.length) return toast(LG('통일할 절을 체크하세요', 'Tick at least one verse', '番をチェックしてください'));
-      commit(() => idxs.forEach(i => { const m = s.measures[i]; const t = m.lyrics[from] || ''; to.forEach(v => { if (t) m.lyrics[v] = t; else delete m.lyrics[v]; }); }));
+      commit(() => idxs.forEach(i => {
+        const m = s.measures[i]; const t = m.lyrics[from] || '';
+        to.forEach(v => {
+          if (t) m.lyrics[v] = t; else delete m.lyrics[v];
+          // 음절 모양(색·굵기)도 똑같이
+          const src = m.lyrSty && m.lyrSty[from];
+          if (src && t) { m.lyrSty[v] = clone(src); } else if (m.lyrSty) { delete m.lyrSty[v]; if (!Object.keys(m.lyrSty).length) delete m.lyrSty; }
+        });
+      }));
       App.selMeasures = []; render();
       toast(LG(`${to.map(v => verseLabel(s, v)).join('·')} 가사를 ${verseLabel(s, from)}와 똑같이 맞췄어요`, `Copied ${verseLabel(s, from)} to ${to.map(v => verseLabel(s, v)).join(', ')}`, `${verseLabel(s, from)}を${to.map(v => verseLabel(s, v)).join('・')}にコピーしました`), 3200);
     });
@@ -2998,6 +3027,11 @@ function verseDel() {
       const L2 = {};
       Object.keys(m.lyrics || {}).forEach(k => { const kk = +k; if (kk < v) L2[kk] = m.lyrics[k]; else if (kk > v) L2[kk - 1] = m.lyrics[k]; });
       m.lyrics = L2;
+      if (m.lyrSty) {   // 음절 모양도 한 칸씩 앞으로
+        const S2 = {};
+        Object.keys(m.lyrSty).forEach(k => { const kk = +k; if (kk < v) S2[kk] = m.lyrSty[k]; else if (kk > v) S2[kk - 1] = m.lyrSty[k]; });
+        if (Object.keys(S2).length) m.lyrSty = S2; else delete m.lyrSty;
+      }
     });
     if (s.verseMeta) s.verseMeta.splice(v, 1);
     s.lyricLines = n - 1;
@@ -3071,9 +3105,29 @@ function openLyricLineEditor(mi) {
     const parts = splitLineLyrics(inp.value.trimEnd(), slots);
     if (idxs.every((i, j) => (S().measures[i].lyrics[v] || '') === parts[j])) return;
     History.push(S());
-    idxs.forEach((i, j) => { const m = S().measures[i]; if (parts[j]) m.lyrics[v] = parts[j]; else delete m.lyrics[v]; });
+    idxs.forEach((i, j) => lyrSetText(S().measures[i], v, parts[j]));
     changed(true);
   };
+  // 글자를 드래그해 고르면 → 그 음절들이 "고른 음절" (색·굵기 단추가 거기에 적용돼요)
+  lyrSelTrack(inp, () => {
+    const val = inp.value, a = inp.selectionStart, b = inp.selectionEnd, out = [];
+    if (val.includes('|')) {
+      let off = 0;
+      val.split('|').forEach((seg, j) => {
+        const lead = seg.startsWith(' ') ? 1 : 0;
+        if (j < idxs.length) parseLyricsPos(seg.slice(lead).trimEnd()).forEach((tk, k) => { if (lyrRealTok(tk.t) && tk.a + off + lead < b && tk.b + off + lead > a) out.push({ mi: idxs[j], v, k }); });
+        off += seg.length + 1;
+      });
+    } else {
+      let j = 0, used = 0;
+      parseLyricsPos(val).forEach(tk => {
+        while (j < idxs.length - 1 && used >= slots[j]) { j++; used = 0; }
+        if (lyrRealTok(tk.t) && tk.a < b && tk.b > a) out.push({ mi: idxs[j], v, k: used });
+        used++;
+      });
+    }
+    return out;
+  });
   box._save = save;
   const go = d => {
     save(); box._save = null; box.remove(); render();
@@ -3107,8 +3161,7 @@ function fillLyricsFrom(s, start, v, text, noSyl) {
       else { toks.push(syl[k++]); started = true; }
     });
     if (!toks.some(t => t && t !== '_')) continue;
-    m.lyrics = m.lyrics || {};
-    m.lyrics[v] = lyrTokensText(toks);
+    lyrSetText(m, v, lyrTokensText(toks));
     if (first < 0) first = i;
     last = i;
   }
@@ -3182,16 +3235,193 @@ function openLyricEditor(mi) {
     const val = inp.value.trimEnd();   // 앞 띄어쓰기는 남겨요 (두 칸부터 빈 음)
     if ((m.lyrics[v] || '') === val) return;
     History.push(S());
+    lyrStyRemap(m, v, m.lyrics[v] || '', val);
     m.lyrics[v] = val;
     changed(true);
   };
   box._save = save;
+  lyrSelTrack(inp, () => {
+    const a = inp.selectionStart, b = inp.selectionEnd;
+    return parseLyricsPos(inp.value).map((tk, k) => ({ tk, k })).filter(({ tk }) => lyrRealTok(tk.t) && tk.a < b && tk.b > a).map(({ k }) => ({ mi, v, k }));
+  });
   inp.addEventListener('keydown', e => {
     e.stopPropagation();
     if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) { e.preventDefault(); save(); box._save = null; box.remove(); render(); if (mi + 1 < S().measures.length) { openLyricEditor(mi + 1); scrollToMeasure(mi + 1); } }
     else if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); save(); box._save = null; box.remove(); render(); if (mi > 0) openLyricEditor(mi - 1); }
     else if (e.key === 'Escape') { saved = true; box.remove(); render(); }
   });
+}
+/* ---------- 가사 모양 (크기 · 굵기 · 색) ----------
+ *  도구막대: 곡 전체 크기·굵기 + 고른 음절 강조색 · "Aa 자세히" 카드: 범위(곡 전체/이 절/고른 음절) · 크기 · 굵기 4단계 · 직접 색 · 미리보기 */
+const LYR_COLORS = ['#111111', '#dc2626', '#2563eb', '#16a34a', '#d97706', '#9333ea', '#db2777'];
+const LYR_WEIGHTS = [[300, '얇게', 'Light', '細く'], [400, '보통', 'Normal', '普通'], [700, '굵게', 'Bold', '太く'], [900, '아주 굵게', 'Heavy', '極太']];
+function lyrRealTok(t) { return !!t && t !== '_' && t !== '-'; }
+/** 악보에서 누른 자리의 음절 (v 를 주면 그 절에서만) */
+function lyrSylAt(p, v) {
+  if (!p || !App.lay) return null;
+  let best = null, bd = 1e9;
+  App.lay.lyr.forEach(q => {
+    if (q.page !== p.page || (v !== undefined && q.v !== v)) return;
+    const z = lyrStyleOf(S(), S().measures[q.mi], q.v, q.k).z;
+    if (p.y < q.y - z - 3 || p.y > q.y + 6) return;
+    const dx = Math.abs(p.x - q.x);
+    if (dx > q.w / 2 + 6) return;
+    if (dx < bd) { bd = dx; best = q; }
+  });
+  return best;
+}
+/** 가사 칸에서 고른 글자 → App.lyrSel (calc 가 [{mi, v, k}] 를 돌려줘요) */
+function lyrSelTrack(inp, calc) {
+  const key = x => x.map(q => `${q.mi}:${q.v}:${q.k}`).join(',');
+  const on = () => {
+    if (!inp.isConnected) { document.removeEventListener('selectionchange', on); return; }
+    if (document.activeElement !== inp) return;
+    const sel = inp.selectionEnd > inp.selectionStart ? calc() : [];
+    if (key(sel) === key(App.lyrSel || [])) return;
+    App.lyrSel = sel; lyrSelChanged(true);
+  };
+  document.addEventListener('selectionchange', on);
+}
+let _lyrSelT = 0;
+function lyrSelChanged(fromInput) {
+  updateLyrStyBar();
+  // 가사 칸에서 고르는 중에는 조금 기다렸다가 다시 그려요 (드래그 중에 깜빡이지 않게)
+  clearTimeout(_lyrSelT);
+  if (fromInput) _lyrSelT = setTimeout(render, 120); else render();
+}
+function lyrStyBarHtml() {
+  const dot = c => `<button class="ink-dot lyr-dot" data-act="lyrC" data-c="${c}" style="background:${c}" title="${esc(LG('고른 음절에 이 색', 'Color the selected syllables', '選んだ音節をこの色に'))}"></button>`;
+  return `<span class="sep"></span>
+    <span class="lyr-grp"><span class="mini">${LG('가사 글자', 'Lyrics', '歌詞の文字')}</span>
+    <button class="btn icon" data-act="lyrZ" data-d="-1" title="${esc(LG('곡 전체 가사 글자 작게', 'Smaller lyrics (whole song)', '歌詞を小さく (曲全体)'))}">−</button><span class="lyr-z" id="lyrZ">14</span><button class="btn icon" data-act="lyrZ" data-d="1" title="${esc(LG('곡 전체 가사 글자 크게', 'Larger lyrics (whole song)', '歌詞を大きく (曲全体)'))}">＋</button>
+    <div class="seg"><button class="btn" data-act="lyrW" data-w="400">${LG('가 보통', 'Normal', '普通')}</button><button class="btn" data-act="lyrW" data-w="700"><b>${LG('가 굵게', 'Bold', '太字')}</b></button></div></span>
+    <span class="sep"></span>
+    <span class="lyr-grp"><span class="mini" id="lyrSelLbl">${LG('강조색', 'Highlight', '強調色')}</span>${LYR_COLORS.slice(0, 5).map(dot).join('')}
+    <button class="btn" data-act="lyrC" data-c="" title="${esc(LG('고른 음절의 색을 원래대로', 'Remove color from the selected syllables', '選んだ音節の色を元に戻す'))}">✕ ${LG('색 빼기', 'No color', '色を外す')}</button></span>
+    <span class="sep"></span>
+    <button class="btn" data-act="lyrPop" id="bLyrPop" title="${esc(LG('적용 범위 · 크기 · 굵기 · 직접 색 · 미리보기', 'Scope · size · weight · custom color · preview', '範囲・サイズ・太さ・色・プレビュー'))}"><b>Aa</b> ${LG('자세히', 'More', '詳しく')} ▾</button>`;
+}
+function updateLyrStyBar() {
+  const zEl = $('#lyrZ'); if (!zEl) return;
+  const g = lyrStyleOf(S(), null, -1, -1), n = (App.lyrSel || []).length;
+  zEl.textContent = g.z;
+  $$('[data-act="lyrW"]').forEach(b => b.classList.toggle('on', +b.dataset.w === (g.w >= 600 ? 700 : 400)));
+  const lbl = $('#lyrSelLbl'); if (lbl) { lbl.textContent = n ? LG(`강조색 (${n}음절)`, `Highlight (${n})`, `強調色 (${n}音節)`) : LG('강조색', 'Highlight', '強調色'); lbl.classList.toggle('lyr-has', !!n); }
+  const s0 = n && lyrSelStyle();
+  $$('.lyr-dot').forEach(b => b.classList.toggle('on', !!s0 && s0.c === b.dataset.c));
+}
+/** 고른 음절의 첫 음절 모양 (없으면 null) */
+function lyrSelStyle() { const q = (App.lyrSel || [])[0]; return q ? lyrStyleOf(S(), S().measures[q.mi], q.v, q.k) : null; }
+/** 고른 음절이 쓸 수 있는지 (마디가 바뀌었으면 버려요) */
+function lyrSelValid() {
+  App.lyrSel = (App.lyrSel || []).filter(q => { const m = S().measures[q.mi]; return m && lyrRealTok(parseLyrics(m.lyrics[q.v] || '')[q.k]); });
+  return App.lyrSel;
+}
+/** 범위에 모양 넣기 · scope = 'all' | 'verse' | 'sel' · vals = { z?, w?, c? } (null 값 = 그 항목 빼기) · reset = 그 범위 모양 다 지우기 */
+function lyrApplyStyle(scope, vals, reset) {
+  const s = S(), v = App.verse;
+  const merge = (o, rst) => rst ? null : lyrStyClean(Object.assign({}, o || {}, vals));
+  if (scope === 'all') { const r = merge(s.lyrFont, reset); if (r) s.lyrFont = r; else delete s.lyrFont; }
+  else if (scope === 'verse') {
+    s.verseMeta = s.verseMeta || [];
+    for (let q = 0; q < v; q++) if (!s.verseMeta[q]) s.verseMeta[q] = {};   // 빈 자리 없이
+    const vm = s.verseMeta[v] = s.verseMeta[v] || {};
+    const r = merge(vm.sty, reset); if (r) vm.sty = r; else delete vm.sty;
+  } else lyrSelValid().forEach(q => {
+    const m = s.measures[q.mi];
+    m.lyrSty = m.lyrSty || {}; const row = m.lyrSty[q.v] = m.lyrSty[q.v] || {};
+    const r = merge(row[q.k], reset); if (r) row[q.k] = r; else delete row[q.k];
+    if (!Object.keys(row).length) delete m.lyrSty[q.v];
+    if (!Object.keys(m.lyrSty).length) delete m.lyrSty;
+  });
+}
+/** 도구막대 크기·굵기 = 곡 전체 */
+function lyrQuick(vals) {
+  closeEditors();
+  if (vals.z !== undefined) vals.z = Math.max(LYR_Z[0], Math.min(LYR_Z[1], vals.z));
+  const g = lyrStyleOf(S(), null, -1, -1);
+  if ((vals.z === undefined || vals.z === g.z) && (vals.w === undefined || vals.w === g.w)) return;
+  commit(() => lyrApplyStyle('all', vals));
+}
+/** 도구막대 강조색 = 고른 음절 · '' = 색 빼기 */
+function lyrColorSel(c) {
+  closeEditors();
+  if (!lyrSelValid().length) { render(); return toast(LG('먼저 음절을 고르세요 — 가사 칸에서 글자를 드래그하거나, 악보에서 음절을 끌기 · Shift+클릭', 'Select syllables first — drag over letters in the lyric box, or drag / Shift+click syllables on the score', '先に音節を選んでください — 歌詞欄で文字をドラッグ、または楽譜で音節をドラッグ・Shift+クリック'), 4200); }
+  commit(() => lyrApplyStyle('sel', { c: c || null }));
+}
+function lyrRecent(add) {
+  let r = []; try { r = JSON.parse(localStorage.getItem('bflat.lyrRecent') || '[]'); } catch (_) { }
+  if (add && !LYR_COLORS.includes(add)) { r = [add].concat(r.filter(x => x !== add)).slice(0, 5); try { localStorage.setItem('bflat.lyrRecent', JSON.stringify(r)); } catch (_) { } }
+  return r;
+}
+/** "Aa 자세히" 카드 */
+function lyrStyPop(btn) {
+  closeEditors();
+  const s = S(), v = App.verse, nSel = lyrSelValid().length;
+  const r = btn.getBoundingClientRect();
+  const root = $('#popRoot');
+  let scope = nSel ? 'sel' : 'all', val, touched;
+  const base = () => scope === 'all' ? lyrStyleOf(s, null, -1, -1) : scope === 'verse' ? lyrStyleOf(s, null, v, -1) : lyrSelStyle();
+  const reset = () => { val = Object.assign({}, base()); touched = {}; };
+  reset();
+  const vl = esc(verseLabel(s, v));
+  root.innerHTML = `<div class="pop lyr-pop" style="left:${r.left}px;top:${r.bottom + 6}px">
+    <div class="lp-head"><b><b>Aa</b> ${LG('가사 모양', 'Lyric style', '歌詞のスタイル')}</b><button class="lp-x" data-x title="${esc(LG('닫기', 'Close', '閉じる'))}">✕</button></div>
+    <div class="lp-row"><span>${LG('적용 범위', 'Apply to', '範囲')}</span><div class="seg lp-scope">
+      <button class="btn" data-scope="all">${LG('곡 전체', 'Whole song', '曲全体')}</button><button class="btn" data-scope="verse">${LG(`${vl}만`, `${vl} only`, `${vl}だけ`)}</button><button class="btn" data-scope="sel"${nSel ? '' : ' disabled'}>${LG(`고른 음절 ${nSel}개`, `${nSel} selected`, `選んだ音節 ${nSel}`)}</button></div></div>
+    <div class="lp-row"><span>${LG('크기', 'Size', 'サイズ')}</span><input type="range" min="${LYR_Z[0]}" max="${LYR_Z[1]}" step="1" class="lp-z"><output class="lp-zn"></output></div>
+    <div class="lp-row"><span>${LG('굵기', 'Weight', '太さ')}</span><div class="seg lp-w">${LYR_WEIGHTS.map(([w, ko, en, ja]) => `<button class="btn" data-w="${w}" style="font-weight:${w}">${LG(ko, en, ja)}</button>`).join('')}</div></div>
+    <div class="lp-row"><span>${LG('색', 'Color', '色')}</span><div class="lp-dots">${LYR_COLORS.map(c => `<button class="ink-dot" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
+    <div class="lp-row"><span>${LG('직접 색', 'Custom', 'カスタム')}</span><label class="ink-dot lp-any" title="${esc(LG('색상표에서 고르기', 'Pick any color', '色を選ぶ'))}"><input type="color" class="lp-pick"></label><input class="lp-hex" maxlength="7" spellcheck="false"><span class="lp-recent"></span></div>
+    <div class="lp-prev"></div>
+    <div class="lp-btns"><button class="btn" data-reset>↺ ${LG('기본으로', 'Reset', 'リセット')}</button><span class="grow"></span><button class="btn" data-x>${LG('취소', 'Cancel', 'キャンセル')}</button><button class="btn primary" data-ok>${LG('적용', 'Apply', '適用')}</button></div>
+  </div>`;
+  const pop = root.firstChild;
+  const pr = pop.getBoundingClientRect();
+  if (pr.right > innerWidth - 8) pop.style.left = Math.max(8, innerWidth - pr.width - 8) + 'px';
+  if (pr.bottom > innerHeight - 8) pop.style.top = Math.max(8, innerHeight - pr.height - 8) + 'px';
+  pop.addEventListener('mousedown', e => e.stopPropagation());
+  const $p = q => pop.querySelector(q);
+  // 미리보기 글: 고른 음절이 있는 마디들 / 없으면 지금 절의 앞부분
+  const prevToks = () => {
+    const sel = scope === 'sel' ? (App.lyrSel || []) : [];
+    const mis = sel.length ? [...new Set(sel.map(q => q.mi))].sort((a, b) => a - b) : s.measures.map((m, i) => i).filter(i => (s.measures[i].lyrics[v] || '').trim()).slice(0, 3);
+    const out = [];
+    mis.forEach(i => parseLyrics(s.measures[i].lyrics[sel.length ? sel[0].v : v] || '').forEach((t, k) => { if (lyrRealTok(t) && out.length < 14) out.push({ t, on: sel.some(q => q.mi === i && q.k === k) }); }));
+    return out.length ? out : [{ t: LG('가사', 'lyrics', '歌詞'), on: true }];
+  };
+  const paint = () => {
+    $$('.lp-scope .btn', pop).forEach(b => b.classList.toggle('on', b.dataset.scope === scope));
+    $p('.lp-z').value = val.z; $p('.lp-zn').textContent = val.z;
+    $$('.lp-w .btn', pop).forEach(b => b.classList.toggle('on', +b.dataset.w === val.w));
+    $$('.lp-dots .ink-dot', pop).forEach(b => b.classList.toggle('on', b.dataset.c === val.c));
+    $p('.lp-pick').value = /^#[0-9a-f]{6}$/i.test(val.c) ? val.c : '#111111';
+    if (document.activeElement !== $p('.lp-hex')) $p('.lp-hex').value = (val.c || '').toUpperCase();
+    $p('.lp-recent').innerHTML = lyrRecent().map(c => `<button class="ink-dot" data-c="${c}" style="background:${c}"></button>`).join('');
+    const g = lyrStyleOf(s, null, scope === 'all' ? -1 : v, -1);
+    const sty = o => `font-size:${o.z}px;font-weight:${o.w};color:${o.c}`;
+    $p('.lp-prev').innerHTML = prevToks().map(x => `<span style="${sty(scope === 'sel' && !x.on ? g : val)}">${esc(x.t)}</span>`).join(' ');
+  };
+  const set = (k, x) => { val[k] = x; touched[k] = true; paint(); };
+  pop.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.scope) { scope = b.dataset.scope; reset(); paint(); return; }
+    if (b.dataset.w) return set('w', +b.dataset.w);
+    if (b.dataset.c) return set('c', b.dataset.c);
+    if (b.hasAttribute('data-x')) return closePop();
+    if (b.hasAttribute('data-reset')) { closePop(); commit(() => lyrApplyStyle(scope, {}, true)); toast(LG('가사 모양을 기본으로 돌렸어요 · Ctrl+Z = 되돌리기', 'Lyric style reset · Ctrl+Z = undo', 'リセットしました · Ctrl+Z = 元に戻す')); return; }
+    if (b.hasAttribute('data-ok')) {
+      const vals = {}; Object.keys(touched).forEach(k => vals[k] = val[k]);
+      closePop();
+      if (!Object.keys(vals).length) return;
+      if (vals.c) lyrRecent(vals.c);
+      commit(() => lyrApplyStyle(scope, vals));
+    }
+  });
+  $p('.lp-z').addEventListener('input', e => set('z', +e.target.value));
+  $p('.lp-pick').addEventListener('input', e => set('c', e.target.value.toLowerCase()));
+  $p('.lp-hex').addEventListener('input', e => { let h = e.target.value.trim(); if (h && h[0] !== '#') h = '#' + h; if (/^#[0-9a-f]{6}$/i.test(h)) set('c', h.toLowerCase()); });
+  paint();
 }
 /** 가사 칸에서 글자를 드래그해 고르면 "✓ 한 음절로" 단추가 떠요 → [크리스] (대괄호 = 한 음에 여러 글자)
  *  고른 곳이 이미 묶인 [ ] 안이면 "나누기" 단추 (대괄호를 풀어요) */
@@ -6477,6 +6707,10 @@ function onAction(act, btn, e) {
     case 'refrainAdd': return verseAdd(true);
     case 'refrainUnify': return refrainUnifyStart();
     case 'verseDel': return verseDel();
+    case 'lyrZ': return lyrQuick({ z: lyrStyleOf(S(), null, -1, -1).z + (+btn.dataset.d) });
+    case 'lyrW': return lyrQuick({ w: +btn.dataset.w });
+    case 'lyrC': return lyrColorSel(btn.dataset.c);
+    case 'lyrPop': return lyrStyPop(btn);
     case 'fillAll': return fillRests(false);
     case 'fillWorked': return fillRests(true);
     case 'toMeasure': return setMode('measure');
