@@ -992,6 +992,9 @@ function renderScore(s, ctxs, lay, st) {
         if (stt === 'empty') out.push(`<rect x="${f1(g.x)}" y="${f1(t - 6)}" width="${f1(g.w)}" height="${f1(4 * SP + 12)}" fill="#e6f3fb"/>`);
         else if (stt !== 'ok') out.push(`<rect x="${f1(g.x)}" y="${f1(t - 6)}" width="${f1(g.w)}" height="${f1(4 * SP + 12)}" fill="#fde6e6"/>`);
       }
+      // 박자 자유 마디 표시 (화면에서만 · 음표/마디 편집 탭)
+      if (c.free && (st.mode === 'note' || st.mode === 'measure'))
+        out.push(`<text x="${f1(g.x + g.w - 3)}" y="${f1(top - 3)}" text-anchor="end" font-family="${font}" font-size="9" fill="#c2410c" opacity=".85">${esc(typeof LG === 'function' ? LG('박자 자유', 'free', '自由拍子') : '박자 자유')}</text>`);
       if (selM.has(i)) {
         // 빈 마디 커서는 그 줄만, 마디 편집은 모든 줄
         const one = st.mode === 'note' && nSt > 1;
