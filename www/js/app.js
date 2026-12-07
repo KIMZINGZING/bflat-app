@@ -464,6 +464,8 @@ function toggleRest() {
 }
 function previewSel() {
   const x = selNotes()[0];
+  // 화음 재생이 켜져 있으면 ←→ 이동·높이 바꾸기에도 그 박의 화음 전체를 들려줘요
+  if (x && App.chordListen && playChordAt(x.mi, noteStartT(x))) return;
   if (!x || !x.n.p || x.n.rest) return;
   if (App.head && App.head.id === x.n.id) { const p = headPitch(x.n, App.head.k); if (p) Player.preview(soundMidi(p, x.si), App.settings); return; }
   notePitches(x.n).forEach(p => Player.preview(soundMidi(p, x.si), App.settings));
@@ -519,7 +521,9 @@ function setHC(mi, si, t, opts) {
   setPlayStart(mi, t);
   render();
   scrollToMeasureIfHidden(mi);
-  if (h) previewSel();
+  // 화음 재생: 화음 음이 없는 자리여도 그 박의 멜로디·베이스를 같이 들려줘요
+  if (App.chordListen) playChordAt(mi, t);
+  else if (h) previewSel();
 }
 function harmNav(dir, byMeasure) {
   const hc = App.hc || { mi: 0, si: curStaff(), t: 0 };
@@ -1687,9 +1691,18 @@ function notesSoundingAt(mi, t) {
   return out;
 }
 let _chordFlash = null;
-/** 누른 음표 자리의 화음 울리기 · 울린 음표를 잠깐 초록으로 — 울린 게 없으면 false */
+/** 음표가 마디 안에서 시작하는 박 */
+function noteStartT(f) { if (f.ov) return f.n.t || 0; const g = App.lay && App.lay.meas[f.mi]; return g && g.startsSt[f.si] ? g.startsSt[f.si][f.ni] || 0 : 0; }
+/** 누른 음표: 화음을 울리고, 그 음표로 커서도 옮겨요 (←→ 로 다음·앞 화음을 이어서 들을 수 있게) */
 function playChordAtGeo(geo) {
-  const hits = notesSoundingAt(geo.mi, geo.t || 0);
+  const mi = geo.mi, t = geo.t || 0;
+  if (App.mode === 'harm') { App.hc = { mi, si: geo.si, t }; App.staff = geo.si; const h = harmAt(mi, geo.si, t); App.sel = h ? [h.id] : []; App.head = null; App.selMeasures = []; setPlayStart(mi, t); render(); }
+  else if (App.mode === 'note') { App.sel = [geo.id]; App.anchor = geo.id; App.head = null; App.selMeasures = []; App.staff = geo.si; setPlayStart(mi, t); render(); }
+  return playChordAt(mi, t);
+}
+/** 그 마디 그 박의 화음 울리기 · 울린 음표를 잠깐 초록으로 — 울린 게 없으면 false */
+function playChordAt(mi, t) {
+  const hits = notesSoundingAt(mi, t || 0);
   const midis = [...new Set(hits.flatMap(x => notePitches(x.n).map(p => soundMidi(p, x.si))))].filter(Number.isFinite).sort((a, b) => a - b);
   if (!midis.length) return false;
   Player.chord(midis, App.settings);
@@ -2447,7 +2460,14 @@ function onTapEnd(e) {
  *  (멜로디 음을 지워도 화음 탭 음은 그대로 · 화음 탭 음을 지워도 멜로디는 그대로 · 화음 탭에서는 멜로디가 잠겨요) */
 function noteMenu(h, x, y) {
   const g = h.note, n = g.n, isOv = !!g.ov, k = h.headK === undefined ? -1 : h.headK;
-  if (App.mode === 'harm' && !isOv) { toast(LG('화음 탭에서는 멜로디가 잠겨 있어요 · 화음 음만 지울 수 있어요', 'The melody is locked in the Harmony tab · only harmony notes can be removed', '和音タブではメロディはロックされています')); return; }
+  // 화음 재생 켜기·끄기 (방향키·버튼까지 안 가도 되게 · 켜면 누른 그 자리 화음도 바로 들려줘요)
+  const chordItem = { v: 'chordListen', on: !!App.chordListen, label: '♬ ' + (App.chordListen ? LG('화음 재생 끄기', 'Turn off chord play', '和音再生をオフ') : LG('화음 재생 켜기', 'Turn on chord play', '和音再生をオン')) };
+  const chordPick = () => { toggleChordListen(); if (App.chordListen) { const g2 = App.lay.notes[g.id]; if (g2) playChordAtGeo(g2); } };
+  if (App.mode === 'harm' && !isOv) {
+    // 화음 탭의 멜로디: 지우기는 잠겨 있고 화음 재생만
+    popMenu(x, y, [chordItem], chordPick, `${g.mi + 1}${LG('마디', ' · m', '小節')} · ${LG('멜로디 (잠김)', 'melody (locked)', 'メロディ (ロック)')}`);
+    return;
+  }
   const isRest = !!(n.rest || !n.p);
   const multi = !isRest && k > -2 && (n.ps || []).length > 0;
   const items = isRest ? [{ v: 'del', label: LG('쉼표 삭제', 'Delete rest', '休符を削除') }]
@@ -2456,7 +2476,7 @@ function noteMenu(h, x, y) {
         : [{ v: 'del', label: LG('음표 삭제', 'Delete note', '音符を削除') }];
   const where = isOv ? LG('화음 음', 'harmony note', '和音の音') : LG('멜로디', 'melody', 'メロディ');
   App.sel = [g.id]; App.head = k !== -1 ? { id: g.id, k } : null; render();
-  popMenu(x, y, items, v => deleteNoteHead(g.id, v === 'delAll' ? null : k), `${g.mi + 1}${LG('마디', ' · m', '小節')} · ${where}`);
+  popMenu(x, y, items.concat(['-', chordItem]), v => v === 'chordListen' ? chordPick() : deleteNoteHead(g.id, v === 'delAll' ? null : k), `${g.mi + 1}${LG('마디', ' · m', '小節')} · ${where}`);
 }
 /** 음 하나 지우기: k = -1 원래 음 · 0.. 화음 머리 · -2.. 꾸밈음 · null = 그 음표 통째로 (다른 음표·성부는 건드리지 않아요) */
 function deleteNoteHead(id, k) {
