@@ -144,6 +144,7 @@ function exportMusicXML(s) {
         let ci = 0;
         const syls = {};
         if (si === 0) for (let v = 0; v < s.lyricLines; v++) syls[v] = parseLyrics(m.lyrics[v]);
+        const ssyl = si > 0 ? parseLyrics(slyrOf(m, si)) : [];   // 아래 성부 가사 (주고받는 부분)
         let sylIdx = 0;
         const wedges = (hpAt.get(m.id) || []).filter(w => (w.hp.si || 0) === si).sort((a, b) => a.t - b.t || (a.k === 'stop' ? -1 : 1));
         let wi = 0;
@@ -194,6 +195,10 @@ function exportMusicXML(s) {
                 x += `<lyric number="${v + 1}"><syllabic>single</syllabic><text${at}>${esc(sy)}</text></lyric>`;
               }
             }
+            sylIdx++;
+          } else if (ssyl.length && lyrSlot(n)) {
+            const sy = ssyl[sylIdx];
+            if (!n.rest && sy && sy !== '_' && sy !== '-') x += `<lyric number="1"><syllabic>single</syllabic><text>${esc(sy)}</text></lyric>`;
             sylIdx++;
           }
           x += '</note>';
