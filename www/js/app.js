@@ -393,7 +393,8 @@ function buildSubbar() {
     <button class="btn${App.lyrPick ? ' on' : ''}" data-act="refrainUnify" title="${esc(LG('후렴 마디를 드래그(또는 처음·끝 마디를 차례로 탭)해서 고르고 → 통일할 절을 체크 → 지금 절의 가사를 그 절들에 똑같이 복사', 'Drag over the refrain measures (or tap first and last), tick verses → copies this verse\'s lyrics to them', 'リフレインの小節をドラッグして選び → 統一する番をチェック → 今の番の歌詞をコピー'))}">${LG('후렴 가사 통일…', 'Unify refrain…', 'リフレイン統一…')}</button>
     <span class="sep"></span>
     <span class="mini">입력 칸</span>
-    <div class="seg"><button class="btn" data-lyrunit="measure" title="마디 하나씩 입력 · Enter = 다음 마디">마디씩</button><button class="btn" data-lyrunit="line" title="한 줄(여러 마디)을 한 번에 입력 · 음표 수대로 마디에 나눠 넣어요 · | 로 마디를 직접 나눌 수도 있어요 · Enter = 다음 줄">줄씩</button></div>`;
+    <div class="seg"><button class="btn" data-lyrunit="measure" title="마디 하나씩 입력 · Enter = 다음 마디">마디씩</button><button class="btn" data-lyrunit="line" title="한 줄(여러 마디)을 한 번에 입력 · 음표 수대로 마디에 나눠 넣어요 · | 로 마디를 직접 나눌 수도 있어요 · Enter = 다음 줄">줄씩</button></div>
+    <button class="btn" id="lyrPasteBtn" title="인터넷 등에서 복사한 가사 글 전체를 붙여 넣으면 고른 마디부터 음표마다 한 음절씩 채워요 (자동 인식이 잘못 읽은 가사를 한 번에 바꾸기)">📋 ${LG('곡 전체 붙여넣기', 'Paste whole lyrics', '歌詞をまとめて貼り付け')}</button>`;
   } else if (m === 'form') {
     h = `<div class="hint one">마디 위쪽 클릭 → Intro, Verse, Chorus … (직접 입력도 돼요)</div>`;
   } else if (m === 'measure') {
@@ -3085,6 +3086,66 @@ function openLyricLineEditor(mi) {
     else if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); go(-1); }
     else if (e.key === 'Escape') { saved = true; box.remove(); render(); }
   });
+}
+/** 곡 전체 가사 붙여넣기: 가사 글 → 음절 → start 마디부터 첫 줄 음표마다 한 음절
+ *  - 쉼표 = 빈 음절 ('') · 붙임줄로 이어 받은 음·이음줄 안의 음 = '_' (늘임줄, 글자를 이어 불러요)
+ *  - 줄바꿈·띄어쓰기 여러 칸은 한 칸으로 (붙여 넣은 글의 빈 줄이 빈 음이 되지 않게) · [두근] = 한 음에 묶음은 그대로
+ *  - 음절이 다 떨어진 뒤의 마디는 건드리지 않아요 · 음표가 모자라면 남은 음절 수를 알려 줘요
+ *  → { placed, first, last, left } (마디 번호는 0부터) */
+function fillLyricsFrom(s, start, v, text, noSyl) {
+  const syl = parseLyrics(String(text || '').replace(/\s+/g, ' ').trim()).filter(t => t !== '');
+  let k = 0, first = -1, last = -1, started = false;
+  for (let i = Math.max(0, start); i < s.measures.length && k < syl.length; i++) {
+    const m = s.measures[i];
+    const slots = m.notes.filter(n => lyrSlot(n, noSyl));
+    if (!slots.length) continue;
+    const toks = [];
+    slots.forEach(n => {
+      if (k >= syl.length) return;
+      if (n.rest) toks.push('');
+      else if (noSyl && noSyl.has(n.id)) toks.push(started ? '_' : '');   // 이어 부르는 음 (첫 글자 앞이면 그냥 비워요)
+      else { toks.push(syl[k++]); started = true; }
+    });
+    if (!toks.some(t => t && t !== '_')) continue;
+    m.lyrics = m.lyrics || {};
+    m.lyrics[v] = lyrTokensText(toks);
+    if (first < 0) first = i;
+    last = i;
+  }
+  return { placed: k, first, last, left: syl.length - k };
+}
+function lyricPasteDialog() {
+  const s = S(), v = App.verse;
+  const start0 = (App.selMeasures && App.selMeasures.length ? Math.min(...App.selMeasures) : (App.lyrMi != null ? App.lyrMi : 0)) + 1;
+  modal(`<h2>📋 ${LG('가사 곡 전체 붙여넣기', 'Paste whole lyrics', '歌詞をまとめて貼り付け')}</h2>
+    <p class="muted small">${LG('인터넷·찬송가 앱 등에서 복사한 가사를 그대로 붙여 넣으세요. 음표마다 한 글자씩 채워요 (쉼표는 건너뛰고, 붙임줄·이음줄로 이어진 음은 늘임줄로). 한 음에 두 글자는 [두근] 처럼 묶어요.', 'Paste the lyrics as they are. One syllable per note (rests skipped, tied/slurred notes extended). Group syllables on one note with [ ].', '歌詞をそのまま貼り付けてください。音符ごとに1音節ずつ入れます。')}</p>
+    <div class="row2"><label class="fld">${LG('시작 마디', 'Start measure', '開始小節')}<input class="inp" id="lpStart" type="number" min="1" max="${s.measures.length}" value="${start0}"></label>
+    <label class="fld">${LG('넣을 줄', 'Verse', '段')}<input class="inp" value="${esc(verseLabel(s, v))}" disabled></label></div>
+    <textarea class="inp wide" id="lpText" rows="7" style="width:100%;resize:vertical" placeholder="${LG('예: 기쁘다 구주 오셨네 만백성 맞으라', 'e.g. Joy to the world the Lord is come', '例: もろびとこぞりて')}"></textarea>
+    <p class="small" id="lpInfo"></p>
+    <div class="modal-btns"><button class="btn" data-close>${LG('취소', 'Cancel', 'キャンセル')}</button><button class="btn primary" data-ok>${LG('넣기', 'Insert', '入れる')}</button></div>`, md => {
+    const ta = $('#lpText', md), st = $('#lpStart', md), info = $('#lpInfo', md);
+    const noSyl = (App.lay && App.lay.tied && App.lay.tied.noSyl) || new Set();
+    const upd = () => {
+      const test = JSON.parse(JSON.stringify({ measures: s.measures.map(m => ({ notes: m.notes, lyrics: {} })) }));
+      const r = fillLyricsFrom(test, (+st.value || 1) - 1, v, ta.value, noSyl);
+      if (!ta.value.trim()) { info.textContent = ''; return; }
+      info.style.color = r.left ? '#dc2626' : '';
+      info.textContent = r.first < 0 ? LG('넣을 음표가 없어요', 'No notes to fill', '入れる音符がありません')
+        : LG(`${r.placed}음절 → ${r.first + 1}~${r.last + 1}마디`, `${r.placed} syllables → m.${r.first + 1}–${r.last + 1}`, `${r.placed}音節 → ${r.first + 1}〜${r.last + 1}小節`)
+          + (r.left ? LG(` · 음표가 모자라서 ${r.left}음절이 남아요`, ` · ${r.left} syllables left over`, ` · ${r.left}音節が余ります`) : '');
+    };
+    ta.addEventListener('input', upd); st.addEventListener('input', upd);
+    setTimeout(() => ta.focus(), 0);
+    md.querySelector('[data-ok]').addEventListener('click', () => {
+      if (!ta.value.trim()) { info.style.color = '#dc2626'; info.textContent = LG('가사를 붙여 넣어 주세요', 'Paste the lyrics first', '歌詞を貼り付けてください'); return; }
+      History.push(S());
+      const r = fillLyricsFrom(S(), (+st.value || 1) - 1, v, ta.value, noSyl);
+      closeModal(); changed(true); render();
+      toast(r.first < 0 ? LG('넣을 음표가 없어요', 'No notes to fill', '入れる音符がありません')
+        : LG(`가사 ${r.placed}음절을 ${r.first + 1}~${r.last + 1}마디에 넣었어요${r.left ? ` · ${r.left}음절 남음` : ''} · Ctrl+Z = 되돌리기`, `Inserted ${r.placed} syllables in m.${r.first + 1}–${r.last + 1} · Ctrl+Z = undo`, `${r.placed}音節を入れました · Ctrl+Z = 元に戻す`));
+    });
+  }, 'wide');
 }
 function openLyricEditor(mi) {
   if (App.lyrUnit === 'line') return openLyricLineEditor(mi);
@@ -6471,6 +6532,7 @@ function init() {
     const d = e.target.closest('[data-dur]'); if (d) { setDur(d.dataset.dur, true); return; }
     const a = e.target.closest('[data-art]'); if (a && !a.disabled) { toggleArt(a.dataset.art); return; }
     const v = e.target.closest('[data-verse]'); if (v) { closeEditors(); App.verse = +v.dataset.verse; render(); return; }
+    if (e.target.closest('#lyrPasteBtn')) { closeEditors(); lyricPasteDialog(); return; }
     const lu = e.target.closest('[data-lyrunit]'); if (lu) { closeEditors(); App.lyrUnit = lu.dataset.lyrunit; try { localStorage.setItem('bflat.lyrUnit', App.lyrUnit); } catch (_) { } render(); return; }
   });
   document.addEventListener('change', e => {
