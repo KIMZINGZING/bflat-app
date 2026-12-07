@@ -333,7 +333,7 @@ function setMode(m) {
     else App.hc = { mi: App.selMeasures.length ? App.selMeasures[0] : (App.playStart.m || 0), si: curStaff(), t: App.selMeasures.length ? 0 : (App.playStart.t || 0) };
     const h0 = harmAt(App.hc.mi, App.hc.si, App.hc.t);
     App.sel = h0 ? [h0.id] : [];
-    toast('화음 탭 · 멜로디 잠김 · ←→ = 화음 넣을 자리 · 길이 키 = 그 자리에 화음 음 (멜로디와 리듬 달라도 돼요) · Esc/H = 끝', 4200);
+    toast('화음 탭 · 멜로디 잠김 · ←→ = 화음 넣을 자리 · 길이 키 = 그 자리에 화음 음 (멜로디와 리듬 달라도 돼요) · 빈 자리 A~G·0 = 넣고 다음 자리로 (둘째 성부 쭉 입력) · Esc/H = 끝', 4200);
   } else if (from === 'harm') toast('화음 쌓기 끝 · 이제 멜로디를 고칠 수 있어요');
   if (m !== 'measure') { App.widthEdit = false; App.selBar = null; }
   if (m !== 'measure' && m !== 'bar') App.selMeasures = [];
@@ -696,6 +696,11 @@ function harmRest() {
     if (!d) { toast(harmFits(m, si, t, DUR_T[cands[cands.length - 1]], null, c.cap)); return; }
     const n2 = newNote(d, null, true); n2.t = t; n2.edited = true;
     commit(() => OV(m, si).push(n2));
+    // 새 쉼표는 그 끝 자리로 넘어가요 (둘째 성부를 쭉 입력)
+    const end = t + DUR_T[d];
+    App.head = null;
+    if (end < App.ctxs[mi].cap) return setHC(mi, si, end);
+    if (mi + 1 < S().measures.length) return setHC(mi + 1, si, 0);
   }
   App.head = null;
   setHC(mi, si, t);
@@ -713,8 +718,13 @@ function harmDot() {
 }
 /** ↑↓ · A~G : 그 자리 화음 음 높이 (화음 음 안의 한 머리를 클릭해 골랐으면 그것만) */
 function harmPitch(dir, kind, letter) {
-  const hc = App.hc; const ex = hc && harmAt(hc.mi, hc.si, hc.t);
-  if (!ex) { toast('멜로디는 잠겨 있어요 · 이 자리에 화음 음을 먼저 넣으세요'); return; }
+  const hc = App.hc; let ex = hc && harmAt(hc.mi, hc.si, hc.t);
+  // 빈 자리에서 A~G = 지금 길이로 화음 음(둘째 성부) 넣고 다음 자리로 (한 줄을 쭉 입력)
+  if (!ex && letter && hc) return harmEnterLetter(letter);
+  // 방금 A~G 로 넣고 넘어온 자리면 ↑↓ 는 방금 넣은 음을 고쳐요
+  let lastOne = false;
+  if (!ex && hc) { const lx = harmLastAt(hc); if (lx) { ex = lx; lastOne = true; } }
+  if (!ex) { toast('멜로디는 잠겨 있어요 · 이 자리에 화음 음을 먼저 넣으세요 (길이 키 또는 A~G)'); return; }
   const key = keyAt(hc.mi, hc.si);
   // 쉼표면 높이 키 = 다시 음으로
   if (ex.rest || !ex.p) { commit(() => { ex.rest = false; if (!ex.p) ex.p = harmDefaultPitch(hc.mi, hc.si, hc.t); }); if (!letter) return setHC(hc.mi, hc.si, hc.t); }
@@ -734,6 +744,32 @@ function harmPitch(dir, kind, letter) {
     else { ex.p = shift(ex.p); ex.ps = (ex.ps || []).map(shift); }
   });
   setHC(hc.mi, hc.si, hc.t, { keepHead: true });
+  if (lastOne && ex.p) Player.preview(soundMidi(ex.p, hc.si), App.settings);
+}
+/** 방금 A~G 로 넣고 커서가 다음 자리로 넘어갔다면 그 음 (↑↓ 로 바로 고치게) */
+function harmLastAt(hc) {
+  const L = App.hcLast;
+  if (!L || L.at.mi !== hc.mi || L.at.si !== hc.si || L.at.t !== hc.t) return null;
+  const n = OVr(S().measures[L.mi], L.si).find(x => x.id === L.id);
+  return n && !n.rest ? n : null;
+}
+/** 빈 자리 A~G : 지금 길이(안 들어가면 들어가는 가장 긴 길이)로 화음 음 하나 넣고 그 음 끝 자리로 넘어가요 */
+function harmEnterLetter(letter) {
+  const { mi, si, t } = App.hc, m = S().measures[mi], c = App.ctxs[mi];
+  if (OVr(m, si).length >= HARM_MAX) { toast(`화음 음은 한 마디에 ${HARM_MAX}개까지예요`); return; }
+  const order = ['w', 'h', 'q', 'e', 's'];
+  const cands = order.slice(Math.max(0, order.indexOf(App.curDur || 'q')));
+  const d = cands.find(x => !harmFits(m, si, t, DUR_T[x], null, c.cap));
+  if (!d) { toast(harmFits(m, si, t, DUR_T[cands[cands.length - 1]], null, c.cap)); return; }
+  const key = keyAt(mi, si), step = STEPS.indexOf(letter), ref = harmDefaultPitch(mi, si, t);
+  let best = null; for (let o = 1; o <= 8; o++) { const dd = o * 7 + step; if (dd < 7 || dd > 63) continue; if (best === null || Math.abs(dd - ref.d) < Math.abs(best - ref.d)) best = dd; }
+  const n2 = newNote(d, { d: best, a: keyAlter(key, step) }); n2.t = t; n2.edited = true; n2.ps = [];
+  commit(() => OV(m, si).push(n2));
+  const end = t + DUR_T[d];
+  const nx = end < App.ctxs[mi].cap ? { mi, t: end } : (mi + 1 < S().measures.length ? { mi: mi + 1, t: 0 } : { mi, t });
+  App.hcLast = { id: n2.id, mi, si, at: { mi: nx.mi, si, t: nx.t } };
+  setHC(nx.mi, si, nx.t);
+  Player.preview(soundMidi(n2.p, si), App.settings);
 }
 /** 화음 음 하나에 쌓을 수 있는 음 수 (머리) */
 const HARM_TONES_MAX = 6;
@@ -1499,6 +1535,10 @@ function clipMenu(idx, mi, x, y) {
   const octSel = tg.ids, keepM = tg.measures ? App.selMeasures.slice() : null;
   const nOct = octSel.map(findNote).filter(x => x && !x.n.rest && x.n.p).length;
   if (nOct) items.push('-', ...octItems(nOct));
+  // 박자 안 맞는 마디 (또는 이미 박자 자유) = 바로 박자 자유로 켜고 끄기
+  const fm = S().measures[mi], fc = App.ctxs[mi];
+  if (fm && fc && (fm.free || fc.status === 'over' || fc.status === 'short'))
+    items.push('-', { v: 'free', label: fm.free ? LG('박자 자유 해제', 'Turn off free measure', '自由拍子を解除') : LG('박자 자유 마디로 (박자 무시하고 적힌 대로)', 'Make free measure (ignore the time signature)', '自由拍子の小節にする'), on: !!fm.free });
   items.push('-', { v: 'more', label: LG('마디 메뉴 더 보기…', 'More measure options…', '小節メニュー…') });
   const pop = popMenu(x, y, items, v => {
     if (v === 'octUp' || v === 'octDown') { octaveNotes(octSel, v === 'octUp' ? 1 : -1); if (keepM) { App.sel = []; App.selMeasures = keepM; render(); } }
@@ -1508,6 +1548,7 @@ function clipMenu(idx, mi, x, y) {
     else if (v === 'after') pasteMeasures('after', mi);
     else if (v === 'before') pasteMeasures('after', mi - 1);
     else if (v === 'more') contextMenu(mi, x, y);
+    else if (v === 'free') toggleFreeMeasure(mi);
   }, `${mRangeLabel(idx)}${cb ? ' · ' + LG(`복사해 둔 ${N}마디`, `${N} copied`, `コピー済み ${N}小節`) : ''}`);
   // 메뉴 위에서 한 번 더 우클릭 = 마디 메뉴 전체 (예전처럼 우클릭 두 번)
   pop.addEventListener('contextmenu', ev => { ev.preventDefault(); App.lastCtx = null; closePop(); contextMenu(mi, ev.clientX, ev.clientY); });
@@ -2910,12 +2951,22 @@ function formMenu(mi, x, y) {
     commit(() => S().measures[mi].form = v === '__clear' ? '' : v);
   }, `${mi + 1}마디 송폼`);
 }
+/** 박자 자유 마디: 박자표와 달라도 적힌 대로 그리고, 재생은 기본으로 박자표 길이에 맞춰요 (m.freePlay = 'stretch' 면 적힌 길이대로) */
+function toggleFreeMeasure(mi) {
+  const m = S().measures[mi];
+  commit(() => { if (m.free) { delete m.free; delete m.freePlay; } else { m.free = true; m.pickup = false; } });
+  if (m.free) toast(LG('박자 자유 마디 · 박자표와 달라도 적힌 대로 그려요 · 재생은 박자표 길이에 맞춰요 (마디 메뉴에서 바꿀 수 있어요)', 'Free measure · drawn as written · playback fits the time signature (change it in the measure menu)', '自由拍子の小節 · 書いたまま描きます · 再生は拍子の長さに合わせます'), 3500);
+}
 function contextMenu(mi, x, y) {
   const m = S().measures[mi];
   popMenu(x, y, [
     { v: 'before', label: '앞에 마디 넣기' }, { v: 'after', label: '뒤에 마디 넣기' }, { v: 'del', label: '이 마디 지우기' }, '-',
     { v: 'time', label: '박자 바꾸기 (여기부터)…' }, { v: 'key', label: '여기서 조 바꾸기…' },
-    { v: 'pickup', label: m.pickup ? '못갖춘마디 해제' : '못갖춘마디로 (모자란 박자 그대로)', on: m.pickup }, '-',
+    { v: 'pickup', label: m.pickup ? '못갖춘마디 해제' : '못갖춘마디로 (모자란 박자 그대로)', on: m.pickup },
+    { v: 'free', label: m.free ? LG('박자 자유 해제', 'Turn off free measure', '自由拍子を解除') : LG('박자 자유 마디 (박자 무시하고 적힌 대로)', 'Free measure (ignore the time signature)', '自由拍子の小節 (拍子を無視して書いたまま)'), on: !!m.free },
+    ...(m.free ? [
+      { v: 'freeFit', label: LG('　재생: 박자표 길이에 맞춰 줄이기', '　Playback: fit to the time signature', '　再生: 拍子の長さに合わせる'), on: m.freePlay !== 'stretch' },
+      { v: 'freeStretch', label: LG('　재생: 적힌 길이대로 (늘리기)', '　Playback: as written (longer)', '　再生: 書いた長さのまま'), on: m.freePlay === 'stretch' }] : []), '-',
     { v: 'clear', label: '마디 비우기' }, '-',
     { v: 'mcopy', label: LG('이 마디 복사', 'Copy this measure', 'この小節をコピー') + (clipRange().length > 1 && clipRange().includes(mi) ? ` (${mRangeLabel(clipRange())})` : '') },
     ...(App.clipboard ? [{ v: 'mover', label: LG(`여기에 붙여넣기 (${App.clipboard.measures.length}마디)`, `Paste here (${App.clipboard.measures.length})`, `ここに貼り付け`) }, { v: 'mafter', label: LG('뒤에 끼워 붙여넣기', 'Insert copied after', '後に挿入') }] : [])], v => {
@@ -2928,6 +2979,9 @@ function contextMenu(mi, x, y) {
       else if (v === 'time') timeChangeDialog(mi);
       else if (v === 'key') keyChangeDialog(mi);
       else if (v === 'pickup') commit(() => m.pickup = !m.pickup);
+      else if (v === 'free') toggleFreeMeasure(mi);
+      else if (v === 'freeFit') commit(() => delete m.freePlay);
+      else if (v === 'freeStretch') commit(() => m.freePlay = 'stretch');
       else if (v === 'clear') commit(() => { removeSlursFor(measureAllNotes(m).map(n => n.id)); m.notes = []; m.sn = {}; m.ov = {}; });
     }, `${mi + 1}마디`);
 }
