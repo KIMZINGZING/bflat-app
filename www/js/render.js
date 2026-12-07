@@ -52,7 +52,10 @@ function textW(str, size, bold, family) {
 }
 
 /** 가사 row번째 줄(절)의 글자 밑줄 y (첫 오선 아래) */
-function lyrRowY(sys, row) { return sys.staffTop + 4 * L.SP + 25 + row * 21 + Math.max(0, sys.lyrShift || 0); }
+function lyrRowY(sys, row) { return sys.staffTop + 4 * L.SP + (sys.lyrB || 25) + row * (sys.lyrRH || 21) + Math.max(0, sys.lyrShift || 0); }
+/** 가사 줄 간격: 가장 큰 가사 글자에 맞춰요 (기본 14px → 21 · 첫 줄은 글자가 클수록 오선에서 조금 더 아래) */
+function lyrRowsOf(s) { const z = lyrMaxZ(s); return { rh: Math.max(21, Math.round(z * 1.5)), b: 25 + Math.max(0, Math.round((z - 14) * 0.9)) }; }
+function lyrBlockH(lr, n) { return n ? n * lr.rh + (lr.b - 25) : 0; }
 
 /* ---------- 레이아웃 ---------- */
 function computeLayout(s, ctxs, opt) {
@@ -84,6 +87,7 @@ function computeLayout(s, ctxs, opt) {
   let y = TOPM + headH, page = { index: 0, systems: [], h: MAXH };
   lay.pages.push(page);
   const tied = tieSets(s);
+  const LR = lyrRowsOf(s);
   // 쉬는 마디가 2마디 이상 이어지면 한 마디에 숫자로 (마디 편집 모드에서는 다 펼쳐요)
   const runs = opt && opt.noMr ? new Map() : restRuns(s, ctxs);
   displayLines(s, runs).forEach(dl => {
@@ -274,14 +278,14 @@ function computeLayout(s, ctxs, opt) {
     let cy = y + above0;
     for (let si = 0; si < nSt; si++) {
       if (si > 0) {
-        const prevBelow = ext[si - 1].below + solH[si - 1] + (si === 1 ? verses.length * 21 : 0);
+        const prevBelow = ext[si - 1].below + solH[si - 1] + (si === 1 ? lyrBlockH(LR, verses.length) : 0);
         const sameGrp = s.staves[si].grp && s.staves[si].grp === s.staves[si - 1].grp;
         const gap = Math.max((sameGrp ? 46 : 40) - 6 * tight, 18 - 6 * tight + prevBelow + ext[si].above + (si === 1 && verses.length ? 14 : 0));
         cy += 4 * L.SP + gap;
       }
       staffTops.push(cy);
     }
-    const belowLast = 30 - 14 * tight + ext[nSt - 1].below + solH[nSt - 1] + (nSt === 1 ? verses.length * 21 : 0);
+    const belowLast = 30 - 14 * tight + ext[nSt - 1].below + solH[nSt - 1] + (nSt === 1 ? lyrBlockH(LR, verses.length) : 0);
     const h = (staffTops[nSt - 1] - y) + 4 * L.SP + belowLast;
     if (page.systems.length && y + h > MAXH - BOTM) {
       // 모든 쪽은 A4 크기 그대로 (PW:MAXH = 210:297)
@@ -290,7 +294,7 @@ function computeLayout(s, ctxs, opt) {
       const dy = TOPM - y; y = TOPM;
       for (let si = 0; si < nSt; si++) staffTops[si] += dy;
     }
-    const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], solH, ext, overflow, hasChords, expRows, expRow: expR.row };
+    const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], lyrRH: LR.rh, lyrB: LR.b, solH, ext, overflow, hasChords, expRows, expRow: expR.row };
     sys.staffBottom = staffTops[nSt - 1] + 4 * L.SP;
     idxs.forEach((i, k) => {
       const g = Object.assign(gs[k], { sys, page: page.index, staffTop: staffTops[0], staffTops });
@@ -398,7 +402,7 @@ function measureSegs(s, c, m, nSt, tied, verses) {
   const lyrTargets = evs.filter(e => e.si === 0 && !e.ov && lyrSlot(e.n, tied.noSyl));   // 쉼표도 한 자리
   verses.forEach(v => {
     const row = [];
-    parseLyrics(m.lyrics[v]).forEach((sy, k) => { const e = lyrTargets[k]; if (!e || !sy || sy === '_') return; const w = textW(sy, 14); row.push({ t: e.t, l: w / 2, r: w / 2 }); });
+    parseLyrics(m.lyrics[v]).forEach((sy, k) => { const e = lyrTargets[k]; if (!e || !sy || sy === '_') return; const ls = lyrStyleOf(s, m, v, k); const w = textW(sy, ls.z, ls.w >= 600); row.push({ t: e.t, l: w / 2, r: w / 2 }); });
     rowCons(row, 7);
   });
   // 계이름 (켠 줄마다 · 화음이면 가장 넓은 글자)
@@ -990,13 +994,14 @@ function renderScore(s, ctxs, lay, st) {
     if (st.mode === 'lyric') sys.verses.forEach((v, row) => {
       const yy = lyrRowY(sys, row), cur = v === st.verse;
       const xa = lay.meas[sys.idxs[0]].x, xb = sys.x1;
-      if (cur) out.push(`<rect x="${f1(xa)}" y="${f1(yy - 15)}" width="${f1(xb - xa)}" height="20" rx="3" fill="rgba(37,99,235,.10)"/>`);
+      const rh = sys.lyrRH || 21, ra = Math.round(rh * 0.72);
+      if (cur) out.push(`<rect x="${f1(xa)}" y="${f1(yy - ra)}" width="${f1(xb - xa)}" height="${f1(rh - 1)}" rx="3" fill="rgba(37,99,235,.10)"/>`);
       const lbl = verseLabel(s, v);
       out.push(`<text x="${f1(xa - 4)}" y="${f1(yy)}" text-anchor="end" font-family="sans-serif" font-size="11" font-weight="${cur ? 700 : 400}" fill="${cur ? '#2563eb' : '#7c8db5'}">${lbl}</text>`);
       sys.idxs.forEach(i => {
         if ((s.measures[i].lyrics[v] || '').trim()) return;
         const g = lay.meas[i];
-        out.push(`<rect x="${f1(g.x + 5)}" y="${f1(yy - 13)}" width="${f1(Math.max(8, g.w - 10))}" height="16" rx="3" fill="none" stroke="${cur ? '#60a5fa' : '#b7c3de'}" stroke-width="1" stroke-dasharray="3 3"/>`);
+        out.push(`<rect x="${f1(g.x + 5)}" y="${f1(yy - ra + 2)}" width="${f1(Math.max(8, g.w - 10))}" height="${f1(rh - 5)}" rx="3" fill="none" stroke="${cur ? '#60a5fa' : '#b7c3de'}" stroke-width="1" stroke-dasharray="3 3"/>`);
       });
     });
     // 오선 (줄마다)
@@ -1292,13 +1297,17 @@ function drawMeasure(s, ctxs, lay, sys, i, k, out, o) {
         lastX = x; lastW = 0; return;
       }
       if (!sy) { lastX = x; lastW = 0; return; }   // 띄어쓰기로 비운 음
-      const w = sy.length * (HANGUL.test(sy) ? 13 : 7.5);
+      const ls = lyrStyleOf(s, m, v, kk), zf = ls.z / 14;
+      const w = sy.length * (HANGUL.test(sy) ? 13 : 7.5) * zf;
       const vno = verseNo(s, v);   // 후렴 줄은 번호를 안 붙여요
       const prefix = (vno && kk === 0 && (s.lyricLines > 1) && (i === 0 || !(s.measures[i - 1].lyrics[v] || '').trim())) ? `${vno}. ` : '';
-      out.push(`<text x="${f1(x)}" y="${f1(yy)}" text-anchor="middle" font-family="${font}" font-size="14" fill="${red ? '#dc2626' : '#111'}" data-syl="${i}:${v}:${kk}">${esc(sy)}</text>`);
+      // 가사 모드에서 고른 음절 = 파란 점선 (인쇄 X)
+      if (st.mode === 'lyric' && st.lyrSel && st.lyrSel.some(q => q.mi === i && q.v === v && q.k === kk))
+        out.push(`<rect x="${f1(x - w / 2 - 3)}" y="${f1(yy - ls.z - 1)}" width="${f1(w + 6)}" height="${f1(ls.z + 6)}" rx="3" fill="rgba(37,99,235,.12)" stroke="#2563eb" stroke-width="1.3" stroke-dasharray="3 2"/>`);
+      out.push(`<text x="${f1(x)}" y="${f1(yy)}" text-anchor="middle" font-family="${font}" font-size="${ls.z}"${ls.w !== 400 ? ` font-weight="${ls.w}"` : ''} fill="${red ? '#dc2626' : ls.c}" data-syl="${i}:${v}:${kk}">${esc(sy)}</text>`);
       // 가사 모드: 한 음에 묶은 여러 글자([크리스])는 아래에 파란 ⌣ 표시 (인쇄에는 안 나와요)
       if (st.mode === 'lyric' && sy.length > 1 && HANGUL.test(sy)) out.push(`<path d="M${f1(x - w / 2 + 1)} ${f1(yy + 4)} Q${f1(x)} ${f1(yy + 10)} ${f1(x + w / 2 - 1)} ${f1(yy + 4)}" fill="none" stroke="#2563eb" stroke-width="1.3" stroke-linecap="round"/>`);
-      if (prefix) out.push(`<text x="${f1(x - w / 2 - 3)}" y="${f1(yy)}" text-anchor="end" font-family="${font}" font-size="13" fill="#111">${prefix}</text>`);
+      if (prefix) { const vs = lyrStyleOf(s, null, v, -1); out.push(`<text x="${f1(x - w / 2 - 3)}" y="${f1(yy)}" text-anchor="end" font-family="${font}" font-size="${f1(vs.z * 13 / 14)}"${vs.w !== 400 ? ` font-weight="${vs.w}"` : ''} fill="${vs.c}">${prefix}</text>`); }
       lay.lyr.push({ mi: i, v, k: kk, x, y: yy, w, page: sys.page });
       lastX = x; lastW = w;
     });
