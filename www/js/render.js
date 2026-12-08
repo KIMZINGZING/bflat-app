@@ -1278,6 +1278,8 @@ function drawMeasure(s, ctxs, lay, sys, i, k, out, o) {
     else out.push(`<line x1="${f1(bx)}" y1="${ya}" x2="${f1(bx)}" y2="${yb}" stroke="${blCol}" stroke-width="${st.widthEdit ? 2 : 1.1}"/>`);
     if (m.start === 'repeatStart') { const x = g.x; out.push(`<rect x="${f1(x)}" y="${ya}" width="4" height="${f1(yb - ya)}" fill="#222"/><line x1="${f1(x + 7)}" y1="${ya}" x2="${f1(x + 7)}" y2="${yb}" stroke="#222" stroke-width="1.1"/>` + allDots(x + 12)); }
   });
+  // 마디선 끌기: 줄 가운데 마디선마다 오선 위에 파란 손잡이 (줄 끝 마디선은 못 옮겨요)
+  if (st.widthEdit && k < sys.idxs.length - 1) out.push(`<rect x="${f1(bx - 5)}" y="${f1(top - 19)}" width="10" height="14" rx="3" fill="${st.selBar === i ? '#1d4ed8' : '#2563eb'}"/><path d="M${f1(bx - 2.5)} ${f1(top - 12)} l-1.5 0 M${f1(bx + 2.5)} ${f1(top - 12)} l1.5 0 M${f1(bx - 1)} ${f1(top - 16)} v8 M${f1(bx + 1)} ${f1(top - 16)} v8" stroke="#fff" stroke-width="1"/>`);
   if (st.selBar === i) out.push(`<rect x="${f1(bx - 3)}" y="${f1(top - 4)}" width="6" height="${f1(botAll - top + 8)}" fill="rgba(37,99,235,.35)"/>`);
   // 기호 (Segno, Coda, D.S. …) · 코드 — 맨 윗줄 위
   (m.marks || []).forEach(mk => {
