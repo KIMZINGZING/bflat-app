@@ -111,7 +111,7 @@ function vsNorm(s) {
   if (!Array.isArray(v.g) || v.g.length !== n) {
     const t = vsTemplate(s, v.kind);
     v.g = t.g.map((x, si) => (Array.isArray(v.g) && si && si < v.g.length && v.g[si] != null && vsPairKind(s, si, v.kind) === vsPairKind(s, si, t.kind)) ? v.g[si] : x);
-    v.ln = {};
+    v.ln = {}; v.lnA = {};
   }
   if (!(v.sys > 0)) v.sys = vsTemplate(s, v.kind).sys;
   if (!(v.top > 0)) v.top = vsTemplate(s, v.kind).top;
@@ -144,7 +144,7 @@ function vsResolve(s, ctxs, opt, LR) {
   xb[0] += blk(nv) - blk(v.lyrN || 0);
   for (let si = 1; si < n; si++) if (s.measures.some(m => slyrOf(m, si).trim()) || (opt && opt.slyrAll === si)) xb[si] += blk(1);
   for (let si = 0; si < n; si++) if (solfaOn(s, si)) xb[si] += solRowsAll(s, ctxs, si) * 14 + 10;
-  return { g: v.g, sys: v.sys, top: v.top, ln: v.ln || {}, fill: !!v.fill, xb, nv };
+  return { g: v.g, sys: v.sys, top: v.top, ln: v.ln || {}, lnA: v.lnA || {}, fill: !!v.fill, xb, nv };
 }
 /** 줄(시스템) 하나를 d 만큼 아래로 (쪽 채우기) */
 function vsShift(lay, sy, d) {
@@ -385,17 +385,18 @@ function computeLayout(s, ctxs, opt) {
       needGap.push(Math.max(sameGrp ? 46 : 40, need));
     }
     const belowAuto = 30 - 14 * tight + ext[nSt - 1].below + solH[nSt - 1] + (nSt === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[nSt - 1] ? lyrBlockH(LR, 1) : 0);
-    const vmid = s.measures[first].id, vov = VSo && VSo.ln[vmid];
+    // 줄마다 값: 손으로 정한 '그 줄만'(ln) → '내용에 딱 맞게'가 줄마다 정한 값(lnA) → 모든 쪽 같은 값
+    const vmid = s.measures[first].id, vov = VSo && VSo.ln[vmid], vau = VSo && VSo.lnA[vmid];
     const gaps = autoGap.slice(), vwarn = [];
     let aboveUse = above0, belowLast = belowAuto, vsysPx = 0;
     if (VSo) {
       aboveUse = VSo.top * L.SP;
       for (let si = 1; si < nSt; si++) {
-        const v = vov && vov.g && vov.g[si] != null ? vov.g[si] : VSo.g[si];
+        const v = vov && vov.g && vov.g[si] != null ? vov.g[si] : vau && vau.g && vau.g[si] != null ? vau.g[si] : VSo.g[si];
         gaps[si] = v * L.SP + VSo.xb[si - 1];
         if (needGap[si] > gaps[si] + 13.5) vwarn.push('g' + si);
       }
-      vsysPx = (vov && vov.sys != null ? vov.sys : VSo.sys) * L.SP + VSo.xb[nSt - 1];
+      vsysPx = (vov && vov.sys != null ? vov.sys : vau && vau.sys != null ? vau.sys : VSo.sys) * L.SP + VSo.xb[nSt - 1];
       belowLast = vsysPx - aboveUse;
     }
     const staffTops = [];
@@ -416,7 +417,8 @@ function computeLayout(s, ctxs, opt) {
     }
     const aboveNeed = above0 + 12 * tight, belowNeed = belowAuto + 14 * tight;
     if (VSo) {
-      if (prevSys && prevSys.page === page.index) { if (prevSys.vneed.below + aboveNeed > prevSys.vsysPx + 13.5) prevSys.vwarn.push('sys'); }
+      // 큰보표 사이는 자동 간격의 '빈칸 줄이기'(위 12 + 아래 14)까지는 겹치지 않아요
+      if (prevSys && prevSys.page === page.index) { if (prevSys.vneed.below + aboveNeed > prevSys.vsysPx + 27.5) prevSys.vwarn.push('sys'); }
       else if (aboveNeed > aboveUse + 13.5) vwarn.push('top');
     }
     const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], lyrRH: LR.rh, lyrB: LR.b, solH, ext, slyrOn, overflow, hasChords, expRows, expRow: expR.row,
@@ -436,14 +438,32 @@ function computeLayout(s, ctxs, opt) {
     prevSys = sys;
     y += h;
   });
-  // 쪽 아래 끝까지 채우기 (고정 간격 · 마지막 쪽은 그대로): 남는 높이를 큰보표 사이에 똑같이 나눠요
+  // 쪽 아래 끝까지 채우기 (고정 간격): 쪽마다 맨 위 ~ 맨 아래 빈 곳 없이, 남는 높이를 큰보표 사이에 똑같이 나눠요
+  //  · 마지막 쪽은 줄이 하나 더 들어갈 만큼 비었으면 그대로 (두세 줄을 쪽 가득 벌리지 않게)
+  //  · '그 줄만' 직접 정한 큰보표 사이는 그 값 그대로 두고, 나머지 사이에서 나눠요
   if (VSo && VSo.fill) lay.pages.forEach((pg, pi) => {
     const ss = pg.systems;
-    if (pi === lay.pages.length - 1 || ss.length < 2) return;
+    if (ss.length < 2) return;
     const left = (MAXH - BOTM) - ss[ss.length - 1].bottom;
     if (!(left > 1)) return;
-    const per = left / (ss.length - 1);
-    ss.forEach((sy, k) => { if (k) { vsShift(lay, sy, per * k); ss[k - 1].bottom = sy.top; } });
+    if (pi === lay.pages.length - 1 && left > (ss[ss.length - 1].bottom - ss[0].top) / ss.length * 0.9) return;
+    const flex = ss.slice(0, -1).map(sy => !(VSo.ln[sy.vmid] && VSo.ln[sy.vmid].sys != null));
+    const b = ss.slice(0, -1).map(sy => sy.vsysPx), fb = b.filter((_, k) => flex[k]).sort((p, q) => p - q);
+    if (!fb.length) return;
+    // 보이는 간격이 되도록 똑같게: 간격 = max(원래 간격, G) · 늘어난 합 = 남는 높이 (좁은 사이부터 채워요)
+    let G = fb[0] + left, sum = 0;
+    for (let i = 0; i < fb.length; i++) {
+      sum += fb[i];
+      const g = (left + sum) / (i + 1);
+      if (i + 1 === fb.length || g <= fb[i + 1]) { G = g; break; }
+    }
+    let acc = 0;
+    ss.forEach((sy, k) => {
+      if (!k) return;
+      const add = flex[k - 1] ? Math.max(0, G - b[k - 1]) : 0;
+      acc += add; ss[k - 1].vext = add;
+      vsShift(lay, sy, acc); ss[k - 1].bottom = sy.top;
+    });
   });
   page.h = Math.max(MAXH, y + BOTM);
   lay.tied = tied;
