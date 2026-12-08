@@ -544,10 +544,7 @@ body.blank .modal-btns .grow { flex: 1; }
 .print-blank { display: none; }
 
 @media print {
-  /* 종이 여백은 0 · 8mm 여백은 쪽 안의 흰 테두리로 (휴대폰 PDF에서 @page 여백 칸이 투명 → 검은 띠로 보여서) */
-  @page { size: A4; margin: 0; }
-  html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .page, .sol-page { border: 8mm solid #fff !important; box-sizing: border-box; }
+  @page { size: A4; margin: 8mm; }
   /* 다크 테마여도 PDF·종이는 흰 바탕 (어두운 바탕·그림자가 쪽 아래에 회색 띠로 찍혀서) */
   html, body { display: block; overflow: visible; background: #fff !important; height: auto; }
   #scroller, #pages, #workArea { background: #fff !important; }
