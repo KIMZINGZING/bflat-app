@@ -421,10 +421,11 @@ function buildSubbar() {
     <label class="mini">새 줄 <input id="newLineCount" type="number" min="1" max="12" value="${S().lines[0] || 4}"> 마디</label>
     <button class="btn need-msel" data-act="lineDel">줄 지우기</button>
     <span class="sep"></span>
-    <span class="mini">마디 폭</span>
-    <button class="btn" id="bWidthEdit" data-act="widthEdit">직접 수정</button>
-    <button class="btn" data-act="widthSame">이 줄 똑같이</button>
-    <button class="btn" data-act="widthAuto">자동 수정</button>
+    <span class="mini" title="${esc(LG('마디를 눌러 고른 뒤 [◂ 좁게] [넓게 ▸] 를 누르세요 · 같은 줄의 다른 마디가 그만큼 좁아지거나 넓어져요', 'Click a measure, then press [◂ Narrower] [Wider ▸] · the other measures in that line make room', '小節を選んで [◂ 狭く] [広く ▸] を押します'))}">${LG('마디 폭', 'Measure width', '小節の幅')}:</span>
+    <div class="seg"><button class="btn need-msel" data-act="widthNarrow" title="${esc(LG('고른 마디를 좁게 (같은 줄 다른 마디가 넓어져요) · 단축키 [', 'Make the selected measures narrower ([)', '選んだ小節を狭く ([)'))}">◂ ${LG('좁게', 'Narrower', '狭く')}</button><button class="btn need-msel" data-act="widthWide" title="${esc(LG('고른 마디를 넓게 (같은 줄 다른 마디가 좁아져요) · 단축키 ]', 'Make the selected measures wider (])', '選んだ小節を広く (])'))}">${LG('넓게', 'Wider', '広く')} ▸</button></div>
+    <button class="btn" id="bWidthEdit" data-act="widthEdit" title="${esc(LG('켜면 마디선이 파랗게 바뀌어요 → 마디선 위 파란 손잡이를 마우스로 끌어 폭을 바꿔요 · 다시 누르거나 Esc = 끝', 'Turn on, then drag the blue handles on the bar lines · press again or Esc to finish', 'オンにして小節線の青いハンドルをドラッグ · もう一度押すか Esc で終了'))}">↔ ${LG('마디선 끌기', 'Drag bar lines', '小節線ドラッグ')}</button>
+    <button class="btn" data-act="widthSame" title="${esc(LG('고른 마디가 있는 줄의 마디 폭을 원래대로 (음표 수에 맞춰 자동)', 'Reset widths in the selected measure\'s line', '選んだ小節の段の幅を元に戻す'))}">${LG('이 줄 원래대로', 'Reset this line', 'この段を元に戻す')}</button>
+    <button class="btn" data-act="widthAuto" title="${esc(LG('박자가 맞는 모든 줄을 음표 수에 맞춰 폭을 나눠요', 'Split widths by note count in every complete line', '全段を音符の数で幅を分けます'))}">${LG('전체 자동', 'Auto all', '全体自動')}</button>
     <span class="sep"></span>
     <button class="btn need-msel" data-act="multiRest" title="${esc(LG('고른 마디부터 여러 마디를 쉬어요 — 한 마디에 온쉼표와 숫자로 그려요 (몇 마디인지는 숫자로)', 'Rest for several measures from the selected one — drawn as one measure with a whole rest and a number', '選んだ小節から何小節か休み — 1小節に全休符と数字で表示'))}"><span class="mus">𝄻</span> ${LG('여러 마디 쉼표', 'Multi-measure rest', '複数小節休符')}</button>
     <span class="sep"></span>
@@ -1692,9 +1693,25 @@ function widthAuto() {
 }
 function widthSame() {
   const mi = App.selBar !== null ? App.selBar : (App.selMeasures[0] !== undefined ? App.selMeasures[0] : null);
-  if (mi === null) { toast('마디(또는 마디선)를 먼저 고르세요'); return; }
+  if (mi === null) { toast(LG('마디(또는 마디선)를 먼저 누르세요', 'Click a measure (or bar line) first', '先に小節を選んでください')); return; }
   const ln = lineOf(mi);
   commit(() => { for (let k = 0; k < ln.count; k++) S().measures[ln.start + k].width = 0; });
+}
+/** 고른 마디를 넓게(f>1)·좁게(f<1) — 같은 줄의 다른 마디가 그만큼 비켜요 (줄 길이는 그대로) */
+function widthStep(f) {
+  const sel = App.selMeasures.length ? App.selMeasures.slice() : (App.selBar !== null ? [App.selBar] : []);
+  if (!sel.length) { toast(LG('폭을 바꿀 마디를 먼저 누르세요', 'Click the measure to resize first', '幅を変える小節を先に選んでください')); return; }
+  const lines = new Map();
+  sel.forEach(mi => { const ln = lineOf(mi); if (!lines.has(ln.li)) lines.set(ln.li, { ln, n: 0 }); lines.get(ln.li).n++; });
+  const ok = [...lines.values()].filter(x => x.n < x.ln.count);
+  if (!ok.length) { toast(LG('줄 안의 마디를 모두 고르면 폭이 안 바뀌어요 · 한 줄에서 일부 마디만 고르세요', 'With every measure of the line selected nothing changes · select only some measures', '段の小節を全部選ぶと変わりません · 一部だけ選んでください'), 3200); return; }
+  const before = sel.map(mi => App.lay.meas[mi] ? App.lay.meas[mi].w : 0);
+  commit(() => {
+    ok.forEach(x => freezeLineWidths(x.ln.li));
+    sel.forEach(mi => { if (ok.some(x => x.ln.li === lineOf(mi).li)) { const m = S().measures[mi]; m.width = Math.max(40, m.width * f); } });
+  });
+  // 음표가 빽빽해서 더 좁아지지 않을 때 알려 줘요
+  if (f < 1 && sel.every((mi, k) => App.lay.meas[mi] && App.lay.meas[mi].w >= before[k] - 0.5)) toast(LG('음표가 들어갈 자리 때문에 더 좁힐 수 없어요', 'Cannot go narrower — the notes need the room', '音符の場所のためこれ以上狭くできません'));
 }
 function nudgeBar(dx) {
   const i = App.selBar; if (i === null) return;
@@ -1887,7 +1904,9 @@ function hit(p) {
     if (tb && p.x >= tb.x0 && p.x <= tb.x1 && p.y >= tb.y0 && p.y <= tb.y1) out.txt = n;
   });
   const top = tops[si], bot = top + 4 * SP;
-  if (p.y > tops[0] - 8 && p.y < (sys.staffBottom || bot) + 8) for (const i of sys.idxs) { const m = lay.meas[i]; if (Math.abs(p.x - (m.x + m.w)) < 6) out.bar = i; }
+  // 마디선 (마디선 끌기를 켜면 더 넓게 잡혀요 + 오선 위 파란 손잡이)
+  const bTol = App.widthEdit ? 11 : 6, bTop = App.widthEdit ? 22 : 8;
+  if (p.y > tops[0] - bTop && p.y < (sys.staffBottom || bot) + 8) for (const i of sys.idxs) { const m = lay.meas[i]; if (Math.abs(p.x - (m.x + m.w)) < bTol) out.bar = i; }
   out.pos = Math.round(8 - (p.y - top) / (SP / 2));
   out.zone = p.y < tops[0] - 6 ? 'above' : p.y > (sys.staffBottom || bot) + 6 ? 'below' : 'staff';
   if (out.g) out.t = Math.max(0, Math.min(out.g.denom, xTick(out.g, p.x)));
@@ -4410,7 +4429,7 @@ const SHORTCUTS = [
   ['H 화음 (멜로디 잠김)', [['← → / Enter · 클릭', '화음 넣을 자리 옮기기 — 멜로디 박마다, 넣은 화음 음의 시작·끝마다 멈춰요 (Ctrl = 다음 마디)'], ['3 / ` / 1 / 2 / 4', '그 자리에서 시작하는 화음 음 넣기 (멜로디 음 3도 아래) · 이미 있으면 길이 바꾸기 · 멜로디와 리듬이 달라도 돼요 · 마디당 16개까지'], ['.', '그 자리 화음 음에 바로 점 붙이기/떼기'], ['↑ ↓ / A ~ G', '화음 음 높이 (Shift = 반음, Ctrl = 옥타브)'], ['Insert / Shift+Insert', '그 화음 음에 한 음 더 (3도 아래 / 3도 위) · 화면의 "화음 쌓기 ＋아래 ＋위 −빼기" 단추도 같아요 · 한 자리에 6음까지'], ['넣을 때 1음~4음', '길이 단추로 새 화음 음을 넣을 때 한 번에 몇 음을 쌓을지 (3도씩 아래로)'], ['Delete', '그 자리 화음 음 지우기 (멜로디는 안 지워져요)'], ['보이는 모양', '멜로디와 같은 박·같은 길이면 한 기둥 화음 · 리듬이 다르면 멜로디 기둥은 위, 화음 기둥은 아래 · 8분음표끼리는 빔으로 이어요'], ['Alt + ↑ ↓', '위/아래 줄로'], ['Esc / H', '화음 쌓기 끝 → 음표 탭 (멜로디를 다시 고칠 수 있어요)']]],
   ['F2 악상기호', [['음표 클릭 → 단추', '스타카토·늘임표·악센트·테누토·마르카토·박자치기·꾸밈음·셋잇단·♭♮♯·셈여림·글자'], ['< · > 단추', '크레셴도·데크레셴도 (고른 음표 처음~끝) · 양 끝 ○ 끌기 = 길이 · 가운데 끌기 = 옮기기 · Delete = 지우기'], ['음표를 끌어 다른 음표에 놓기', '이음줄 만들기'], ['줄 클릭 → "붙임줄로 바꾸기" / T', '붙임줄 ↔ 이음줄 (붙임줄은 바로 옆 음끼리, 뒤 음 높이를 맞춰요)'], ['+ / S (음표 모드)', '다음 음과 붙임줄 / 이음줄']]],
   ['F3 ~ F6', [['F5 마디선', '마디선 클릭 = 도돌이·겹세로줄 · 마디 클릭 = 1·2번 괄호, D.S., Coda · 끌기·Shift+클릭 = 여러 마디에 괄호 · 아래 상태줄에 재생 순서'], ['F3 코드', '마디 위 점 클릭 → 입력 · Space / Shift+Space 또는 ◀▶ = 반 박씩 · Tab = 다음 점'], ['F4 가사', '마디 클릭 → 그 마디 가사 ([두근]처럼 묶으면 한 음에 두 글자 · _ = 건너뛰기 · 띄어쓰기 두 칸 = 빈 음 · - = 한 음) · 가사 줄(1절·2절…)은 곡 정보의 "가사 줄 수"로'], ['F6 송폼', '마디 위쪽 클릭 → Intro, Verse, Chorus …']]],
-  ['F7 마디 편집', [['마디 클릭 / Shift+클릭 / 끌기', '마디 고르기'], ['고른 마디 끌기', '다른 자리로 옮기기 (음표·코드·가사 그대로)'], ['Ctrl+C / Ctrl+X / Ctrl+V', '복사 / 잘라내기 / 붙여넣기 (빈 마디면 채우기 · 아니면 뒤에 끼워 넣기)'], ['마디 우클릭 · 빈 곳 우클릭', '마디 복사 · 붙여넣기 메뉴 (모든 탭 · 음표 탭에서도 Ctrl+C/V)'], ['Delete', '고른 마디 지우기 — 그 줄만 마디가 줄어요'], ['Insert / "마디 추가하기"', '고른 마디 바로 뒤에 빈 마디'], ['"앞에·뒤에 줄 넣기"', '고른 마디가 놓인 줄 앞·뒤에 새 줄'], ['"줄 지우기"', '고른 마디가 놓인 줄 전체 지우기'], ['마디 폭 "직접 수정"', '파란 마디선을 끌어 폭 바꾸기 · 고른 마디선은 ←→ (Shift = 크게) · "이 줄 똑같이" · Esc = 끝'], ['마디 폭 "자동 수정"', '박자가 다 맞는 줄만 음표 수에 맞춰 폭 나누기']]],
+  ['F7 마디 편집', [['마디 클릭 / Shift+클릭 / 끌기', '마디 고르기'], ['고른 마디 끌기', '다른 자리로 옮기기 (음표·코드·가사 그대로)'], ['Ctrl+C / Ctrl+X / Ctrl+V', '복사 / 잘라내기 / 붙여넣기 (빈 마디면 채우기 · 아니면 뒤에 끼워 넣기)'], ['마디 우클릭 · 빈 곳 우클릭', '마디 복사 · 붙여넣기 메뉴 (모든 탭 · 음표 탭에서도 Ctrl+C/V)'], ['Delete', '고른 마디 지우기 — 그 줄만 마디가 줄어요'], ['Insert / "마디 추가하기"', '고른 마디 바로 뒤에 빈 마디'], ['"앞에·뒤에 줄 넣기"', '고른 마디가 놓인 줄 앞·뒤에 새 줄'], ['"줄 지우기"', '고른 마디가 놓인 줄 전체 지우기'], ['마디 폭 "◂ 좁게" "넓게 ▸" · [ ]', '마디를 눌러 고른 뒤 누르면 그 마디가 좁아지거나 넓어져요 (같은 줄 다른 마디가 비켜요)'], ['마디 폭 "↔ 마디선 끌기"', '켜면 마디선 위에 파란 손잡이 → 끌어서 폭 바꾸기 · 고른 마디선은 ←→ (Shift = 크게) · Esc = 끝'], ['"이 줄 원래대로" · "전체 자동"', '고른 줄 폭 되돌리기 · 박자가 다 맞는 줄을 음표 수에 맞춰 폭 나누기']]],
   ['어디서나', [['F1 ~ F7', '모드 바로 가기 (새로고침은 Ctrl+R)'], ['Tab / Shift+Tab', '다음 / 이전 모드'], ['Space', '재생 / 정지 — 초록 표시부터 · 도돌이표·괄호·D.S./D.C.·Coda·Fine을 따라가요'], ['파란 마디', '아직 작업하지 않은 빈 마디'], ['음표 누르기', '그 음을 재생 시작점으로 · ⏮ = 처음부터'], ['♬ 화음 재생 버튼', '켠 뒤 음표 누르기 = 그 박에 쌓인 화음을 한꺼번에 듣기 (편집은 안 해요)'],['Ctrl+Z / Ctrl+Y', '되돌리기 / 다시'], ['Ctrl+S / Ctrl+O / Ctrl+P', '저장 / 열기 (MusicXML도) / 인쇄·PDF'], ['내보내기', 'MusicXML · MIDI · 오디오 WAV · PDF'], ['오른쪽 클릭', '마디 넣기·지우기, 박자 바꾸기, 못갖춘마디, 조 바꾸기'], ['.mid 파일을 마디에 끌어 놓기', '놓은 마디·박부터 악보로 (16분음표 단위, 맨 위 음)'], ['Ctrl + 휠', '확대 / 축소']]]];
 function shortcutsDialog() {
   modal(`<h2>단축키</h2><div class="sc">${SHORTCUTS.map(([t, rows]) => `<h3>${t}</h3><table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>`).join('')}</div><div class="modal-btns"><button class="btn primary" data-close>닫기</button></div>`, null, 'wide');
@@ -6777,6 +6796,7 @@ function onKey(e) {
   }
   if (App.mode === 'measure') {
     if (App.widthEdit && App.selBar !== null && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); return nudgeBar((k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 12 : 2)); }
+    if ((k === '[' || k === ']') && !e.ctrlKey && !e.metaKey && (App.selMeasures.length || App.selBar !== null)) { e.preventDefault(); return widthStep(k === ']' ? 1.2 : 1 / 1.2); }
     if ((k === 'Delete' || k === 'Backspace') && App.selMeasures.length) { e.preventDefault(); commit(() => deleteMeasures(App.selMeasures)); App.selMeasures = []; render(); }
     if (k === 'Insert' && App.selMeasures.length) { e.preventDefault(); addMeasureAfter(Math.max(...App.selMeasures)); }
   }
@@ -6947,8 +6967,10 @@ function onAction(act, btn, e) {
     case 'lineBefore': return addLine(false);
     case 'lineAfter': return addLine(true);
     case 'lineDel': return deleteLine();
-    case 'widthEdit': App.widthEdit = !App.widthEdit; if (!App.widthEdit) App.selBar = null; else toast(isTouchUI() ? LG('파란 마디선을 손가락으로 눌러 옆으로 끌면 폭이 바뀌어요 · 다시 누르면 끝', 'Touch a blue bar line and drag sideways to change widths · tap again to finish', '青い小節線を指で横に動かすと幅が変わります') : LG('파란 마디선을 끌어 폭을 바꿔요 · ← → 로 조금씩 · Esc = 끝', 'Drag a blue bar line to change widths · ← → to nudge · Esc = done', '青い小節線をドラッグして幅を変更 · Esc = 終了'), 4200); render(); return;
+    case 'widthEdit': App.widthEdit = !App.widthEdit; if (!App.widthEdit) App.selBar = null; else toast(isTouchUI() ? LG('파란 마디선을 손가락으로 눌러 옆으로 끌면 폭이 바뀌어요 · 다시 누르면 끝', 'Touch a blue bar line and drag sideways to change widths · tap again to finish', '青い小節線を指で横に動かすと幅が変わります') : LG('마디선 위 파란 손잡이를 마우스로 잡고 옆으로 끌어요 · ← → 로 조금씩 · 다 했으면 [마디선 끌기]를 다시 누르거나 Esc', 'Grab a blue handle above a bar line and drag sideways · ← → to nudge · press the button again or Esc when done', '小節線の上の青いハンドルを横にドラッグ · ← → で少しずつ · 終わったらもう一度押すか Esc'), 4200); render(); return;
     case 'widthSame': return widthSame();
+    case 'widthWide': return widthStep(1.2);
+    case 'widthNarrow': return widthStep(1 / 1.2);
     case 'widthAuto': return widthAuto();
     case 'nextBad': case 'nextEmpty': {
       const want = act === 'nextBad' ? (c => c.status === 'short' || c.status === 'over') : (c => c.status === 'empty');
