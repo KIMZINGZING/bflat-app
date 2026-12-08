@@ -6966,7 +6966,16 @@ function vsAuto(how) {
   if (how === 'user' && !vsUserAll()[vsKind(s)]) { toast(LG('저장한 내 기본값이 없어요 · [💾 내 기본값으로 저장]을 먼저 눌러요', 'No saved defaults yet · press [💾 Save as my defaults] first', '保存した既定値がありません')); return; }
   // 모든 자동 설정은 쪽마다 맨 위 ~ 맨 아래 빈 곳 없이 (fill) · 기본값으로 되돌릴 때는 '그 줄만' 값도 지워요
   let nv = Object.assign(how === 'tpl' ? vsTemplate(s) : vsNewFor(s), { fill: true, ln: {}, lnA: {} }), note = '';
-  if (how === 'fit') {
+  if (how === 'even') {
+    // 전체 폭 자동 설정: 지금 그려진 쪽마다 줄 수는 그대로 → 맨 위 ~ 맨 아래 빈 곳 없이 큰보표 사이를 같게
+    //  ① 지금 간격 그대로 + 쪽 채우기 ② 내용에 맞는 같은 간격 ③ 줄마다 필요한 만큼 — 쪽마다 줄 수가 지금과 같은 첫 번째
+    const cur = vsPerPage(), same = p => p.join() === cur.join(), fit = vsFitValues(s), cands = [];
+    if (s.vspace && s.vspace.on) cands.push(Object.assign({}, s.vspace, { fill: true }));
+    if (fit) { const A = Object.assign({}, nv, { g: fit.g, sys: fit.sys, top: fit.top }); cands.push(A, Object.assign({}, A, { lnA: fit.ln })); }
+    const tried = cands.map(c => ({ c, p: vsTryPages(s, c) }));
+    const hit = tried.find(t => same(t.p)) || tried.slice().sort((a, b) => a.p.length - b.p.length)[0];
+    if (hit) nv = hit.c;
+  } else if (how === 'fit') {
     // 내용에 딱 맞게: ① 모든 줄 같은 간격(촘촘) ② 줄마다 필요한 만큼만(더 촘촘) — 쪽 수가 줄면 그중 덜 촘촘한 쪽
     //  쪽 수가 안 줄면 → 쪽마다 줄 수는 지금 그대로 두고 맨 위 ~ 맨 아래 간격만 고르게
     const fit = vsFitValues(s), cur = vsPerPage();
@@ -6985,7 +6994,7 @@ function vsAuto(how) {
   }
   commit(() => { s.vspace = nv; });
   const p1 = vsPages();
-  const what = how === 'fit' ? LG('내용에 딱 맞게', 'Fit to content', '内容にぴったり') : how === 'tpl' ? LG('템플릿 기본값', 'Template defaults', 'テンプレート既定値') : LG('내 기본값', 'My defaults', 'マイ既定値');
+  const what = how === 'even' ? LG('줄 수 그대로 · 위·아래 빈 곳 없이 같은 간격', 'same lines per page · even gaps', '段数そのまま · 均等') : how === 'fit' ? LG('내용에 딱 맞게', 'Fit to content', '内容にぴったり') : how === 'tpl' ? LG('템플릿 기본값', 'Template defaults', 'テンプレート既定値') : LG('내 기본값', 'My defaults', 'マイ既定値');
   toast(`🪄 ${LG('전체 폭 자동 설정', 'Auto spacing', '全体の間隔を自動設定')}: ${what} · ${p0 !== p1 ? LG(`${p0}쪽 → ${p1}쪽`, `${p0} → ${p1} pages`, `${p0} → ${p1}ページ`) : LG(`${p1}쪽 그대로`, `still ${p1} pages`, `${p1}ページのまま`)}${note ? ' (' + note + ')' : ''} · Ctrl+Z = ${LG('되돌리기', 'undo', '元に戻す')}`, 5200);
   if ($('#vsDlg')) vsDialogFill($('#vsDlg').closest('.modal'));
 }
@@ -7004,7 +7013,7 @@ function vsEnsureOn(s) {
   if (s.vspace && s.vspace.on) return;
   if (s.vspace) { s.vspace.on = true; return; }
   const fit = vsFitValues(s);
-  s.vspace = Object.assign(vsNewFor(s), fit || {});
+  s.vspace = Object.assign(vsNewFor(s), fit ? { g: fit.g, sys: fit.sys, top: fit.top, lnA: fit.ln } : {});
 }
 /** 줄 하나의 지금 값 (그 줄만 바꾼 값이 있으면 그것) */
 function vsValueAt(s, sy, key) {
@@ -7065,6 +7074,7 @@ function vsDialogFill(md) {
   ${nOv ? `<button class="btn" id="vsClrLn" style="margin-top:8px">${LG(`'그 줄만' 바꾼 값 ${nOv}곳 지우기`, `Clear ${nOv} line-only change(s)`, `段だけの変更 ${nOv}か所を消す`)}</button>` : ''}
   <h3>🪄 ${LG('전체 폭 자동 설정', 'Auto spacing (whole score)', '全体の間隔を自動設定')}</h3>
   <div class="vs-auto">
+    <button class="btn" data-vsauto="even"><b>🪄 ${LG('줄 수 그대로 고르게', 'Even out (same lines)', '段数そのまま均等')}</b><small>${LG('지금 쪽마다 줄 수는 그대로 · 맨 위 ~ 맨 아래 빈 곳 없이 같은 간격', 'keep lines per page · fill each page with even gaps', '段数そのまま · 上から下まで均等')}</small></button>
     <button class="btn" data-vsauto="fit"><b>${LG('내용에 딱 맞게', 'Fit to content', '内容にぴったり')}</b><small>${LG('실제로 들어간 가사·코드·덧줄만 보고 필요한 만큼 → 촘촘 · 쪽 수가 줄면 줄이고, 안 되면 쪽마다 줄 수는 그대로 · 위·아래 빈 곳 없이 고르게', 'only as much as the actual content needs → fewer pages if possible, otherwise same lines per page with even gaps', '実際の内容に必要な分だけ → ページが減れば減らし、無理なら段数そのまま均等に')}</small></button>
     <button class="btn" data-vsauto="tpl"><b>${LG('넉넉하게 (템플릿 기본값)', 'Roomy (template defaults)', 'ゆったり (テンプレート既定値)')}</b><small>${LG('모든 것이 다 들어간다고 보고 비워 둔 처음 값', 'the original values with room for everything', 'すべて入る前提の最初の値')}</small></button>
     <button class="btn" data-vsauto="user"${hasUser ? '' : ' disabled'}><b>${LG('내 기본값', 'My defaults', 'マイ既定値')}</b><small>${hasUser ? LG('저장해 둔 이 종류의 내 값', 'your saved values for this type', '保存した値') : LG('아직 저장한 값이 없어요', 'none saved yet', 'まだありません')}</small></button>
@@ -7088,6 +7098,8 @@ function vsDialogFill(md) {
 function vsAutoMenu(btn) {
   const r = btn.getBoundingClientRect(), s = S(), hasUser = !!vsUserAll()[vsKind(s)], fill = !!(s.vspace && s.vspace.on && s.vspace.fill);
   popMenu(r.left, r.bottom + 4, [
+    { v: 'even', html: `<b>🪄 ${LG('전체 폭 자동 설정', 'Auto spacing', '全体の間隔を自動設定')}</b> <small class="muted">${LG('줄 수 그대로 · 쪽마다 맨 위 ~ 맨 아래 빈 곳 없이 같은 간격', 'same lines per page · each page filled top to bottom, even gaps', '段数そのまま · 各ページ上から下まで均等')}</small>` },
+    '-',
     { v: 'fit', html: `<b>${LG('내용에 딱 맞게', 'Fit to content', '内容にぴったり')}</b> <small class="muted">${LG('촘촘 · 쪽 수 줄이기 (안 되면 줄 수 그대로)', 'compact · fewer pages (else same lines per page)', '詰める · ページ削減 (無理なら段数そのまま)')}</small>` },
     { v: 'tpl', html: `<b>${LG('넉넉하게', 'Roomy', 'ゆったり')}</b> <small class="muted">${LG('템플릿 기본값', 'template defaults', 'テンプレート既定値')}</small>` },
     { v: 'user', html: `<b>${LG('내 기본값', 'My defaults', 'マイ既定値')}</b>`, disabled: !hasUser },
@@ -7098,7 +7110,7 @@ function vsAutoMenu(btn) {
     if (v === 'dlg') return vsDialog();
     if (v === 'fill') { commit(() => { vsEnsureOn(s); s.vspace.fill = !fill; }); return toast(!fill ? LG('쪽 아래 끝까지 채워요 (마지막 쪽은 그대로)', 'Pages now fill to the bottom (not the last page)', 'ページ下まで埋めます') : LG('쪽 채우기를 껐어요', 'Page fill is off', 'ページ埋めをオフ')); }
     vsAuto(v);
-  }, LG('🪄 전체 폭 자동 설정 — 쪽마다 맨 위 ~ 맨 아래 빈 곳 없이 같은 간격', '🪄 Auto spacing — each page filled top to bottom, even gaps', '🪄 全体の間隔を自動設定 — 各ページ上から下まで均等'));
+  });
 }
 /** 악보 위에 그리는 것 (편집 화면만 · 인쇄 안 됨): 끌기 손잡이 · 넘침 표시 */
 function vsOverlaySvg(lay, pi) {
