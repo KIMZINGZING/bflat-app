@@ -441,14 +441,16 @@ function computeLayout(s, ctxs, opt) {
   // 쪽 아래 끝까지 채우기 (고정 간격): 쪽마다 맨 위 ~ 맨 아래 빈 곳 없이, 남는 높이를 큰보표 사이에 똑같이 나눠요
   //  · 마지막 쪽은 줄이 하나 더 들어갈 만큼 비었으면 그대로 (두세 줄을 쪽 가득 벌리지 않게)
   //  · '그 줄만' 직접 정한 큰보표 사이는 그 값 그대로 두고, 나머지 사이에서 나눠요
-  if (VSo && VSo.fill) lay.pages.forEach((pg, pi) => {
+  //  · 간격 고정이 꺼져 있어도(자동 간격) 지금 그려진 모양 그대로 두고 남는 높이만 나눠요 (쪽마다 줄 수는 그대로)
+  const fillOn = VSo ? VSo.fill : !!(s.vspace && s.vspace.fill);
+  if (fillOn) lay.pages.forEach((pg, pi) => {
     const ss = pg.systems;
     if (ss.length < 2) return;
     const left = (MAXH - BOTM) - ss[ss.length - 1].bottom;
     if (!(left > 1)) return;
     if (pi === lay.pages.length - 1 && left > (ss[ss.length - 1].bottom - ss[0].top) / ss.length * 0.9) return;
-    const flex = ss.slice(0, -1).map(sy => !(VSo.ln[sy.vmid] && VSo.ln[sy.vmid].sys != null));
-    const b = ss.slice(0, -1).map(sy => sy.vsysPx), fb = b.filter((_, k) => flex[k]).sort((p, q) => p - q);
+    const flex = ss.slice(0, -1).map(sy => !(VSo && VSo.ln[sy.vmid] && VSo.ln[sy.vmid].sys != null));
+    const b = ss.slice(0, -1).map((sy, k) => ss[k + 1].staffTop - sy.staffBottom), fb = b.filter((_, k) => flex[k]).sort((p, q) => p - q);
     if (!fb.length) return;
     // 보이는 간격이 되도록 똑같게: 간격 = max(원래 간격, G) · 늘어난 합 = 남는 높이 (좁은 사이부터 채워요)
     let G = fb[0] + left, sum = 0;
