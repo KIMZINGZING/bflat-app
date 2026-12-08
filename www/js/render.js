@@ -71,6 +71,88 @@ function lyrBlockH(lr, n) { return n ? n * lr.rh + (lr.b - 25) : 0; }
 /** 아래 성부(오선 si ≥ 1) 가사 줄의 글자 밑줄 y — 그 오선 아래 (계이름이 있으면 그 아래) */
 function slyrRowY(sys, si) { return sys.staffTops[si] + 4 * L.SP + (sys.lyrB || 25) + Math.max(0, ((sys.ext && sys.ext[si]) ? sys.ext[si].below : 0) + ((sys.solH && sys.solH[si]) || 0)); }
 
+
+/* ===== 마디 폭 (줄과 줄 사이 위·아래 간격) =====
+ * s.vspace = { on, kind, g: [null, 칸, 칸 …] (오선 si 위쪽 간격), sys: 칸 (큰보표 ↔ 큰보표), top: 칸 (쪽 맨 위 첫 줄 위),
+ *              lyrN: 기본값에 이미 들어 있는 가사 절 수, fill: 쪽 아래 끝까지 채우기, ln: { 줄 첫 마디 id: { g: {si: 칸}, sys: 칸 } } }
+ * 단위 1칸 = 오선 한 칸 (L.SP) · 간격 = 위 오선 맨 아랫줄 ~ 아래 오선 맨 윗줄
+ * on 이면 모든 쪽이 같은 간격 (가사·셈여림·덧줄이 다 들어간다고 보고 자리를 미리 비워 둬요) · 내용이 자리를 넘으면 벌리지 않고 빨간 표시만
+ * 없거나 꺼져 있으면 예전처럼 내용 따라 자동 */
+const VS_TPL = {
+  single:     { lyrN: 1, sys: 17, top: 10 },
+  grand:      { pp: 7.5, sys: 14.5, top: 10 },
+  voicePiano: { lyr: 11.5, pp: 7.5, oo: 8, lyrN: 1, sys: 14, top: 10 },
+  instPiano:  { oo: 8, pp: 7.5, sys: 14, top: 10 },
+  hymn:       { lyr: 18.5, pp: 7.5, oo: 8, lyrN: 4, sys: 13.5, sys1: 24, top: 10 },
+  ensemble:   { oo: 7.5, pp: 7.5, sys: 14.5, top: 10 }
+};
+const VS_MIN = 2, VS_MAX = 40;
+function vsKind(s) { return s.preset === 'hymn' ? 'hymn' : (VS_TPL[s.type] ? s.type : 'single'); }
+/** 오선 si 위쪽 간격의 종류: 'lyr' 가사 줄 (첫 줄 아래) · 'pp' 같은 큰보표 (피아노 오른손 ↔ 왼손) · 'oo' 그 밖 */
+function vsPairKind(s, si, kind) {
+  const tp = VS_TPL[kind || vsKind(s)] || VS_TPL.single;
+  if (si === 1 && tp.lyrN) return 'lyr';
+  const a = (s.staves || [])[si - 1], b = (s.staves || [])[si];
+  return a && b && a.grp && a.grp === b.grp ? 'pp' : 'oo';
+}
+/** 템플릿 기본값 (kind 를 주면 그 템플릿 · user = 사용자가 저장한 '내 기본값') */
+function vsTemplate(s, kind, user) {
+  kind = kind || vsKind(s);
+  const tp = Object.assign({}, VS_TPL[kind] || VS_TPL.single, user || {});
+  const n = staffCount(s), g = [null];
+  for (let si = 1; si < n; si++) { const pk = vsPairKind(s, si, kind); g.push(+(tp[pk] || tp.oo || 8)); }
+  const sys = n === 1 && tp.sys1 ? tp.sys1 : tp.sys;
+  return { on: true, kind, g, sys: +sys, top: +tp.top, lyrN: tp.lyrN || 0, fill: false, ln: {} };
+}
+/** 악보에 맞게 다듬기 (오선 수가 바뀌었으면 그 칸만 템플릿 값으로) */
+function vsNorm(s) {
+  const v = s.vspace; if (!v) return null;
+  const n = staffCount(s);
+  if (!Array.isArray(v.g) || v.g.length !== n) {
+    const t = vsTemplate(s, v.kind);
+    v.g = t.g.map((x, si) => (Array.isArray(v.g) && si && si < v.g.length && v.g[si] != null && vsPairKind(s, si, v.kind) === vsPairKind(s, si, t.kind)) ? v.g[si] : x);
+    v.ln = {};
+  }
+  if (!(v.sys > 0)) v.sys = vsTemplate(s, v.kind).sys;
+  if (!(v.top > 0)) v.top = vsTemplate(s, v.kind).top;
+  if (!v.ln) v.ln = {};
+  if (v.lyrN === undefined) v.lyrN = (VS_TPL[v.kind] || {}).lyrN || 0;
+  return v;
+}
+/** 악보 전체에서 계이름이 가장 많이 쌓이는 줄 수 (오선 si) */
+function solRowsAll(s, ctxs, si) {
+  let rows = 1;
+  s.measures.forEach((m, i) => {
+    const cap = (ctxs[i] || {}).cap || 0, byT = {};
+    let t = 0;
+    SNr(m, si).forEach(n => { byT[t] = (byT[t] || 0) + notePitches(n).length; t += noteTicks(n, cap); });
+    OVr(m, si).forEach(n => { const k = n.t || 0; byT[k] = (byT[k] || 0) + notePitches(n).length; });
+    Object.values(byT).forEach(v => rows = Math.max(rows, v));
+  });
+  return Math.min(6, rows);
+}
+/** 고정 간격 준비: 오선마다 아래에 더 비워 둘 자리(xb, px) — 가사 절 수 · 아래 성부 가사 · 계이름 (악보 전체에서 한 번 → 모든 쪽 같게) */
+function vsResolve(s, ctxs, opt, LR) {
+  const v = s.vspace && s.vspace.on ? vsNorm(s) : null;
+  if (!v) return null;
+  const n = staffCount(s), xb = new Array(n).fill(0);
+  const blk = k => k > 0 ? lyrBlockH(LR, k) + 14 : 0;
+  let used = 0;
+  for (let q = 0; q < (s.lyricLines || 1); q++) if (s.measures.some(m => (m.lyrics[q] || '').trim())) used = q + 1;
+  let nv = used;
+  if (v.lyrN || (opt && opt.lyrAll)) nv = Math.max(nv, s.lyricLines || 1);
+  xb[0] += blk(nv) - blk(v.lyrN || 0);
+  for (let si = 1; si < n; si++) if (s.measures.some(m => slyrOf(m, si).trim()) || (opt && opt.slyrAll === si)) xb[si] += blk(1);
+  for (let si = 0; si < n; si++) if (solfaOn(s, si)) xb[si] += solRowsAll(s, ctxs, si) * 14 + 10;
+  return { g: v.g, sys: v.sys, top: v.top, ln: v.ln || {}, fill: !!v.fill, xb, nv };
+}
+/** 줄(시스템) 하나를 d 만큼 아래로 (쪽 채우기) */
+function vsShift(lay, sy, d) {
+  sy.top += d; sy.staffTop += d; sy.staffBottom += d; sy.bottom += d;
+  for (let k = 0; k < sy.staffTops.length; k++) sy.staffTops[k] += d;
+  lay.meas.forEach(g => { if (g && g.sys === sy) g.staffTop = sy.staffTop; });
+}
+
 /* ---------- 레이아웃 ---------- */
 function computeLayout(s, ctxs, opt) {
   const lay = { pages: [], systems: [], meas: [], notes: {}, lyr: [], slurs: [], voltas: [], startY: 0 };
@@ -102,6 +184,9 @@ function computeLayout(s, ctxs, opt) {
   lay.pages.push(page);
   const tied = tieSets(s);
   const LR = lyrRowsOf(s);
+  const VSo = vsResolve(s, ctxs, opt, LR);   // 마디 폭 고정 (없으면 예전처럼 자동)
+  lay.vs = VSo;
+  let prevSys = null;
   // 쉬는 마디가 2마디 이상 이어지면 한 마디에 숫자로 (마디 편집 모드에서는 다 펼쳐요)
   const runs = opt && opt.noMr ? new Map() : restRuns(s, ctxs);
   displayLines(s, runs).forEach(dl => {
@@ -290,27 +375,52 @@ function computeLayout(s, ctxs, opt) {
     });
     // 아래 성부 가사 줄 (합창 주고받기): 이 줄(시스템)에 쓴 마디가 있는 오선만 · 가사 모드에서 그 오선을 고르면 모든 줄에 칸
     const slyrOn = clefs.map((_, si) => si > 0 && (idxs.some(i => slyrOf(s.measures[i], si).trim()) || !!(opt && opt.slyrAll === si)));
-    const staffTops = [];
-    let cy = y + above0;
-    for (let si = 0; si < nSt; si++) {
-      if (si > 0) {
-        const prevBelow = ext[si - 1].below + solH[si - 1] + (si === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[si - 1] ? lyrBlockH(LR, 1) : 0);
-        const sameGrp = s.staves[si].grp && s.staves[si].grp === s.staves[si - 1].grp;
-        const gap = Math.max((sameGrp ? 46 : 40) - 6 * tight, 18 - 6 * tight + prevBelow + ext[si].above + ((si === 1 && verses.length) || slyrOn[si - 1] ? 14 : 0));
-        cy += 4 * L.SP + gap;
+    // 자동(내용 따라) 간격 — 고정이 아니면 이걸로 그리고, 고정이면 '넘침' 검사 · '내용에 딱 맞게'에 써요
+    const autoGap = [0], needGap = [0];
+    for (let si = 1; si < nSt; si++) {
+      const prevBelow = ext[si - 1].below + solH[si - 1] + (si === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[si - 1] ? lyrBlockH(LR, 1) : 0);
+      const sameGrp = s.staves[si].grp && s.staves[si].grp === s.staves[si - 1].grp;
+      const need = 18 + prevBelow + ext[si].above + ((si === 1 && verses.length) || slyrOn[si - 1] ? 14 : 0);
+      autoGap.push(Math.max((sameGrp ? 46 : 40) - 6 * tight, need - 6 * tight));
+      needGap.push(Math.max(sameGrp ? 46 : 40, need));
+    }
+    const belowAuto = 30 - 14 * tight + ext[nSt - 1].below + solH[nSt - 1] + (nSt === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[nSt - 1] ? lyrBlockH(LR, 1) : 0);
+    const vmid = s.measures[first].id, vov = VSo && VSo.ln[vmid];
+    const gaps = autoGap.slice(), vwarn = [];
+    let aboveUse = above0, belowLast = belowAuto, vsysPx = 0;
+    if (VSo) {
+      aboveUse = VSo.top * L.SP;
+      for (let si = 1; si < nSt; si++) {
+        const v = vov && vov.g && vov.g[si] != null ? vov.g[si] : VSo.g[si];
+        gaps[si] = v * L.SP + VSo.xb[si - 1];
+        if (needGap[si] > gaps[si] + 13.5) vwarn.push('g' + si);
       }
+      vsysPx = (vov && vov.sys != null ? vov.sys : VSo.sys) * L.SP + VSo.xb[nSt - 1];
+      belowLast = vsysPx - aboveUse;
+    }
+    const staffTops = [];
+    let cy = y + aboveUse;
+    for (let si = 0; si < nSt; si++) {
+      if (si > 0) cy += 4 * L.SP + gaps[si];
       staffTops.push(cy);
     }
-    const belowLast = 30 - 14 * tight + ext[nSt - 1].below + solH[nSt - 1] + (nSt === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[nSt - 1] ? lyrBlockH(LR, 1) : 0);
     const h = (staffTops[nSt - 1] - y) + 4 * L.SP + belowLast;
-    if (page.systems.length && y + h > MAXH - BOTM) {
+    // 쪽 넘김 검사: 고정이면 마지막 줄 아래 내용이 들어갈 자리로 봐요
+    const hFit = VSo ? (staffTops[nSt - 1] - y) + 4 * L.SP + Math.max(belowLast, belowAuto - 14) : h;
+    if (page.systems.length && y + hFit > MAXH - BOTM) {
       // 모든 쪽은 A4 크기 그대로 (PW:MAXH = 210:297)
       page = { index: lay.pages.length, systems: [], h: MAXH };
       lay.pages.push(page);
       const dy = TOPM - y; y = TOPM;
       for (let si = 0; si < nSt; si++) staffTops[si] += dy;
     }
-    const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], lyrRH: LR.rh, lyrB: LR.b, solH, ext, slyrOn, overflow, hasChords, expRows, expRow: expR.row };
+    const aboveNeed = above0 + 12 * tight, belowNeed = belowAuto + 14 * tight;
+    if (VSo) {
+      if (prevSys && prevSys.page === page.index) { if (prevSys.vneed.below + aboveNeed > prevSys.vsysPx + 13.5) prevSys.vwarn.push('sys'); }
+      else if (aboveNeed > aboveUse + 13.5) vwarn.push('top');
+    }
+    const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], lyrRH: LR.rh, lyrB: LR.b, solH, ext, slyrOn, overflow, hasChords, expRows, expRow: expR.row,
+      vmid, vgap: gaps, vsysPx, vwarn, vneed: { g: needGap, below: belowNeed, above: aboveNeed } };
     sys.staffBottom = staffTops[nSt - 1] + 4 * L.SP;
     idxs.forEach((i, k) => {
       const g = Object.assign(gs[k], { sys, page: page.index, staffTop: staffTops[0], staffTops });
@@ -323,7 +433,17 @@ function computeLayout(s, ctxs, opt) {
     });
     sys.bottom = y + h;
     page.systems.push(sys); lay.systems.push(sys);
+    prevSys = sys;
     y += h;
+  });
+  // 쪽 아래 끝까지 채우기 (고정 간격 · 마지막 쪽은 그대로): 남는 높이를 큰보표 사이에 똑같이 나눠요
+  if (VSo && VSo.fill) lay.pages.forEach((pg, pi) => {
+    const ss = pg.systems;
+    if (pi === lay.pages.length - 1 || ss.length < 2) return;
+    const left = (MAXH - BOTM) - ss[ss.length - 1].bottom;
+    if (!(left > 1)) return;
+    const per = left / (ss.length - 1);
+    ss.forEach((sy, k) => { if (k) { vsShift(lay, sy, per * k); ss[k - 1].bottom = sy.top; } });
   });
   page.h = Math.max(MAXH, y + BOTM);
   lay.tied = tied;

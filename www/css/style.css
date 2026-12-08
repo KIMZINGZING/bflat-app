@@ -815,3 +815,23 @@ body.auth-open #touchPad { display: none; }
 .ac-wait { background: var(--sub); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; line-height: 1.5; }
 .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
 .mg-lib-q { position: sticky; top: -6px; z-index: 1; margin: -6px -6px 4px; border-radius: 10px 10px 0 0; width: auto; }
+/* 마디 폭 (줄과 줄 사이 위·아래 간격) — 마디선 탭 */
+.vs-modal { width: 600px; }
+.vs-rows { display: flex; flex-direction: column; gap: 6px; }
+.vs-row { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 9px; background: var(--seg); border-left: 4px solid var(--line2); }
+.vs-row.blue { border-left-color: #2563eb; } .vs-row.orange { border-left-color: #ea580c; }
+.vs-lbl { flex: 1; font-size: 14px; min-width: 0; }
+.vs-num { width: 72px; text-align: right; font-weight: 700; padding: 5px 8px; }
+.vs-row .btn.icon { min-width: 34px; min-height: 32px; font-size: 17px; }
+.vs-lock { align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--blue-l); margin: 0 0 4px; }
+.vs-lock input { margin-top: 4px; }
+.vs-blue { color: #2563eb; } .vs-orange { color: #ea580c; }
+.vs-scope { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.vs-auto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vs-auto .btn { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 9px 10px; height: auto; white-space: normal; }
+.vs-auto .btn small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.vs-auto2 { margin-top: 8px; }
+.vs-modal .chk { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin: 8px 0 0; line-height: 1.45; }
+#vsTip { position: fixed; z-index: 9999; pointer-events: none; background: #12306b; color: #fff; font-weight: 700; font-size: 14px; padding: 6px 10px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.3); white-space: nowrap; }
+.page svg .vh { touch-action: none; }
+@media (max-width: 640px) { .vs-auto { grid-template-columns: 1fr; } .vs-lbl { font-size: 13px; } }
