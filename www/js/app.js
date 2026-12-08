@@ -6915,6 +6915,16 @@ const vsR = v => Math.round(v * 2) / 2;
 const vsClamp = v => Math.max(VS_MIN, Math.min(VS_MAX, v));
 const vsFmt = v => (Math.round(v * 10) / 10).toFixed(1);
 /**
+ * '그 줄만' 값의 한계: 2칸보다 작아도 돼요 (가사·계이름 자리 xb 를 모든 줄에 비워 두는데, 그 줄엔 가사가 없을 때)
+ *  · 다만 보이는 간격(값 × 칸 + xb)은 18px 보다 좁아지지 않게 (오선이 붙지 않게)
+ */
+function vsLineClamp(v, xbPx) { return Math.min(VS_MAX, Math.max(Math.min(VS_MIN, (18 - (xbPx || 0)) / L.SP), v)); }
+/** 간격 key 의 xb (px) — 지금 그려진 모양에서 */
+function vsXbOf(key) {
+  const xb = App.lay && App.lay.vs && App.lay.vs.xb; if (!xb || key === 'top') return 0;
+  return key === 'sys' ? xb[xb.length - 1] : xb[+key - 1] || 0;
+}
+/**
  * 지금 그려진 모양에서 '내용에 딱 맞는' 간격 (촘촘: 자동 간격의 '빈칸 줄이기'만큼 덜 띄워요 · 겹치지는 않게)
  *  g · sys · top = 모든 줄 중 가장 넓게 필요한 값 (모든 쪽에 똑같이)
  *  ln = 줄마다 그 줄에 필요한 만큼만 (더 촘촘 · 쪽 수를 더 줄일 때)
@@ -6931,18 +6941,19 @@ function vsFitValues(s) {
   const xb = (lay.vs && lay.vs.xb) || new Array(staffCount(s)).fill(0), SP = L.SP, n = staffCount(s), ss = lay.systems;
   if (!ss.length) return null;
   const sp = px => vsClamp(Math.ceil(px / SP * 2) / 2);
-  const gNeed = (sy, si) => sp(sy.vneed.g[si] - VS_FIT_G - xb[si - 1]);
-  const sysNeed = k => sp(ss[k].vneed.below + ss[k + 1].vneed.above - VS_FIT_SYS - xb[n - 1]);
+  const raw = px => Math.ceil(px / SP * 2) / 2;
+  const gNeed = (sy, si) => raw(sy.vneed.g[si] - VS_FIT_G - xb[si - 1]);
+  const sysNeed = k => raw(ss[k].vneed.below + ss[k + 1].vneed.above - VS_FIT_SYS - xb[n - 1]);
   const g = [null];
-  for (let si = 1; si < n; si++) g.push(Math.max(...ss.map(sy => gNeed(sy, si))));
+  for (let si = 1; si < n; si++) g.push(vsClamp(Math.max(...ss.map(sy => gNeed(sy, si)))));
   let sys = ss.length < 2 ? sp(ss[0].vneed.below + ss[0].vneed.above - VS_FIT_SYS - xb[n - 1]) : 0;
-  for (let k = 0; k + 1 < ss.length; k++) sys = Math.max(sys, sysNeed(k));
+  for (let k = 0; k + 1 < ss.length; k++) sys = Math.max(sys, vsClamp(sysNeed(k)));
   const top = sp(Math.max(...ss.map(sy => sy.vneed.above)) - VS_FIT_TOP);
   const ln = {};
   ss.forEach((sy, k) => {
     const o = {};
-    for (let si = 1; si < n; si++) { const v = gNeed(sy, si); if (v < g[si]) (o.g = o.g || {})[si] = v; }
-    if (k + 1 < ss.length) { const v = sysNeed(k); if (v < sys) o.sys = v; }
+    for (let si = 1; si < n; si++) { const v = vsLineClamp(gNeed(sy, si), xb[si - 1]); if (v < g[si]) (o.g = o.g || {})[si] = v; }
+    if (k + 1 < ss.length) { const v = vsLineClamp(sysNeed(k), xb[n - 1]); if (v < sys) o.sys = v; }
     if (o.g || o.sys != null) ln[sy.vmid] = o;
   });
   return { g, sys, top, ln };
@@ -6959,6 +6970,15 @@ function vsTryPages(s, v) {
   finally { s.vspace = keepV; s.lines = keepL; }
   return r;
 }
+/** 쪽 채우기 켜기·끄기 (간격 고정은 건드리지 않아요) */
+function vsFillSet(s, on) {
+  if (!s.vspace) s.vspace = Object.assign(vsNewFor(s), { on: false });
+  s.vspace.fill = on;
+}
+/** 지금 간격 그대로 + 쪽 채우기 (꺼져 있으면 자동 간격 그대로 두고 채우기만) */
+function vsKeepFill(s) {
+  return s.vspace ? Object.assign({}, s.vspace, { fill: true }) : Object.assign(vsNewFor(s), { on: false, fill: true });
+}
 function vsPerPage() { return App.lay ? App.lay.pages.map(p => p.systems.length) : []; }
 /** 전체 폭 자동 설정: how = 'fit' 내용에 딱 맞게 · 'tpl' 템플릿 기본값 · 'user' 내 기본값 */
 function vsAuto(how) {
@@ -6969,12 +6989,8 @@ function vsAuto(how) {
   if (how === 'even') {
     // 전체 폭 자동 설정: 지금 그려진 쪽마다 줄 수는 그대로 → 맨 위 ~ 맨 아래 빈 곳 없이 큰보표 사이를 같게
     //  ① 지금 간격 그대로 + 쪽 채우기 ② 내용에 맞는 같은 간격 ③ 줄마다 필요한 만큼 — 쪽마다 줄 수가 지금과 같은 첫 번째
-    const cur = vsPerPage(), same = p => p.join() === cur.join(), fit = vsFitValues(s), cands = [];
-    if (s.vspace && s.vspace.on) cands.push(Object.assign({}, s.vspace, { fill: true }));
-    if (fit) { const A = Object.assign({}, nv, { g: fit.g, sys: fit.sys, top: fit.top }); cands.push(A, Object.assign({}, A, { lnA: fit.ln })); }
-    const tried = cands.map(c => ({ c, p: vsTryPages(s, c) }));
-    const hit = tried.find(t => same(t.p)) || tried.slice().sort((a, b) => a.p.length - b.p.length)[0];
-    if (hit) nv = hit.c;
+    //  지금 모양(자동 간격이면 자동 간격, 고정이면 그 값)은 하나도 안 바꾸고 '쪽 채우기'만 켜요 → 쪽 나눔이 그대로
+    nv = vsKeepFill(s);
   } else if (how === 'fit') {
     // 내용에 딱 맞게: ① 모든 줄 같은 간격(촘촘) ② 줄마다 필요한 만큼만(더 촘촘) — 쪽 수가 줄면 그중 덜 촘촘한 쪽
     //  쪽 수가 안 줄면 → 쪽마다 줄 수는 지금 그대로 두고 맨 위 ~ 맨 아래 간격만 고르게
@@ -6982,13 +6998,12 @@ function vsAuto(how) {
     if (fit) {
       const A = Object.assign({}, nv, { g: fit.g, sys: fit.sys, top: fit.top, ln: {}, lnA: {} });
       const B = Object.assign({}, A, { lnA: fit.ln });
-      const old = s.vspace && s.vspace.on ? Object.assign({}, s.vspace, { fill: true }) : null;
       const pa = vsTryPages(s, A), pb = vsTryPages(s, B), same = p => p.join() === cur.join();
       if (pa.length < p0 && pa.length <= pb.length) nv = A;
       else if (pb.length < p0) nv = B;
       else {
         if (p0 > 1) note = LG('더 줄일 수 없어서 쪽마다 줄 수는 그대로 · 간격만 고르게', 'can’t save a page · lines per page kept, gaps evened out', 'ページ数はこれ以上減らせません · 段数はそのまま間隔だけ均等に');
-        nv = same(pa) ? A : same(pb) ? B : old && same(vsTryPages(s, old)) ? old : pa.length <= pb.length ? A : B;
+        nv = same(pa) ? A : same(pb) ? B : vsKeepFill(s);
       }
     }
   }
@@ -7011,9 +7026,35 @@ function vsSaveUser() {
 /** 고정 켜기 (꺼져 있거나 없으면: 지금 모양에 가깝게 '내용에 딱 맞게' 값으로) */
 function vsEnsureOn(s) {
   if (s.vspace && s.vspace.on) return;
-  if (s.vspace) { s.vspace.on = true; return; }
-  const fit = vsFitValues(s);
-  s.vspace = Object.assign(vsNewFor(s), fit ? { g: fit.g, sys: fit.sys, top: fit.top, lnA: fit.ln } : {});
+  const fill = !!(s.vspace && s.vspace.fill);
+  s.vspace = Object.assign(vsFromLay(s) || vsNewFor(s), { fill });
+}
+/**
+ * 자동 간격으로 지금 그려진 모양을 그대로 옮긴 고정 값 (줄마다 지금 간격 → lnA)
+ * 손잡이로 처음 끌 때 쪽 나눔이 바뀌지 않게 · 맨 위(top)는 쪽마다 줄 수가 그대로인 값을 골라요
+ */
+function vsFromLay(s) {
+  const lay = App.lay, fit = vsFitValues(s);
+  if (!lay || !fit || !lay.systems.length || App.s !== s) return null;
+  // xb (가사 절·계이름 자리) 는 고정일 때와 똑같이
+  const keep = s.vspace; s.vspace = Object.assign(vsNewFor(s), { on: true, ln: {}, lnA: {}, fill: false });
+  const xb = computeLayout(s, computeContexts(s), vsLopt()).vs.xb; s.vspace = keep;
+  const SP = L.SP, n = staffCount(s), ss = lay.systems, r1 = (v, x) => vsLineClamp(Math.round(v * 10) / 10, x);
+  const lnA = {}, tops = [];
+  ss.forEach((sy, k) => {
+    const o = { g: {} }, nx = ss[k + 1];
+    for (let si = 1; si < n; si++) o.g[si] = r1((sy.staffTops[si] - sy.staffTops[si - 1] - 4 * SP - xb[si - 1]) / SP, xb[si - 1]);
+    if (nx && nx.page === sy.page) o.sys = r1((nx.staffTop - sy.staffBottom - (sy.vext || 0) - xb[n - 1]) / SP, xb[n - 1]);
+    lnA[sy.vmid] = o;
+    if (!k || ss[k - 1].page !== sy.page) tops.push(vsClamp(Math.round((sy.staffTop - sy.top) / SP * 10) / 10));
+  });
+  // 쪽 마지막 줄: 아래에 지금 비워 둔 만큼만 (고정이면 아래 자리 = 큰보표 사이 − 맨 위)
+  const lastSys = top => { const o = {}; ss.forEach((sy, k) => { const nx = ss[k + 1]; if (!nx || nx.page !== sy.page) o[sy.vmid] = r1((sy.bottom - sy.staffBottom + top * SP - xb[n - 1]) / SP, xb[n - 1]); }); return o; };
+  const cur = vsPerPage().join(), base = Object.assign(vsNewFor(s), { g: fit.g, sys: fit.sys, ln: {}, fill: false });
+  const mk = top => { const la = JSON.parse(JSON.stringify(lnA)), ls = lastSys(top); Object.keys(ls).forEach(id => { la[id].sys = ls[id]; }); return Object.assign({}, base, { top, lnA: la }); };
+  const cands = [...new Set([Math.max(...tops), fit.top, Math.min(...tops)])];
+  for (const top of cands) { const v = mk(top); if (vsTryPages(s, v).join() === cur) return v; }
+  return mk(Math.min(...tops));
 }
 /** 줄 하나의 지금 값 (그 줄만 바꾼 값이 있으면 그것) */
 function vsValueAt(s, sy, key) {
@@ -7024,7 +7065,7 @@ function vsValueAt(s, sy, key) {
   return ov && ov.g && ov.g[si] != null ? ov.g[si] : au && au.g && au.g[si] != null ? au.g[si] : v.g[si];
 }
 function vsSetAt(s, sy, key, val, lineOnly) {
-  const v = s.vspace; val = vsClamp(val);
+  const v = s.vspace; val = lineOnly && sy && key !== 'top' ? vsLineClamp(val, vsXbOf(key)) : vsClamp(val);
   if (key === 'top') { v.top = val; return; }
   if (lineOnly && sy) {
     const ov = v.ln[sy.vmid] = v.ln[sy.vmid] || {};
@@ -7065,7 +7106,7 @@ function vsDialogFill(md) {
   <h3>${LG('간격', 'Spacing', '間隔')} <small class="muted" style="font-weight:400">· ${LG(`${kindName} 템플릿`, `${kindName} template`, `${kindName} テンプレート`)} · ${LG('1칸 = 오선 한 칸', '1 sp = one staff space', '1 sp = 五線の1間')}</small></h3>
   <div class="vs-rows">${rows}</div>
   ${on ? `<p class="muted small" style="margin:6px 0 0">${LG(`가사 ${Math.max(nv, 1)}절 · 기본값에 ${lyrN}절이 들어 있고, 절이 늘거나 줄면 가사 줄 높이만큼 자동으로 더하거나 빼요.`, `Lyrics: ${Math.max(nv, 1)} verse(s) · the defaults include ${lyrN}; each extra verse adds one lyric line automatically.`, `歌詞 ${Math.max(nv, 1)}番 · 既定値に${lyrN}番分を含み、増減は自動。`)}</p>` : ''}
-  <label class="chk"><input type="checkbox" id="vsFill"${v && v.fill ? ' checked' : ''}${on ? '' : ' disabled'}> ${LG('쪽 아래 끝까지 채우기 (맨 위 ~ 맨 아래 빈 곳 없이 큰보표 사이를 똑같이 · 마지막 쪽은 꽉 찼을 때만) — 전체 폭 자동 설정을 누르면 켜져요', 'Fill each page to the bottom (even gaps between systems · last page only when full) — Auto spacing turns this on', 'ページ下まで埋める (最終ページは満杯の時だけ)')}</label>
+  <label class="chk"><input type="checkbox" id="vsFill"${s.vspace && s.vspace.fill ? ' checked' : ''}> ${LG('쪽 아래 끝까지 채우기 (맨 위 ~ 맨 아래 빈 곳 없이 큰보표 사이를 똑같이 · 마지막 쪽은 꽉 찼을 때만) — 전체 폭 자동 설정을 누르면 켜져요', 'Fill each page to the bottom (even gaps between systems · last page only when full) — Auto spacing turns this on', 'ページ下まで埋める (最終ページは満杯の時だけ)')}</label>
   <h3>${LG('손으로 끌기', 'Drag by hand', '手でドラッグ')}</h3>
   <label class="chk"><input type="checkbox" id="vsHnd"${VS_UI.handles ? ' checked' : ''}> ${LG('마디선 탭에서 악보 왼쪽에 손잡이 보이기 (<b class="vs-blue">파랑</b> = 보표 사이 · <b class="vs-orange">주황</b> = 큰보표 사이)', 'Show handles left of the score in the Barline tab (<b class="vs-blue">blue</b> = between staves · <b class="vs-orange">orange</b> = between systems)', '小節線タブで左にハンドル表示')}</label>
   <label class="chk"><input type="checkbox" id="vsSnap"${VS_UI.snap ? ' checked' : ''}> ${LG('자석 (0.5칸씩 딱 맞춤)', 'Snap (0.5 sp steps)', 'スナップ (0.5 sp)')}</label>
@@ -7086,7 +7127,7 @@ function vsDialogFill(md) {
   const setVal = (key, val) => { commit(() => { vsEnsureOn(s); vsSetAt(s, null, key, val, false); }); refill(); };
   $$('button[data-vsk]', box).forEach(b => b.addEventListener('click', () => { const k = b.dataset.vsk; const cur = k === 'sys' ? s.vspace.sys : k === 'top' ? s.vspace.top : s.vspace.g[+k]; setVal(k, vsR(cur + +b.dataset.d)); }));
   $$('input[data-vsk]', box).forEach(i => i.addEventListener('change', () => { const x = parseFloat(i.value); if (isFinite(x)) setVal(i.dataset.vsk, vsR(x)); else refill(); }));
-  $('#vsFill', box).addEventListener('change', e => { commit(() => { vsEnsureOn(s); s.vspace.fill = e.target.checked; }); refill(); });
+  $('#vsFill', box).addEventListener('change', e => { commit(() => { vsFillSet(s, e.target.checked); }); refill(); });
   $('#vsHnd', box).addEventListener('change', e => { VS_UI.handles = e.target.checked; vsSaveUI(); render(); });
   $('#vsSnap', box).addEventListener('change', e => { VS_UI.snap = e.target.checked; vsSaveUI(); });
   $$('[data-vsscope]', box).forEach(b => b.addEventListener('click', () => { VS_UI.scope = b.dataset.vsscope; vsSaveUI(); refill(); }));
@@ -7096,7 +7137,7 @@ function vsDialogFill(md) {
 }
 /** 마디선 탭 → [🪄 전체 폭 자동] 단추 메뉴 */
 function vsAutoMenu(btn) {
-  const r = btn.getBoundingClientRect(), s = S(), hasUser = !!vsUserAll()[vsKind(s)], fill = !!(s.vspace && s.vspace.on && s.vspace.fill);
+  const r = btn.getBoundingClientRect(), s = S(), hasUser = !!vsUserAll()[vsKind(s)], fill = !!(s.vspace && s.vspace.fill);
   popMenu(r.left, r.bottom + 4, [
     { v: 'even', html: `<b>🪄 ${LG('전체 폭 자동 설정', 'Auto spacing', '全体の間隔を自動設定')}</b> <small class="muted">${LG('줄 수 그대로 · 쪽마다 맨 위 ~ 맨 아래 빈 곳 없이 같은 간격', 'same lines per page · each page filled top to bottom, even gaps', '段数そのまま · 各ページ上から下まで均等')}</small>` },
     '-',
@@ -7108,7 +7149,7 @@ function vsAutoMenu(btn) {
     { v: 'dlg', html: `⚙ ${LG('마디 폭 설정…', 'Spacing settings…', '間隔の設定…')}` }
   ], v => {
     if (v === 'dlg') return vsDialog();
-    if (v === 'fill') { commit(() => { vsEnsureOn(s); s.vspace.fill = !fill; }); return toast(!fill ? LG('쪽 아래 끝까지 채워요 (마지막 쪽은 그대로)', 'Pages now fill to the bottom (not the last page)', 'ページ下まで埋めます') : LG('쪽 채우기를 껐어요', 'Page fill is off', 'ページ埋めをオフ')); }
+    if (v === 'fill') { commit(() => { vsFillSet(s, !fill); }); return toast(!fill ? LG('쪽 아래 끝까지 채워요 (마지막 쪽은 그대로)', 'Pages now fill to the bottom (not the last page)', 'ページ下まで埋めます') : LG('쪽 채우기를 껐어요', 'Page fill is off', 'ページ埋めをオフ')); }
     vsAuto(v);
   });
 }
@@ -7215,7 +7256,8 @@ function vsPointerMove(e) {
     d.pushed = true;
   }
   const dv = (e.clientY - d.y0) / UZ() / L.SP;
-  let val = d.v0 + dv; val = VS_UI.snap ? vsR(val) : Math.round(val * 10) / 10; val = vsClamp(val);
+  let val = d.v0 + dv; val = VS_UI.snap ? vsR(val) : Math.round(val * 10) / 10;
+  val = d.lineOnly && d.key !== 'top' ? vsLineClamp(val, vsXbOf(d.key)) : vsClamp(val);
   const sy = App.lay.systems.find(q => q.vmid === d.vmid) || App.lay.systems[d.sysI];
   vsSetAt(s, sy, d.key, val, d.lineOnly);
   d.moved = true; d.val = val;
