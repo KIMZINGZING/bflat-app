@@ -431,6 +431,16 @@ function computeLayout(s, ctxs, opt) {
         }
         else { dB[si] = false; dynHas[si] = false; dynRowH[si] = 0; }
       }
+      // 가사 줄 바로 밑 오선의 위 셈여림·글자·크레셴도: 높은 음표(기둥·빔·덧줄 머리)를 피해 올릴 자리가
+      //  가사 밑까지 모자라면, 그 줄만 가사와 그 오선 사이를 모자란 만큼 벌려요 (아래 빈칸에서 덜어요)
+      for (let si = 1; si < nSt; si++) {
+        const off = lyrAboveOff(si, verses, slyrOn, ext, solH, LR.b, LR.rh);
+        if (off == null || dB[si]) continue;
+        let need = hpSt[si] ? ext[si].dynLift : 0;
+        idxs.forEach(i => { const m = s.measures[i]; if (SNr(m, si).some(n => n.dyn || n.text)) need = Math.max(need, (staffTopPos(m, si, clefs[si], ctxs[i]) - 8) * L.SP / 2 - 19); });
+        const w = need - (gaps[si] - off - 45);
+        if (need > 0 && w > 0) { gaps[si] += w; widen += w; }
+      }
       const take = Math.min(widen, Math.max(0, belowLast - (belowAuto - 14)));
       belowLast -= take; vsysPx -= take;
     }
@@ -1131,6 +1141,17 @@ function dynBelowSt(s, si) {
   return true;                             // 기악 보표 → 아래
 }
 /** 오선 아래 셈여림 글자 밑줄(baseline) y: 오선 밑 내용 아래 · 아래 오선이 있으면 두 오선 사이 빈 곳 가운데(자리가 넉넉할 때) */
+/** 가사 줄 바로 밑 오선(si): 윗오선 아래 끝 → 가사 마지막 줄 밑줄까지 거리 · 가사 줄이 없으면 null */
+function lyrAboveOff(si, verses, slyrOn, ext, solH, lb, lrh) {
+  if (si === 1 && verses && verses.length) return lb + (verses.length - 1) * lrh + Math.max(0, ext[0].below + ((solH && solH[0]) || 0));
+  if (si > 0 && slyrOn && slyrOn[si - 1]) return lb + Math.max(0, ext[si - 1].below + ((solH && solH[si - 1]) || 0));
+  return null;
+}
+/** 오선 위 셈여림을 올릴 수 있는 최대 높이: 가사 줄 밑(글자 아래 + 2)에 닿지 않게 · 가사 줄이 없으면 끝없이 */
+function dynLiftMax(sys, si) {
+  const off = si > 0 && sys.ext ? lyrAboveOff(si, sys.verses, sys.slyrOn, sys.ext, sys.solH, sys.lyrB || 25, sys.lyrRH || 21) : null;
+  return off == null ? Infinity : sys.staffTops[si] - sys.staffTops[si - 1] - 4 * L.SP - off - 45;
+}
 function dynBelowY(sys, si) {
   const SP = L.SP, bot = sys.staffTops[si] + 4 * SP;
   let y = bot + ((sys.dynOff && sys.dynOff[si]) || 17);
@@ -1188,7 +1209,7 @@ function drawHairpins(s, lay, st, pages) {
       const y = (g.sy.dynBelow && g.sy.dynBelow[si])
         ? dynBelowY(g.sy, si) - 5
         : g.sy.staffTops[si] - 31 - (si === 0 ? (g.sy.chordDy || 0) + (g.sy.hasChords ? 18 : 0)
-          : ((si === 1 && g.sy.verses && g.sy.verses.length) || (g.sy.slyrOn && g.sy.slyrOn[si - 1])) ? 0 : ((g.sy.ext && g.sy.ext[si] && g.sy.ext[si].dynLift) || 0));
+          : Math.max(0, Math.min((g.sy.ext && g.sy.ext[si] && g.sy.ext[si].dynLift) || 0, dynLiftMax(g.sy, si))));
       const o1 = open(cum) / 2, o2 = open(cum + g.x2 - g.x1) / 2;
       cum += g.x2 - g.x1;
       const d = `M${f1(g.x1)} ${f1(y - o1)} L${f1(g.x2)} ${f1(y - o2)} M${f1(g.x1)} ${f1(y + o1)} L${f1(g.x2)} ${f1(y + o2)}`;
@@ -1839,10 +1860,9 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
   const notes = SNr(m, si), starts = g.startsSt[si];
   const { font, selSet, st } = o;
   // 둘째 줄부터 오선 위 셈여림·글자: 이 마디의 위로 뻗은 기둥·빔 끝에 닿으면 그만큼 올려요
-  //  (윗줄 가사·아래 성부 가사 줄 바로 밑이면 가사에 닿지 않게 그대로)
+  //  (윗줄 가사·아래 성부 가사 줄 바로 밑이면 가사에 닿지 않는 데까지만 — 모자라면 레이아웃이 그 사이를 벌려 둬요)
   let dynLiftM = 0;
-  if (si > 0 && !((si === 1 && sys.verses && sys.verses.length) || (sys.slyrOn && sys.slyrOn[si - 1])))
-    dynLiftM = Math.max(0, (staffTopPos(m, si, clef, c) - 8) * SP / 2 - 19);
+  if (si > 0) dynLiftM = Math.max(0, Math.min((staffTopPos(m, si, clef, c) - 8) * SP / 2 - 19, dynLiftMax(sys, si)));
   // 임시표: 두 성부 시간 순서 · 줄 첫머리 붙임줄 음은 다시 · 친절 임시표 (accPlan)
   const accP = accPlan(s, i, si, c, lay.tied, sys.idxs[0] === i);
   const notesGeo = [];
