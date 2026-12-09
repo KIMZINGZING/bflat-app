@@ -28,14 +28,22 @@ function isCompound(c) { return c.den === 8 && c.num % 3 === 0 && c.num > 3; }
  * 가사·계이름·코드 이름이 서로 겹치지 않게 간격을 정할 때, 글자 수로 어림하지 않고
  * 악보에 쓰는 글꼴 그대로 캔버스에서 폭을 재요. (글꼴이 늦게 올라오면 다시 재요) */
 // 악보 글꼴 목록 — 설정 창에서 고르는 순서 그대로. css 이름은 style.css 의 @font-face 와 같아야 해요
+// 글꼴마다 기본 보정값 (2026-12-10 · 6개 글꼴 × 내 악보함 59곡 측정 · 보고서_전체폭자동_글꼴.txt)
+//  wk  = 글자 폭 여유 배율: 캔버스로 잰 폭보다 실제 그려지는 폭이 넓은 글꼴(박다현체 최대 +11.6%)은 그만큼 띄워요
+//  (세로 보정은 넣지 않아요: 2px만 더 띄워도 꽉 찬 쪽(사랑의 왕 3줄)이 넘쳐서 쪽이 늘어나요 · 보고서 참고)
 const SCORE_FONTS = [
-  { id: 'main', name: '그리운 예은체', css: "'Yeeun'" },
-  { id: 'dahyun', name: '온글잎 박다현체', css: "'BF ParkDaHyun'" },
-  { id: 'hakgyo', name: '학교안심 그림일기', css: "'BF Geurimilgi'" },
-  { id: 'netmarble', name: '넷마블체', css: "'BF Netmarble'" },
-  { id: 'nanum', name: '나눔고딕', css: "'BF NanumGothic'" },
-  { id: 'basic', name: '기본 고딕', css: '' },
+  { id: 'main', name: '그리운 예은체', css: "'Yeeun'", wk: 1 },
+  { id: 'dahyun', name: '온글잎 박다현체', css: "'BF ParkDaHyun'", wk: 1.06 },
+  { id: 'hakgyo', name: '학교안심 그림일기', css: "'BF Geurimilgi'", wk: 1 },
+  { id: 'netmarble', name: '넷마블체', css: "'BF Netmarble'", wk: 1 },
+  { id: 'nanum', name: '나눔고딕', css: "'BF NanumGothic'", wk: 1 },
+  { id: 'basic', name: '기본 고딕', css: '', wk: 1 },
 ];
+/** 지금 악보 글꼴의 보정값 */
+function fontCal() {
+  const id = typeof App !== 'undefined' && App.settings ? App.settings.scoreFont : 'main';
+  return SCORE_FONTS.find(x => x.id === id) || SCORE_FONTS[0];
+}
 function scoreFontCss(id) {
   const f = SCORE_FONTS.find(x => x.id === id) || SCORE_FONTS[0];
   return (f.css ? f.css + ',' : '') + "'Malgun Gothic','Noto Sans KR',sans-serif";
@@ -59,6 +67,8 @@ function textW(str, size, bold, family) {
   // 캔버스를 못 쓰거나 이상하면 어림값 (한글은 넓게)
   const guess = [...str].reduce((a, ch) => a + (HANGUL.test(ch) ? 0.95 : /[A-Zmw♭♯#]/.test(ch) ? 0.68 : 0.55), 0) * size;
   if (!(w > 0)) w = guess;
+  // 악보 글꼴로 잰 글자면 글꼴별 폭 여유 (실제 그려지는 폭이 더 넓은 글꼴)
+  if (family === scoreFontFamily()) w *= fontCal().wk || 1;
   _tw.cache.set(key, w);
   return w;
 }
@@ -153,6 +163,8 @@ function vsShift(lay, sy, d) {
   lay.meas.forEach(g => { if (g && g.sys === sy) g.staffTop = sy.staffTop; });
 }
 
+/** 줄의 실제 아래 끝 (오선 아래 내용까지 · 고정 간격에서 아래 자리를 내용보다 적게 잡았어도) */
+function sysInkBottom(sy) { return Math.max(sy.bottom, sy.staffBottom + ((sy.vneedC && sy.vneedC.below) || 0) + 6); }
 /* ---------- 레이아웃 ---------- */
 function computeLayout(s, ctxs, opt) {
   const lay = { pages: [], systems: [], meas: [], notes: {}, lyr: [], slurs: [], voltas: [], startY: 0 };
@@ -231,13 +243,26 @@ function computeLayout(s, ctxs, opt) {
     const needOf = P => P.map((p, k) => Math.max(isMr[k] ? 96 : 0, prefix[k] + PAD + leadAt(p, 1) + tailAt(p, 1) + p.segs.reduce((a, sg) => a + sg.min, 0)));
     const needAtP = (P, NF, ps) => NF.map((w, k) => w - PAD * (1 - ps) + edgeX(P[k], ps));
     // 줄 나누기 기준은 예전 그대로 (여백 30%까지 · 잉크 자리 빼고) — 마디선 자리 때문에 줄·쪽 수가 늘지 않게
-    const needOld = pre.map((p, k) => Math.max(isMr[k] ? 96 : 0, prefix[k] + PAD + p.lead + p.segs.reduce((a, sg) => a + sg.min, 0)) - PAD * (1 - L.PAD_MIN));
-    const oldOver = sumOf(needOld) > avail + 0.5;
+    const needOldOf = P => P.map((p, k) => Math.max(isMr[k] ? 96 : 0, prefix[k] + PAD + p.lead + p.segs.reduce((a, sg) => a + sg.min, 0)) - PAD * (1 - L.PAD_MIN));
+    let needOld = needOldOf(pre);
+    // 사용자 줄 나눔(한 줄 마디 수)은 웬만하면 그대로: 글꼴이 조금 넓어서 넘치면 줄을 나누기 전에 글자(가사·계이름·코드) 사이 틈부터 줄여요
+    //  (틈 7px → 1.75px까지 · 글자끼리는 닿지 않아요) — 그래도 안 들어갈 때만 줄을 나눠요
+    //  예전에는 나눔고딕·넷마블·기본 고딕에서 5마디 줄이 1% 모자라 3+2마디로 나뉘었어요
+    let tk0 = 1;
+    if (sumOf(needOld) > avail + 0.5) {
+      for (const tk of [0.7, 0.45, 0.25]) {
+        const P = segsOf(tk), NO = needOldOf(P);
+        pre = P; needOld = NO; tk0 = tk;
+        if (sumOf(NO) <= avail + 0.5) break;
+      }
+    }
+    // 그래도 1.5% 이내로 모자라면 나누지 않고 같은 비율로 아주 조금 좁혀 그려요 (글자 사이 틈이 1px 넘게 남아요)
+    const oldOver = sumOf(needOld) > avail * 1.015 + 0.5;
     const needMin = needOld;
     let needFull = needOf(pre);
     // 그 안에서 마디선 자리가 모자라면: 여백을 30%보다 더 줄이고(잉크가 닿지 않는 데까지) → 그래도 모자라면 글자 사이 틈을 줄여요
     if (!oldOver && sumOf(needAtP(pre, needFull, 0)) > avail + 0.5) {
-      for (const tk of [0.7, 0.45, 0.25]) {
+      for (const tk of [0.7, 0.45, 0.25].filter(x => x < tk0)) {
         const P = segsOf(tk), NF = needOf(P);
         pre = P; needFull = NF;
         if (sumOf(needAtP(P, NF, 0)) <= avail + 0.5) break;
@@ -534,10 +559,13 @@ function computeLayout(s, ctxs, opt) {
   //  · '그 줄만' 직접 정한 큰보표 사이는 그 값 그대로 두고, 나머지 사이에서 나눠요
   //  · 간격 고정이 꺼져 있어도(자동 간격) 지금 그려진 모양 그대로 두고 남는 높이만 나눠요 (쪽마다 줄 수는 그대로)
   const fillOn = VSo ? VSo.fill : !!(s.vspace && s.vspace.fill);
+  //  · 쪽 아래 끝은 마지막 줄의 '실제 내용'(아래 덧줄 음표·가사·셈여림)까지 봐요 — 고정 간격에서 아래 자리를 적게 잡아도 음표가 종이 끝에 닿지 않게
+  //  · 마지막 쪽(줄이 적은 쪽)은 앞쪽들보다 더 벌리지 않아요 → 가운데가 뻥 뚫리지 않고 남는 곳은 아래에
+  const gRef = [];
   if (fillOn) lay.pages.forEach((pg, pi) => {
     const ss = pg.systems;
     if (ss.length < 2) return;
-    const left = (MAXH - BOTM) - ss[ss.length - 1].bottom;
+    const left = (MAXH - BOTM) - sysInkBottom(ss[ss.length - 1]);
     const flex = ss.slice(0, -1).map(sy => !(VSo && VSo.ln[sy.vmid] && VSo.ln[sy.vmid].sys != null));
     const b = ss.slice(0, -1).map((sy, k) => ss[k + 1].staffTop - sy.staffBottom), fb = b.filter((_, k) => flex[k]).sort((p, q) => p - q);
     // 쪽마다 줄 수 고정인데 쪽 아래로 넘치면: 큰보표 사이를 넓은 곳부터 줄여요 (내용이 겹치지 않는 만큼까지)
@@ -555,8 +583,9 @@ function computeLayout(s, ctxs, opt) {
       });
       return;
     }
-    if (!(left > 1)) return;
-    if (pi === lay.pages.length - 1 && left > (ss[ss.length - 1].bottom - ss[0].top) / ss.length * 0.9) return;
+    const lastPg = pi === lay.pages.length - 1;
+    if (!(left > 1)) { if (!lastPg && fb.length) gRef.push(fb[fb.length - 1]); return; }
+    if (lastPg && !gRef.length && left > (ss[ss.length - 1].bottom - ss[0].top) / ss.length * 0.9) return;
     if (!fb.length) return;
     // 보이는 간격이 되도록 똑같게: 간격 = max(원래 간격, G) · 늘어난 합 = 남는 높이 (좁은 사이부터 채워요)
     let G = fb[0] + left, sum = 0;
@@ -565,6 +594,8 @@ function computeLayout(s, ctxs, opt) {
       const g = (left + sum) / (i + 1);
       if (i + 1 === fb.length || g <= fb[i + 1]) { G = g; break; }
     }
+    if (lastPg && gRef.length) G = Math.min(G, Math.max(...gRef));
+    else gRef.push(G);
     let acc = 0;
     ss.forEach((sy, k) => {
       if (!k) return;
@@ -1123,13 +1154,15 @@ const FIT_SCALES = [1, 0.95, 0.9, 0.86, 0.82, 0.78, 0.75];
 function fitLayout(s, ctxs, lay, opt, relines) {
   opt = opt || {};
   const nP = lay.pages.length, sc0 = lay.scale || 1;
-  if (nP < 2 && sc0 >= 1) return lay;
+  // 넘쳐서 방금 자동으로 나눈 줄이 있으면: 사용자 줄 나눔(나누기 전)을 크기를 줄여서라도 지킬 수 있는지 먼저 봐요
+  const user = s.linesAuto && Array.isArray(s.linesAuto.user) && sumArr(s.linesAuto.user) === sumArr(s.lines) ? s.linesAuto.user.slice() : null;
+  if (nP < 2 && sc0 >= 1 && !user) return lay;
   if (lay.pin) return lay;   // 쪽마다 줄 수 고정이면 줄 나눔·쪽 나눔을 바꾸지 않아요
   const ok = l => !l.systems.some(sy => mustSplit(sy, s));
   const at = (sc, t) => computeLayout(s, ctxs, Object.assign({}, opt, { scale: sc, tight: t }));
   const old = s.lines.slice(), nM = s.measures.length, nL = lay.systems.length;
-  // 줄 나눔 후보: 지금 그대로 → 한 줄씩 줄여서 고르게 (사용자가 마디 폭을 정했거나 여러 마디 쉼표가 있으면 그대로만)
-  const sets = [old];
+  // 줄 나눔 후보: (자동으로 나누기 전 사용자 줄 나눔 →) 지금 그대로 → 한 줄씩 줄여서 고르게 (사용자가 마디 폭을 정했거나 여러 마디 쉼표가 있으면 그대로만)
+  const sets = user ? [user, old] : [old];
   if (relines && !s.measures.some(m => m.width > 0) && !lay.systems.some(sy => sy.packed))
     for (let k = nL - 1; k >= Math.max(1, Math.ceil(nL * 0.6)); k--) sets.push(Array.from({ length: k }, (_, q) => Math.floor(nM / k) + (q < nM % k ? 1 : 0)));
   const scales = nP <= 3 || sc0 < 1 ? FIT_SCALES : [1];
@@ -1137,10 +1170,12 @@ function fitLayout(s, ctxs, lay, opt, relines) {
   // 가장 많이 줄였을 때 몇 쪽까지 되는지
   let target = nP;
   sets.forEach(ls => { s.lines = ls; const l = at(minSc, 1); if (ok(l)) target = Math.min(target, l.pages.length); });
-  if (target >= nP && sc0 >= 1) { s.lines = old; return lay; }
-  // 그 쪽 수가 되는 가장 큰 크기 → 그중 원래 줄 나눔 먼저 → 빈칸은 필요한 만큼만
-  for (const sc of scales) {
-    for (const ls of sets) {
+  if (target >= nP && sc0 >= 1 && !user) { s.lines = old; return lay; }
+  // 사용자 줄 나눔(한 줄 마디 수)을 먼저 지켜요: 원래 줄 나눔으로 그 쪽 수가 되는 가장 큰 크기 → 안 될 때만 줄 나눔을 바꿔요
+  //  (예전에는 크기를 조금 더 키우려고 줄 나눔을 바꿔서, 글꼴만 바꿔도 한 줄 마디 수가 달라졌어요)
+  //  → 빈칸은 필요한 만큼만
+  for (const ls of sets) {
+    for (const sc of scales) {
       s.lines = ls;
       const l1 = at(sc, 1);
       if (!ok(l1) || l1.pages.length > target) continue;
@@ -1196,14 +1231,20 @@ function layoutScore(s, ctxs, opt, relines, refit) {
   //  · 그 사이 마디를 넣거나 빼거나 줄 나눔을 손으로 바꿨으면 기억은 버려요
   if (refit && s.linesAuto) {
     const a = s.linesAuto;
-    if (a && a.k === measKey(s) && Array.isArray(a.auto) && Array.isArray(a.user) && a.auto.join() === s.lines.join() && sumArr(a.user) === sumArr(s.lines)) s.lines = a.user.slice();
+    if (a && a.k === measKey(s) && Array.isArray(a.auto) && Array.isArray(a.user) && a.auto.join() === s.lines.join() && sumArr(a.user) === sumArr(s.lines)) {
+      s.lines = a.user.slice();
+      // 나누기 전의 '쪽마다 줄 수'(pp)도 되돌려요 (나눈 동안 줄 수가 달라져 쪽 고정이 풀렸던 것)
+      if (s.vspace && Array.isArray(a.pp)) s.vspace.pp = a.pp.slice();
+      // 모르면(예전 파일) 쪽 나눔을 다시 정하라고 표시 → app.js render 가 '들어가는 가장 적은 쪽 · 고르게'로 다시 고정해요
+      else if (s.vspace && Array.isArray(s.vspace.pp) && sumArr(s.vspace.pp) === a.auto.length) { delete s.vspace.pp; s.vspace.ppLost = true; }
+    }
     delete s.linesAuto;
   }
   let lay = computeLayout(s, ctxs, o0);
-  // 한 줄에 다 안 들어가면(마디 여백을 줄여도 음표·가사·계이름이 겹치면) 그 줄을 나눠요
+  // 한 줄에 다 안 들어가면(마디 여백·글자 사이 틈을 줄여도 음표·가사·계이름이 겹치면) 그 줄을 나눠요
   if (refit && lay.systems.some(sy => mustSplit(sy, s))) {
-    const user = s.lines.slice();
-    if (refitLines(s, o0)) { s.linesAuto = { k: measKey(s), user, auto: s.lines.slice() }; lay = computeLayout(s, ctxs, o0); }
+    const user = s.lines.slice(), pp = s.vspace && Array.isArray(s.vspace.pp) ? s.vspace.pp.slice() : null;
+    if (refitLines(s, o0)) { s.linesAuto = { k: measKey(s), user, auto: s.lines.slice() }; if (pp) s.linesAuto.pp = pp; lay = computeLayout(s, ctxs, o0); }
   }
   lay = fitLayout(s, ctxs, lay, opt, relines);
   if (s.linesAuto && s.linesAuto.auto.join() !== s.lines.join()) delete s.linesAuto;   // 쪽 수 줄이기로 줄 나눔을 새로 정했으면
