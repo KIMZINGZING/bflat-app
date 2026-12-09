@@ -219,13 +219,42 @@ function computeLayout(s, ctxs, opt) {
     // 가사 모드에서는 모든 절의 칸을 줄마다 펼쳐요 (빈 절도 눌러서 쓸 수 있게) · 다른 모드·인쇄는 쓴 절만
     for (let v = 0; v < (s.lyricLines || 1); v++) if (idxs.some(i => (s.measures[i].lyrics[v] || '').trim()) || (opt && opt.lyrAll && verseInLine(s, v, idxs))) verses.push(v);
     // 마디마다 음표 간격(구간) 먼저 계산 → 음표가 많은 마디는 넓게 (마디 폭을 똑같이 나누면 빽빽한 마디에서 음표가 겹쳐요)
-    const pre = idxs.map((i, k) => measureSegs(s, ctxs[i], s.measures[i], nSt, tied, verses));
+    const segsOf = tk => idxs.map(i => measureSegs(s, ctxs[i], s.measures[i], nSt, tied, verses, tk));
+    let pre = segsOf(1);
     const PAD = L.MPAD_L + L.MPAD_R;
     let padS = 1;          // 마디 앞뒤 여백 비율 (줄이 빠듯하면 여백부터 줄여요 · 음표·글자 간격은 그대로)
     const isMr = idxs.map(i => runs.has(i));
-    let need = pre.map((p, k) => Math.max(isMr[k] ? 96 : 0, prefix[k] + PAD + p.lead + p.segs.reduce((a, sg) => a + sg.min, 0)));
-    const needFull = need.slice();
-    const nat = pre.map((p, k) => Math.max(isMr[k] ? 130 : 0, prefix[k] + PAD + p.lead + p.segs.reduce((a, sg) => a + Math.max(sg.min, sg.f * 46), 0)));
+    const sumOf = a => a.reduce((x, y) => x + y, 0);
+    // 마디 앞 자리(lead)·뒤 자리: 여백 비율 ps 에서 마디선에 임시표·꼬리·덧줄·글자가 닿지 않게 모자란 만큼 (measureSegs accL·tailR)
+    const leadAt = (p, ps) => Math.max(p.lead, p.accL - L.MPAD_L * ps), tailAt = (p, ps) => Math.max(0, p.tailR - L.MPAD_R * ps);
+    const edgeX = (p, ps) => leadAt(p, ps) + tailAt(p, ps) - leadAt(p, 1) - tailAt(p, 1);   // 여백 100%일 때보다 더 필요한 폭
+    const needOf = P => P.map((p, k) => Math.max(isMr[k] ? 96 : 0, prefix[k] + PAD + leadAt(p, 1) + tailAt(p, 1) + p.segs.reduce((a, sg) => a + sg.min, 0)));
+    const needAtP = (P, NF, ps) => NF.map((w, k) => w - PAD * (1 - ps) + edgeX(P[k], ps));
+    // 줄 나누기 기준은 예전 그대로 (여백 30%까지 · 잉크 자리 빼고) — 마디선 자리 때문에 줄·쪽 수가 늘지 않게
+    const needOld = pre.map((p, k) => Math.max(isMr[k] ? 96 : 0, prefix[k] + PAD + p.lead + p.segs.reduce((a, sg) => a + sg.min, 0)) - PAD * (1 - L.PAD_MIN));
+    const oldOver = sumOf(needOld) > avail + 0.5;
+    const needMin = needOld;
+    let needFull = needOf(pre);
+    // 그 안에서 마디선 자리가 모자라면: 여백을 30%보다 더 줄이고(잉크가 닿지 않는 데까지) → 그래도 모자라면 글자 사이 틈을 줄여요
+    if (!oldOver && sumOf(needAtP(pre, needFull, 0)) > avail + 0.5) {
+      for (const tk of [0.7, 0.45, 0.25]) {
+        const P = segsOf(tk), NF = needOf(P);
+        pre = P; needFull = NF;
+        if (sumOf(needAtP(P, NF, 0)) <= avail + 0.5) break;
+      }
+    }
+    let need = needFull.slice();
+    const needAt = ps => needAtP(pre, needFull, ps);
+    // 줄 합이 avail 에 들어가는 가장 큰 여백 비율 (need 는 ps 가 클수록 커요 — 여백 줄인 만큼보다 잉크 자리가 더 늘지는 않아요)
+    const fitPad = () => {
+      const sum = ps => needAt(ps).reduce((a, b) => a + b, 0);
+      if (sum(1) <= avail) return 1;
+      if (sum(0) > avail) return 0;
+      let lo = 0, hi = 1;
+      for (let q = 0; q < 30; q++) { const mid = (lo + hi) / 2; if (sum(mid) <= avail) lo = mid; else hi = mid; }
+      return lo;
+    };
+    const nat = pre.map((p, k) => Math.max(isMr[k] ? 130 : 0, prefix[k] + PAD + leadAt(p, 1) + tailAt(p, 1) + p.segs.reduce((a, sg) => a + Math.max(sg.min, sg.f * 46), 0)));
     // 여러 마디 쉼표는 이 줄의 보통 마디 폭만큼 (악보마다 자동 폭)
     const plain = nat.filter((w, k) => !isMr[k]);
     if (plain.length && isMr.some(Boolean)) { const avgW = plain.reduce((a, b) => a + b, 0) / plain.length; isMr.forEach((mr, k) => { if (mr) nat[k] = Math.max(nat[k], avgW); }); }
@@ -242,12 +271,15 @@ function computeLayout(s, ctxs, opt) {
       let sumNeedF = need.reduce((a, b) => a + b, 0);
       if (sumNeedF > avail) {
         // 자동 폭 줄과 같이: 마디 앞뒤 여백을 (30%까지) 줄여서 맞춰 봐요
-        padS = Math.max(L.PAD_MIN, 1 - (sumNeedF - avail) / (PAD * need.length));
-        need = need.map(w => w - PAD * (1 - padS));
+        padS = fitPad();
+        need = needAt(padS);
         sumNeedF = need.reduce((a, b) => a + b, 0);
       }
       // 그래도 다 안 들어가면 → 줄을 나눠요 (refitLines · 자동 폭 줄과 같은 규칙)
-      if (sumNeedF > avail + 0.5) overflow = true;
+      if (oldOver) overflow = true;
+      // 마디선 자리까지 다 넣으면 조금 모자란 줄(예전 기준으로는 들어가는 줄): 최소 폭을 같은 비율로 줄여서 나눠요
+      if (!oldOver && sumNeedF > avail + 0.5) { need = need.map(w => w * avail / sumNeedF); sumNeedF = avail; }
+      if (sumNeedF > avail + 0.5) { /* 줄을 나눌 때까지 그대로 */ }
       else if (ws.some((w, k) => w < need[k] - 0.5)) {
         const base = ws.slice(), fix = new Set();
         for (let pass = 0; pass < 8; pass++) {
@@ -264,12 +296,13 @@ function computeLayout(s, ctxs, opt) {
       let sumNeed = need.reduce((a, b) => a + b, 0);
       if (sumNeed > avail) {
         // 1) 마디 앞뒤 여백을 (30%까지) 줄여서 맞춰 봐요
-        padS = Math.max(L.PAD_MIN, 1 - (sumNeed - avail) / (PAD * need.length));
-        need = need.map(w => w - PAD * (1 - padS));
+        padS = fitPad();
+        need = needAt(padS);
         sumNeed = need.reduce((a, b) => a + b, 0);
       }
       // 2) 그래도 넘치면 → 줄을 나눠야 해요 (refitLines) · 나누기 전까지는 같은 비율로 좁혀서 그려요
-      if (sumNeed > avail + 0.5) { overflow = true; ws = need.map(w => w * avail / sumNeed); }
+      if (oldOver) overflow = true;
+      if (sumNeed > avail + 0.5) ws = need.map(w => w * avail / sumNeed);
       else if (padS < 1) ws = need.map(w => w + (avail - sumNeed) / need.length);
       else {
         // 자연 폭 비율로 나누되, 모자란 마디는 최소 폭을 지켜요
@@ -294,13 +327,14 @@ function computeLayout(s, ctxs, opt) {
         const c = ctxs[i];
         const denom = Math.max(c.cap, c.sum) || c.cap;
         const g = { mi: i, x, w: ws[k], prefixW: prefix[k] };
+        const { evs, segs, startsSt } = pre[k];
+        const lead = leadAt(pre[k], padS), tail = tailAt(pre[k], padS);
         g.cx = x + prefix[k] + L.MPAD_L * padS;
-        g.cw = Math.max(10, ws[k] - prefix[k] - (L.MPAD_L + L.MPAD_R) * padS);
+        g.cw = Math.max(10, ws[k] - prefix[k] - (L.MPAD_L + L.MPAD_R) * padS - tail);
         g.denom = denom;
-        const { evs, segs, lead, startsSt } = pre[k];
         g.startsSt = startsSt;
         g.starts = g.startsSt[0];
-        g.need = need[k]; g.needFull = needFull[k];
+        g.need = need[k]; g.needFull = needFull[k]; g.needMin = needMin[k];
         // 마디가 최소 폭보다 좁으면 최소 폭을 같은 비율로 줄여요 (음표가 다음 마디로 넘어가지 않게)
         const sumMin = lead + segs.reduce((a, sg) => a + sg.min, 0);
         if (sumMin > g.cw && sumMin > 0) { const r = g.cw / sumMin; segs.forEach(sg => { sg.min *= r; }); }
@@ -549,10 +583,12 @@ function computeLayout(s, ctxs, opt) {
  * 한 마디의 음표 간격 구간: 모든 줄의 박을 모아 구간마다 무게(f)와 최소 폭(min)
  * (마디 폭과 상관없이 계산 → 줄 안에서 마디 폭을 나눌 때도 써요)
  */
-function measureSegs(s, c, m, nSt, tied, verses) {
+function measureSegs(s, c, m, nSt, tied, verses, tk) {
+  tk = tk === undefined ? 1 : tk;   // 글자 사이 틈 비율 (빠듯한 줄에서 마디선 자리를 만들려고 줄여요)
   const startsSt = [];
   const evs = [];   // 모든 줄의 음표: {t, d, min, ph}
   const flagCons = [];   // 위 기둥 꼬리 달린 음표 {si, t} → 같은 오선 다음 음표까지 거리
+  const flagSet = new Set();   // 빔 없이 위 기둥 꼬리가 달린 음표 (마디 끝 마디선까지 거리)
   for (let si = 0; si < nSt; si++) {
     const arr = SNr(m, si), st = [];
     let t = 0;
@@ -562,6 +598,8 @@ function measureSegs(s, c, m, nSt, tied, verses) {
     const mi0 = s.measures.indexOf(m);
     const plan = mi0 >= 0 ? accPlan(s, mi0, si, c, tied, true) : new Map();
     const accCount = n => (plan.get(n.id) || []).filter(Boolean).length;
+    // 겹내림표(♭♭)는 ♭ 둘이라 4 더 넓고, 겹올림표(𝄪)는 1 더 넓어요
+    const accWide = n => (plan.get(n.id) || []).filter(Boolean).reduce((a, x) => a + (x.acc <= -2 ? 4 : x.acc >= 2 ? 1 : 0), 0);
     // 빔 없이 꼬리(깃발)가 달린 위 기둥 8·16분음표: 꼬리가 기둥 오른쪽으로 약 10 뻗어요
     //  → 같은 오선의 다음 음표(머리·아래 기둥·임시표)가 꼬리 밑으로 파고들지 않게 그 사이 거리를 확보 (flagCons)
     const clef = staffClef(s, si), VL = voiceLayout(m, si, clef, c);
@@ -574,7 +612,7 @@ function measureSegs(s, c, m, nSt, tied, verses) {
         const up = VL.two ? (isOv ? VL.ovUp : !VL.ovUp) : stemUpFor(ps);
         // 꼬리 높이: 기둥 끝(가장 높은 머리 + 3.5칸, 가운데 줄까지는 늘림)에서 아래로 8분 18px(4칸 단위) · 16분은 7px 더
         const fhi = Math.max(Math.max(...ps) + 7, 4), flo = fhi - (n.dur === 's' ? 5.6 : 4);
-        if (up) flagCons.push({ si, t: ts[k], flo, fhi });
+        if (up) { flagCons.push({ si, t: ts[k], flo, fhi }); flagSet.add(n); }
       });
     };
     const ts0 = []; { let tt = 0; arr.forEach(n => { ts0.push(tt); tt += noteTicks(n, c.cap); }); }
@@ -593,14 +631,14 @@ function measureSegs(s, c, m, nSt, tied, verses) {
       // 2도 화음: 기둥이 아래면 비킨 머리가 왼쪽으로 가요 → 앞 구간에서 자리 확보 (임시표처럼)
       // 꾸밈음도 앞쪽에 자리를 차지해요 (작은 음 하나에 9 · 임시표가 붙으면 7 더)
       const grW = (n.gr && n.gr.length && !n.rest) ? 6 + n.gr.length * 9 + n.gr.filter(p => p.a !== keyAlter(ctxKey(c, si), mod(p.d, 7))).length * 7 : 0;
-      evs.push({ t, d, min: 14 + ((n.ps && n.ps.length) ? 4 : 0) + (n.dots ? 6 : 0) + (second ? 10 : 0) + flagGap, nAcc, accW: (nAcc ? 4 + nAcc * 11 : 0) + (second ? 11 : 0) + grW, ph: n.ph, si, n }); t += d;
+      evs.push({ t, d, min: 14 + ((n.ps && n.ps.length) ? 4 : 0) + (n.dots ? 6 : 0) + (second ? 10 : 0) + flagGap, nAcc, accW: (nAcc ? 4 + nAcc * 11 + accWide(n) : 0) + (second ? 11 : 0) + grW, ph: n.ph, si, n }); t += d;
     });
     startsSt.push(st);
     // 둘째 성부 (길이가 다른 화음 음)
     OVr(m, si).forEach(n => {
       const d = noteTicks(n, c.cap);
       const nAcc = accCount(n);
-      evs.push({ t: n.t || 0, d, min: 14 + (n.dots ? 6 : 0), nAcc, accW: nAcc ? 4 + nAcc * 11 : 0, si, n, ov: true });
+      evs.push({ t: n.t || 0, d, min: 14 + (n.dots ? 6 : 0), nAcc, accW: nAcc ? 4 + nAcc * 11 + accWide(n) : 0, si, n, ov: true });
     });
   }
   // 그 박의 임시표 자리: 같은 줄 두 성부가 같은 박에 임시표를 달면 옆으로 나란히 (그릴 때처럼)
@@ -640,13 +678,16 @@ function measureSegs(s, c, m, nSt, tied, verses) {
   const leadNeed = [];                // [t, 마디 앞에서 그 박까지 필요한 거리]
   const rowCons = (row, gap) => {     // row: [{t, l, r}] (l/r = 음표 x에서 왼쪽·오른쪽으로 차지하는 폭)
     row = row.filter(it => it.l + it.r > 0).sort((a, b) => a.t - b.t);
-    for (let q = 1; q < row.length; q++) if (row[q].t > row[q - 1].t) cons.push([row[q - 1].t, row[q].t, row[q - 1].r + row[q].l + gap]);
+    for (let q = 1; q < row.length; q++) if (row[q].t > row[q - 1].t) cons.push([row[q - 1].t, row[q].t, row[q - 1].r + row[q].l + gap * tk]);
     if (!row.length) return;
     // 마디 끝(다음 마디 첫 글자) · 마디 앞(앞 마디 끝 글자)도 넘지 않게 — 마디선에서 2px씩 띄워요
     const last = row[row.length - 1], first = row[0];
     if (last.t < capT) cons.push([last.t, capT, last.r + 4 + 2 - padMinR]);
     leadNeed.push([first.t, first.l + 2 - 4 - padMinL]);
+    // 여백이 30%보다 더 줄어도 마디선에서 2px (아래 accL·tailR)
+    txtEdge.push([first.t, first.l + 2 - 4, last.t, last.r + 4 + 2]);
   };
+  const txtEdge = [];                 // [첫 박, 앞에 필요한 거리(여백 빼고), 끝 박, 뒤에 필요한 거리(여백 빼고)]
   // 가사 (첫 줄 음표 · 절마다 한 줄)
   const lyrTargets = evs.filter(e => e.si === 0 && !e.ov && lyrSlot(e.n, tied.noSyl));   // 쉼표도 한 자리
   verses.forEach(v => {
@@ -714,7 +755,31 @@ function measureSegs(s, c, m, nSt, tied, verses) {
     const before = segs.filter(sg => sg.tb <= t).reduce((x, sg) => x + sg.min, 0);
     lead = Math.max(lead, need - before);
   });
-  return { evs, segs, lead, startsSt };
+  // ── 마디선과 닿지 않게 (마디 앞뒤 여백이 빠듯한 줄에서 줄어들어도) ──
+  //  accL  = 첫 박 음표 자리(박 x)에서 왼쪽으로 마디선까지 있어야 할 거리: 머리·임시표·비킨 머리·꾸밈음 · 덧줄 · 첫 글자 (+ 틈 2)
+  //  tailR = 마지막 구간들(최소 폭) 너머로 오른쪽 마디선까지 더 있어야 할 거리: 꼬리·점·덧줄·비킨 머리 · 끝 글자 (+ 틈 2)
+  //  → 레이아웃이 그 줄의 여백 비율(padS)을 정한 뒤, 여백으로 모자란 만큼만 더해요 (여유 있는 줄은 그대로)
+  //    여백은 잉크가 닿지 않는 데까지 30%보다 더 줄일 수 있어요 → 빠듯한 줄도 줄 수가 늘지 않아요
+  const before = t => segs.reduce((x, sg) => x + (sg.tb <= t ? sg.min : 0), 0);
+  const ledgerOf = e => { if (e.n.rest || !e.n.p) return false; const clef = staffClef(s, e.si), ps = notePitches(e.n).map(p => posOf(p, clef)); return Math.min(...ps) <= -2 || Math.max(...ps) >= 10; };
+  const secondOf = e => { if (e.n.rest || !e.n.p) return false; const ds = notePitches(e.n).map(p => p.d).sort((a, b) => a - b); return ds.some((d0, q) => q && d0 - ds[q - 1] === 1); };
+  // 도돌이 시작(굵은 줄·점)은 prefix 12 너머 2 더 · 끝세로줄·도돌이 끝·겹세로줄은 마디 끝에서 그 폭만큼 더
+  const startW = m.start === 'repeatStart' ? 2 : 0, endW = { double: 4.6, final: 7.6, repeatEnd: 14 }[m.end] || 0;
+  const accL = startW + Math.max(2.6 + Math.max(1.8, accAt(0), ...evs.filter(e => e.t === 0 && ledgerOf(e)).map(e => 6.1 + (secondOf(e) ? 10.6 : 0))),
+    ...txtEdge.map(([t, need]) => need - before(t)));
+  const inkR = e => {
+    const n = e.n;
+    if (n.rest || !n.p) return n.dots ? 10.7 : 6.5;
+    const sec = secondOf(e) ? 10.6 : 0;
+    let r = (n.dur === 'w' ? 7.5 : 5.8) + sec;
+    if (ledgerOf(e)) r = Math.max(r, 9.6 + sec);
+    if (n.dots && !n.ph) r = Math.max(r, 11.7 + sec);
+    if (flagSet.has(n)) r = Math.max(r, 15.6);
+    return r;
+  };
+  const minFrom = t => segs.reduce((x, sg) => x + (sg.ta >= t ? sg.min : 0), 0);
+  const tailR = Math.max(0, ...evs.map(e => 4 + inkR(e) + 2 + endW - minFrom(e.t)), ...txtEdge.map(([, , t, need]) => need + endW - minFrom(t)));
+  return { evs, segs, lead, startsSt, accL, tailR };
 }
 /** 한 줄(시스템)·한 오선에서 가장 아래로 내려가는 자리(오선 위치 단위, 0 = 맨 아랫줄): 아래 기둥·빔 끝 · 머리 아래 꾸밈 */
 function stemLowPos(s, idxs, si, clef, ctxs) {
@@ -930,6 +995,8 @@ function staffExtPos(m, si, clef, c) {
     // 아래로 뻗은 기둥 끝: 빔 묶음이면 묶음에서 가장 낮은 머리 기준 (빔이 기울어도 닿지 않게)
     //  (그릴 때: 아래 빔의 아래 끝 = 묶음에서 가장 낮은 머리 − 3.5칸 · 빔 두께는 안쪽으로)
     if (!up && !n.ph && n.dur !== 'w') low = Math.min(low, it.grp ? Math.min(...it.grp.map(x => x.lo)) - 7 : it.lo - 7 - (n.dur === 's' ? 2 : 0));
+    // 아래 기둥 셋잇단: 기둥 끝 아래 16px 에 "3"과 괄호 (그릴 때 flushTri) → 그 밑까지 (계이름·가사가 닿지 않게)
+    if (n.tri && !up) low = Math.min(low, (n.ph || n.dur === 'w' ? it.lo : it.grp ? Math.min(...it.grp.map(x => x.lo)) - 7 : it.lo - 7) - 4);
     let y = up ? it.hi + 7 + (it.grp ? Math.max(...it.grp.map(x => x.hi)) - it.hi + 2 : 0) : it.hi + 1.5;
     // 머리 위(또는 위 성부 기둥 끝 너머 · 마르카토는 오선 위)에 붙는 꾸밈 (그릴 때와 같은 artPlace)
     const aboveA = artPlace(artMarks(n), it.lo, it.hi, up, VL.two).filter(q => q.p > it.hi);
@@ -1020,12 +1087,13 @@ function refitLines(s, opt) {
     // 들어갈 수 있는 폭: 마디 앞뒤 여백은 (마디마다) 30%까지 줄일 수 있어요 — computeLayout 과 같은 규칙
     const avail = lay.pw - bad.x0 - L.MR - bad.headerW;
     const PADCUT = (L.MPAD_L + L.MPAD_R) * (1 - L.PAD_MIN);
-    const needs = bad.idxs.map(i => lay.meas[i].needFull || lay.meas[i].need), cnt = needs.length;
+    // 여백을 다 줄였을 때 폭 (임시표·꼬리가 마디선에 닿지 않게 더한 자리 포함 — needMin)
+    const needs = bad.idxs.map(i => { const g = lay.meas[i]; return g.needMin !== undefined ? g.needMin : (g.needFull || g.need) - PADCUT; }), cnt = needs.length;
     let parts = null;
     for (let k = 2; k <= cnt && !parts; k++) {
       const sizes = Array.from({ length: k }, (_, q) => Math.floor(cnt / k) + (q < cnt % k ? 1 : 0));
       let at = 0;
-      const ok = sizes.every(z => { const sum = needs.slice(at, at + z).reduce((a, b) => a + b, 0); at += z; return z === 1 || sum - z * PADCUT <= avail; });
+      const ok = sizes.every(z => { const sum = needs.slice(at, at + z).reduce((a, b) => a + b, 0); at += z; return z === 1 || sum <= avail; });
       if (ok) parts = sizes;
     }
     if (bad.packed) {
@@ -1960,7 +2028,9 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
       const second = mg.heads.some(h => o.heads.some(q => Math.abs(h.pos - q.pos) === 1));
       const unison = mg.heads.some(h => o.heads.some(q => h.pos === q.pos));
       const sameHead = noteTicks(mg.n, c.cap) === noteTicks(o.n, c.cap) && !!mg.n.dots === !!o.n.dots;
-      if (second || (unison && !sameHead)) { if (ovUp) { mg.lx = mg.x; mg.x += 11; } else o.x += 11; }
+      // 오른쪽으로 비키는 아래 성부(아래 기둥) 안에 2도가 있으면 그 머리는 기둥 왼쪽으로 가요 → 그만큼(10.6) 더 비켜야 위 성부 머리와 안 겹쳐요
+      const inner2 = gg => gg.heads.some((h, q) => q && Math.abs(h.pos - gg.heads[q - 1].pos) === 1) ? 10.6 : 0;
+      if (second || (unison && !sameHead)) { if (ovUp) { mg.lx = mg.x; mg.x += 11 + inner2(mg); } else o.x += 11 + inner2(o); }
       else if (unison && sameHead && o.heads.length === mg.heads.length && o.heads.every(h => mg.heads.some(q => q.pos === h.pos))) o.sharedHead = mg.sharedHead = true;   // 머리 하나를 같이 써요 (점도 하나)
     });
     // 두 성부가 같은 박에 임시표를 달면 같이 자리를 나눠요 (따로 그리면 같은 자리에 겹쳐요)
@@ -2080,7 +2150,18 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
         let cIdx = 0;
         if (h.accCol !== undefined) cIdx = h.accCol;   // 두 성부 같이 나눈 자리
         else { while (cols[cIdx] !== undefined && cols[cIdx] - h.pos < 6) cIdx++; cols[cIdx] = h.pos; }
-        o2 += svgAcc(h.acc, (gg.accX !== undefined ? gg.accX : x) - 14 - (anyL ? 10.6 : 0) - cIdx * ACC_COL, h.y, headCol(h.k, h));
+        h.cIdx = cIdx;
+      });
+      // 칸 사이: 보통 11 · 겹내림표(♭♭, 왼쪽으로 넓음)·겹올림표(𝄪)가 낀 칸은 실제 폭만큼 더 벌려요 (닿지 않게 틈 1)
+      const accLx = a => a <= -2 ? 9.6 : a > 0 ? 5.6 : 3.6, accRx = a => a <= -2 ? 6 : a >= 2 ? 5.6 : a > 0 ? 5 : a < 0 ? 4.6 : 3.6;
+      const colOff = [0];
+      for (let q = 1; q <= Math.max(0, ...accs.map(h => h.cIdx)); q++) {
+        const prev = accs.filter(h => h.cIdx === q - 1), cur = accs.filter(h => h.cIdx === q);
+        const need = Math.max(0, ...prev.map(h => accLx(h.acc))) + 1.5 + Math.max(0, ...cur.map(h => accRx(h.acc)));
+        colOff[q] = colOff[q - 1] + (prev.concat(cur).some(h => Math.abs(h.acc) >= 2) ? Math.max(ACC_COL, need) : ACC_COL);
+      }
+      accs.forEach(h => {
+        o2 += svgAcc(h.acc, (gg.accX !== undefined ? gg.accX : x) - 14 - (anyL ? 10.6 : 0) - colOff[h.cIdx], h.y, headCol(h.k, h));
       });
       // 꾸밈음 (앞꾸밈음): 원래 음표(임시표 포함) 왼쪽에 작은 8분음표 · 하나면 빗금 · 여럿이면 16분 빔
       if (n.gr && n.gr.length) {
@@ -2206,6 +2287,8 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
     const lowOf = gg => {
       let y = Math.max(bot, gg.yLow + 5);
       if (gg.stemUp === false && gg.stemEnd !== undefined) y = Math.max(y, gg.stemEnd + (gg.n.dur === 's' ? 9 : 5));
+      // 아래 기둥 셋잇단의 "3"·괄호 (기둥 끝 아래 16 = 글자 밑줄) 밑으로
+      if (gg.n.tri && gg.stemUp === false && !gg.ov) y = Math.max(y, Math.max(gg.yLow, gg.stemEnd !== undefined ? gg.stemEnd : gg.yLow) + 18);
       // 머리 아래 꾸밈(스타카토·테누토·악센트)과 겹치지 않게 그 밑으로
       if (gg.artLow !== null && gg.artLow !== undefined) y = Math.max(y, gg.artLow + 1);
       // ♯·♮ 아래 끝(머리보다 7 더 아래)도 피해서
