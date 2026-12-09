@@ -208,6 +208,13 @@ function setSN(m, si, arr) { if (!si) m.notes = arr; else { m.sn = m.sn || {}; m
 /** 모든 줄에서 조건에 맞는 음표 빼기 */
 function filterAllNotes(keep) { S().measures.forEach(m => { const ns = nStaves(); for (let si = 0; si < ns; si++) { setSN(m, si, SNr(m, si).filter(keep)); if (m.ov && m.ov[si]) m.ov[si] = m.ov[si].filter(keep); } }); }
 function selNotes() { return App.sel.map(findNote).filter(Boolean); }
+/** 한 성부의 음표 차례: 멜로디(줄 음표) · 화음으로 얹은 음(ov = 마디마다 박 순서) → [{ n, mi, ni, si, ov }] */
+function voiceNotes(si, ov) {
+  if (!ov) return allNotes(si);
+  const out = [];
+  S().measures.forEach((m, mi) => OVr(m, si).map((n, ni) => ({ n, mi, ni, si, ov: true })).sort((a, b) => (a.n.t || 0) - (b.n.t || 0)).forEach(x => out.push(x)));
+  return out;
+}
 function lineOf(mi) { let acc = 0; const L = S().lines; for (let li = 0; li < L.length; li++) { if (mi < acc + L[li]) return { li, start: acc, count: L[li] }; acc += L[li]; } return { li: L.length - 1, start: acc - L[L.length - 1], count: L[L.length - 1] }; }
 function curStaff() { return Math.min(App.staff || 0, nStaves() - 1); }
 function defaultPitch(si) { return { d: clefMidD(staffClef(S(), si === undefined ? curStaff() : si)), a: 0 }; }
@@ -1227,24 +1234,44 @@ function swapSel(dir) {
   render();
 }
 function addSlurNext(type) {
-  const ns = selNotes();
+  let ns = selNotes();
   if (!ns.length) return;
-  const a = allNotes(ns[0].si);
-  if (ns[0].ov) { toast('화음으로 얹은 음에는 이음줄을 바로 달 수 없어요 (F2에서 끌어서 연결)'); return; }
+  // 화음으로 얹은 음(화음 성부)도 멜로디와 똑같이: 그 성부 안에서 다음 음 · 고른 처음~끝
+  const f0 = ns[0], a = voiceNotes(f0.si, f0.ov);
+  const ix = id => a.findIndex(x => x.n.id === id);
+  ns = ns.filter(x => x.si === f0.si && !!x.ov === !!f0.ov).sort((p, q) => ix(p.n.id) - ix(q.n.id));
   const first = ns[0].n, lastSel = ns[ns.length - 1].n;
   let target;
   if (ns.length > 1) target = lastSel;
-  else { const k = a.findIndex(x => x.n.id === first.id); target = a[k + 1] && a[k + 1].n; }
-  if (!target) return;
+  else { const k = ix(first.id); const nx = a.slice(k + 1).find(x => !x.n.rest && x.n.p); target = nx && nx.n; }
+  if (!target && type !== 'tie') return;
   if (type === 'tie') {
-    const k = a.findIndex(x => x.n.id === first.id); const nx = a[k + 1] && a[k + 1].n;
+    const k = ix(first.id); const nx = a[k + 1] && a[k + 1].n;
     if (!nx || first.rest || !first.p) { toast('붙임줄은 바로 옆 음끼리만 돼요'); return; }
     commit(() => {
       S().slurs = S().slurs.filter(x => !(x.a === first.id && x.type === 'tie'));
       nx.p = { d: first.p.d, a: first.p.a }; nx.ps = (first.ps || []).map(p => ({ d: p.d, a: p.a })); nx.rest = false;
       S().slurs.push({ id: uid(), a: first.id, b: nx.id, type: 'tie' });
     });
-  } else commit(() => S().slurs.push({ id: uid(), a: first.id, b: target.id, type: 'slur' }));
+  } else if (target.id !== first.id) commit(() => S().slurs.push({ id: uid(), a: first.id, b: target.id, type: 'slur' }));
+}
+/** 음표에서 음표로 끌어서 잇기 (마우스·손가락 공통): 같은 성부의 바로 옆 같은 높이 음 = 붙임줄 · 그 밖 = 이음줄 */
+function slurByDrag(idA, idB) {
+  const fa = findNote(idA), fb = findNote(idB);
+  if (!fa || !fb || idA === idB) return null;
+  const key = f => f.mi * 1e6 + noteStartT(f);
+  const [A, B] = key(fa) <= key(fb) ? [fa, fb] : [fb, fa];
+  if (key(A) === key(B)) { toast(LG('같은 박의 음끼리는 이을 수 없어요 · 앞 음에서 뒤 음으로 끌어요', 'Notes on the same beat cannot be joined · drag from an earlier to a later note', '同じ拍の音どうしはつなげません')); return null; }
+  let type = 'slur';
+  if (A.si === B.si && !!A.ov === !!B.ov && A.n.p && B.n.p && !A.n.rest && !B.n.rest && A.n.p.d === B.n.p.d && A.n.p.a === B.n.p.a) {
+    const v = voiceNotes(A.si, A.ov), i = v.findIndex(x => x.n.id === A.n.id);
+    if (v[i + 1] && v[i + 1].n.id === B.n.id) type = 'tie';
+  }
+  if (S().slurs.some(x => x.a === A.n.id && x.b === B.n.id)) { toast(LG('이미 이어져 있어요', 'Already joined', 'すでにつながっています')); return null; }
+  const sl = { id: uid(), a: A.n.id, b: B.n.id, type };
+  commit(() => S().slurs.push(sl));
+  toast(type === 'tie' ? LG('붙임줄을 달았어요', 'Tie added', 'タイを付けました') : LG('이음줄을 달았어요', 'Slur added', 'スラーを付けました'), 1400);
+  return sl;
 }
 function toggleArt(k) { if (!App.sel.length) return; const all = selNotes().every(x => (x.n.art || []).includes(k)); editNotes(n => { n.art = (n.art || []).filter(a => a !== k); if (!all) n.art.push(k); }); }
 function setDyn(v) { editNotes(n => { n.dyn = v === '-' ? '' : v; }); if (v === '-') App.selDyn = null; }
@@ -1963,17 +1990,17 @@ function slurGrab(p, tol) {
 }
 /** 이음줄이 걸린 줄의 음표 차례 (쉼표 빼고) · ia/ib = 두 끝 자리 */
 function slurSeq(sl) {
-  const fa = findNote(sl.a); if (!fa || fa.ov) return null;
-  const list = allNotes(fa.si).filter(x => !x.n.rest && x.n.p).map(x => x.n.id);
+  const fa = findNote(sl.a); if (!fa) return null;
+  const list = voiceNotes(fa.si, fa.ov).filter(x => !x.n.rest && x.n.p).map(x => x.n.id);
   const ia = list.indexOf(sl.a), ib = list.indexOf(sl.b);
   if (ia < 0 || ib < 0) return null;
-  return { si: fa.si, list, ia, ib };
+  return { si: fa.si, ov: !!fa.ov, list, ia, ib };
 }
 /** 옮긴 뒤 붙임줄 확인: 바로 옆 음 · 같은 높이가 아니면 이음줄로 */
 function slurAfterMove(sl) {
   if (sl.type !== 'tie') return;
   const fa = findNote(sl.a), fb = findNote(sl.b);
-  const a = fa && allNotes(fa.si), i = a ? a.findIndex(x => x.n.id === sl.a) : -1;
+  const a = fa && voiceNotes(fa.si, fa.ov), i = a ? a.findIndex(x => x.n.id === sl.a) : -1;
   const adj = i >= 0 && a[i + 1] && a[i + 1].n.id === sl.b;
   const same = fa && fb && fa.n.p && fb.n.p && fa.n.p.d === fb.n.p.d && fa.n.p.a === fb.n.p.a;
   if (!adj || !same) { sl.type = 'slur'; toast(LG('음 높이가 다르거나 바로 옆 음이 아니라서 이음줄로 바꿨어요', 'Not the same pitch on neighbouring notes, so it became a slur', '隣の同じ高さの音ではないので、スラーに変えました')); }
@@ -1990,19 +2017,19 @@ function slurSpan(sl, q, ia, ib) {
 function startSlurDrag(g, p, touch) {
   const sl = S().slurs.find(x => x.id === g.id); if (!sl) return false;
   const q = slurSeq(sl); if (!q) return false;
-  const near = nearestStaffNote(p, q.si);
+  const near = nearestStaffNote(p, q.si, q.ov);
   const ga = App.lay.notes[sl.a];
   App.drag = { type: 'slurMove', id: sl.id, end: g.end, p0: p, q, ia0: q.ia, ib0: q.ib, k0: near ? q.list.indexOf(near.id) : -1, ax0: ga ? ga.x : p.x, sys0: ga ? App.lay.systems.indexOf(ga.sysObj) : -1, moved: false, pushed: false, touch: !!touch };
   return true;
 }
 /** 끄는 곳에서 가장 가까운 그 줄 음표 (끄는 곳의 악보 줄 안에서 · 다른 줄·다른 쪽으로도) */
-function nearestStaffNote(p, si) {
+function nearestStaffNote(p, si, ov) {
   if (!p) return null;
   const lay = App.lay;
   const sys = lay.systems.find(s => s.page === p.page && p.y >= s.top - 30 && p.y < s.bottom + 30);
   let best = null, bd = 1e9;
   Object.values(lay.notes).forEach(g => {
-    if (g.page !== p.page || g.si !== si || g.rest || g.ov) return;
+    if (g.page !== p.page || g.si !== si || g.rest || !!g.ov !== !!ov) return;
     const d = sys ? (g.sysObj === sys ? Math.abs(g.x - p.x) : 1e9) : Math.hypot(g.x - p.x, g.y - p.y);
     if (d < bd) { bd = d; best = g; }
   });
@@ -2017,7 +2044,7 @@ function moveSlurDrag(clientX, clientY) {
   if (!d.moved && p.page === d.p0.page && Math.hypot(p.x - d.p0.x, p.y - d.p0.y) * UZ() < 6) return;
   d.moved = true;
   const sl = S().slurs.find(x => x.id === d.id); if (!sl) return;
-  const t = nearestStaffNote(p, d.q.si); if (!t) return;
+  const t = nearestStaffNote(p, d.q.si, d.q.ov); if (!t) return;
   const k = d.q.list.indexOf(t.id); if (k < 0) return;
   let ia = d.ia0, ib = d.ib0;
   if (d.end === 'a') ia = k;
@@ -2027,7 +2054,7 @@ function moveSlurDrag(clientX, clientY) {
     let dk;
     const sysP = App.lay.systems.findIndex(s0 => s0.page === p.page && p.y >= s0.top - 30 && p.y < s0.bottom + 30);
     if (d.sys0 >= 0 && sysP === d.sys0) {
-      const ta = nearestStaffNote({ page: p.page, x: d.ax0 + (p.x - d.p0.x), y: p.y }, d.q.si);
+      const ta = nearestStaffNote({ page: p.page, x: d.ax0 + (p.x - d.p0.x), y: p.y }, d.q.si, d.q.ov);
       dk = ta ? d.q.list.indexOf(ta.id) - d.ia0 : 0;
     } else dk = k - (d.k0 >= 0 ? d.k0 : d.ia0);
     dk = Math.max(-d.ia0, Math.min(d.q.list.length - 1 - d.ib0, dk));
@@ -2210,6 +2237,72 @@ function onWidthTouchStart(e) {
   const end = () => { off(); const d = App.drag; if (d && d.type === 'width' && d.touch) { App.drag = null; if (d.moved) changed(); else render(); } };
   tgt.addEventListener('touchmove', mv, { passive: false });
   tgt.addEventListener('touchend', end); tgt.addEventListener('touchcancel', end);
+}
+/** 악상기호 탭: 음표를 누르고 뗀 것 = 그 음표 고르기 (add = Shift·Ctrl 더하기·빼기) */
+function slurModePick(id, add) {
+  App.sel = add ? (App.sel.includes(id) ? App.sel.filter(x => x !== id) : App.sel.concat(id)) : [id];
+  const key = x => { const f = findNote(x); return f ? f.mi * 1e6 + noteStartT(f) + (f.ov ? .5 : 0) : 1e12; };
+  App.sel.sort((x, y) => key(x) - key(y));
+  App.anchor = id; App.head = null; App.selSlur = null;
+  const f = findNote(id); if (f) { App.staff = f.si; setPlayStart(f.mi, noteStartT(f)); }
+  render();
+}
+/** 손가락·펜 가까이의 음표 (머리 중심에서 화면 px 안 · 쉼표 빼고) */
+function noteNear(p, px) {
+  const h = hit(p);
+  if (h.note && !h.note.rest) return h.note;
+  if (!h.sys) return null;
+  const tol = px / UZ(); let best = null, bd = tol;
+  for (const i of h.sys.idxs) (App.lay.meas[i].notesGeo || []).forEach(n => {
+    if (n.rest || !n.heads) return;
+    n.heads.forEach(q => { if (q.ovId) return; const d = Math.hypot(n.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = n; } });
+  });
+  return best;
+}
+/** 터치(손가락·S펜) · 악상기호 탭: 음표를 누른 채 다른 음표로 끌면 이음줄 (같은 높이 바로 옆 음 = 붙임줄)
+ *  그냥 톡 누르면 그 음표 고르기 · 음표가 아닌 곳에서 시작하면 화면이 그대로 밀려요
+ *  (마우스와 달리 손가락은 끌면 화면이 밀려서, 음표 위에서 시작한 끌기는 화면 밀기를 막고 받아요) */
+function onSlurMakeTouchStart(e) {
+  if (e.defaultPrevented || App.mode !== 'slur' || App.blank || App.ink || App.dynPick || App.tmpPick || App.chordListen || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  const pg = t.target && t.target.closest && t.target.closest('.page[data-page]'); if (!pg) return;
+  if (t.target.closest('[data-vh]')) return;
+  const p = pagePointAt(+pg.dataset.page, t.clientX, t.clientY);
+  const h = hit(p);
+  if (!h.note && slurGrab(p)) return;   // 이음줄 위 = 그 이음줄 고르기 (아래 마우스 흉내 처리로)
+  const from = noteNear(p, 16); if (!from) return;
+  e.preventDefault();   // 화면 밀기 막기 (마우스 흉내 클릭도 안 와요)
+  closePop();
+  App.drag = { type: 'slur', from, p0: p, touch: true, moved: false };
+  const tgt = e.target;
+  const off = () => { tgt.removeEventListener('touchmove', mv); tgt.removeEventListener('touchend', end); tgt.removeEventListener('touchcancel', cancel); };
+  const mv = ev => {
+    const d = App.drag; if (!d || d.type !== 'slur' || !d.touch) return off();
+    if (ev.cancelable) ev.preventDefault();
+    const tt = ev.touches[0]; if (!tt) return;
+    d.last = { x: tt.clientX, y: tt.clientY };
+    const q = pagePointAt(d.p0.page, tt.clientX, tt.clientY);
+    if (!d.moved && Math.hypot(q.x - d.p0.x, q.y - d.p0.y) * UZ() > 8) d.moved = true;
+    if (d.moved) showSlurLine(d.from, q);
+  };
+  const finish = ok => {
+    off();
+    const d = App.drag; if (!d || d.type !== 'slur' || !d.touch) return;
+    App.drag = null; hideOverlays();
+    if (!ok) { render(); return; }
+    if (!d.moved) { slurModePick(d.from.id, false); return; }
+    let to = null;
+    if (d.last) {
+      const el = document.elementFromPoint(d.last.x, d.last.y);
+      const pg2 = el && el.closest && el.closest('.page[data-page]');
+      if (pg2) to = noteNear(pagePointAt(+pg2.dataset.page, d.last.x, d.last.y), 28);
+    }
+    if (to && to.id !== d.from.id) { App.selSlur = null; App.sel = []; slurByDrag(d.from.id, to.id); render(); }
+    else { toast(LG('다른 음표 위에서 손을 떼면 이어져요', 'Lift your finger on another note to join them', '別の音符の上で指を離すとつながります'), 1800); render(); }
+  };
+  const end = () => finish(true), cancel = () => finish(false);
+  tgt.addEventListener('touchmove', mv, { passive: false });
+  tgt.addEventListener('touchend', end); tgt.addEventListener('touchcancel', cancel);
 }
 function onSlurTouchMove(e) {
   const d = App.drag; if (!d || d.type !== 'slurMove' || !d.touch) return;
@@ -2517,21 +2610,9 @@ function onMouseUp(e) {
   if (d.type === 'slur') {
     const pp = pagePoint(e); const h = pp ? hit(pp) : null;
     if (h && h.note && h.note.id !== d.from.id) {
-      const order = allNotes().map(x => x.n.id);
-      let a = d.from.id, b = h.note.id;
-      if (order.indexOf(a) > order.indexOf(b)) [a, b] = [b, a];
-      const sl = { id: uid(), a, b, type: 'slur' };
-      commit(() => S().slurs.push(sl));
+      slurByDrag(d.from.id, h.note.id);
       App.selSlur = null; render();
-    } else if (App.mode === 'slur' && (!h || !h.note || h.note.id === d.from.id)) {
-      // 악상기호 탭: 음표를 누르고 뗀 것 = 그 음표 고르기 (Shift·Ctrl = 더하기·빼기)
-      const id = d.from.id;
-      App.sel = d.add ? (App.sel.includes(id) ? App.sel.filter(x => x !== id) : App.sel.concat(id)) : [id];
-      const order = allNotes().map(x => x.n.id);
-      App.sel.sort((x, y) => order.indexOf(x) - order.indexOf(y));
-      App.anchor = id; App.head = null; App.selSlur = null;
-      render();
-    }
+    } else if (App.mode === 'slur' && (!h || !h.note || h.note.id === d.from.id)) slurModePick(d.from.id, d.add);
     return;
   }
   if (d.type === 'hp') { if (d.moved) changed(); else render(); return; }
@@ -7461,6 +7542,8 @@ function init() {
   pages.addEventListener('touchend', onTapEnd, { passive: false });
   // 터치(손가락·S펜): 고른 이음줄을 끌어서 옮기기
   pages.addEventListener('touchstart', onSlurTouchStart, { passive: false });
+  // 터치 · 악상기호 탭: 음표에서 음표로 손가락을 끌어 이음줄·붙임줄 달기
+  pages.addEventListener('touchstart', onSlurMakeTouchStart, { passive: false });
   // 터치: 마디 편집 → 직접 수정에서 파란 마디선을 손가락으로 끌기
   pages.addEventListener('touchstart', onWidthTouchStart, { passive: false });
   // 마디 폭 손잡이 끌기 (마우스 · 손가락 · 펜)
