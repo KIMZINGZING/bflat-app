@@ -7393,7 +7393,7 @@ function vsOverlaySvg(lay, pi) {
   };
   const warn = (y1, y2) => {
     const y = (y1 + y2) / 2;
-    out.push(`<g class="vs-warn"><line x1="${f1(x + 12)}" y1="${f1(y)}" x2="${f1(x + 30)}" y2="${f1(y)}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3 2"/><circle cx="${f1(x)}" cy="${f1(y)}" r="7.5" fill="#dc2626"/><text x="${f1(x)}" y="${f1(y + 4)}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">!</text><title>${esc(LG('여기 내용(가사·셈여림·덧줄 등)이 비워 둔 자리보다 커요 · 마디선 탭 → 손잡이를 끌거나 🪄 전체 폭 자동 설정', 'Content here is taller than the reserved space · drag the handle or use 🪄 Auto spacing in the Barline tab', 'ここの内容が確保した間隔より大きいです'))}</title></g>`);
+    out.push(`<g class="vs-warn"><line x1="${f1(x + 12)}" y1="${f1(y)}" x2="${f1(x + 30)}" y2="${f1(y)}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3 2"/><circle cx="${f1(x)}" cy="${f1(y)}" r="7.5" fill="#dc2626"/><text x="${f1(x)}" y="${f1(y + 4)}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">!</text><title>${esc(LG('여기 내용(가사·셈여림·덧줄 등)이 서로 겹쳐요 · 마디선 탭 → 손잡이를 끌어 벌리거나 🪄 전체 폭 자동 설정', 'Content here (lyrics, dynamics, ledger lines…) overlaps · drag the handle in the Barline tab or use 🪄 Auto spacing', 'ここの内容(歌詞・強弱・加線など)が重なっています'))}</title></g>`);
   };
   ss.forEach(sy => {
     const sysI = lay.systems.indexOf(sy), nxt = lay.systems[sysI + 1];
