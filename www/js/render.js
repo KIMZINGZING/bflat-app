@@ -168,8 +168,16 @@ function computeLayout(s, ctxs, opt) {
   const shortW = hasNames && shorts.some(Boolean) ? Math.max(...shorts.map(n => textW(n, 13))) : 0;
   const indent1 = hasNames ? Math.min(170, Math.max(62, nameW + 18)) : 0, indentN = shortW ? Math.min(90, shortW + 16) : 0;
   lay.shorts = shorts;
+  // 쉬는 마디가 2마디 이상 이어지면 한 마디에 숫자로 (마디 편집 모드에서는 다 펼쳐요)
+  const runs = opt && opt.noMr ? new Map() : restRuns(s, ctxs);
+  const DL = displayLines(s, runs);
+  // 쪽마다 줄 수 고정 (전체 폭 자동 설정: pp = 쪽마다 줄 수 · pt = 그때 고른 빈칸 줄이기)
+  //  · 줄 수가 바뀌었으면(마디 추가·줄 나눔) 안 써요
+  const ppV = s.vspace && Array.isArray(s.vspace.pp) ? s.vspace.pp : null;
+  const PIN = ppV && ppV.every(k => k > 0) && ppV.reduce((a, k) => a + k, 0) === DL.filter(dl => dl.idxs.length).length ? ppV : null;
+  lay.pin = !!PIN;
   // 줄 간격 줄이기 (0~1): 마지막 쪽에 한두 줄만 넘어갈 때 빈칸을 줄여 한 쪽 덜 쓰게 (fitLayout)
-  const tight = Math.max(0, Math.min(1, (opt && opt.tight) || 0));
+  const tight = Math.max(0, Math.min(1, Math.max((opt && opt.tight) || 0, PIN ? +s.vspace.pt || 0 : 0)));
   const TOPM = L.TOPM - 16 * tight, BOTM = L.BOTM - 16 * tight;
   // 전체 크기 (찬송가처럼 작게 · 0.75~1): 종이(A4)는 그대로, 악보 단위로 본 쪽을 1/scale 만큼 크게 잡아요
   const scale = Math.max(0.5, Math.min(1, (opt && opt.scale) || 1));
@@ -187,9 +195,7 @@ function computeLayout(s, ctxs, opt) {
   const VSo = vsResolve(s, ctxs, opt, LR);   // 마디 폭 고정 (없으면 예전처럼 자동)
   lay.vs = VSo;
   let prevSys = null;
-  // 쉬는 마디가 2마디 이상 이어지면 한 마디에 숫자로 (마디 편집 모드에서는 다 펼쳐요)
-  const runs = opt && opt.noMr ? new Map() : restRuns(s, ctxs);
-  displayLines(s, runs).forEach(dl => {
+  DL.forEach(dl => {
     const idxs = dl.idxs, li = dl.li;
     if (!idxs.length) return;
     const first = idxs[0], c0 = ctxs[first];
@@ -453,7 +459,7 @@ function computeLayout(s, ctxs, opt) {
     const h = (staffTops[nSt - 1] - y) + 4 * L.SP + belowLast;
     // 쪽 넘김 검사: 고정이면 마지막 줄 아래 내용이 들어갈 자리로 봐요
     const hFit = VSo ? (staffTops[nSt - 1] - y) + 4 * L.SP + Math.max(belowLast, belowAuto - 14) : h;
-    if (page.systems.length && y + hFit > MAXH - BOTM) {
+    if (page.systems.length && (PIN ? page.systems.length >= PIN[page.index] : y + hFit > MAXH - BOTM)) {
       // 모든 쪽은 A4 크기 그대로 (PW:MAXH = 210:297)
       page = { index: lay.pages.length, systems: [], h: MAXH };
       lay.pages.push(page);
@@ -492,10 +498,25 @@ function computeLayout(s, ctxs, opt) {
     const ss = pg.systems;
     if (ss.length < 2) return;
     const left = (MAXH - BOTM) - ss[ss.length - 1].bottom;
-    if (!(left > 1)) return;
-    if (pi === lay.pages.length - 1 && left > (ss[ss.length - 1].bottom - ss[0].top) / ss.length * 0.9) return;
     const flex = ss.slice(0, -1).map(sy => !(VSo && VSo.ln[sy.vmid] && VSo.ln[sy.vmid].sys != null));
     const b = ss.slice(0, -1).map((sy, k) => ss[k + 1].staffTop - sy.staffBottom), fb = b.filter((_, k) => flex[k]).sort((p, q) => p - q);
+    // 쪽마다 줄 수 고정인데 쪽 아래로 넘치면: 큰보표 사이를 넓은 곳부터 줄여요 (내용이 겹치지 않는 만큼까지)
+    if (PIN && left < -0.5) {
+      const mins = ss.slice(0, -1).map((sy, k) => Math.max(18, sy.vneed.below + ss[k + 1].vneed.above - 26));
+      const cut = G => b.reduce((a, x, k) => a + (flex[k] ? Math.max(0, x - Math.max(G, mins[k])) : 0), 0);
+      let lo = 0, hi = Math.max(...b);
+      for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (cut(mid) > -left) lo = mid; else hi = mid; }
+      let acc = 0;
+      ss.forEach((sy, k) => {
+        if (!k) return;
+        const x = b[k - 1], add = flex[k - 1] ? Math.min(0, Math.max(hi, mins[k - 1]) - x) : 0;
+        acc += add; ss[k - 1].vext = add;
+        vsShift(lay, sy, acc); ss[k - 1].bottom = sy.top;
+      });
+      return;
+    }
+    if (!(left > 1)) return;
+    if (pi === lay.pages.length - 1 && left > (ss[ss.length - 1].bottom - ss[0].top) / ss.length * 0.9) return;
     if (!fb.length) return;
     // 보이는 간격이 되도록 똑같게: 간격 = max(원래 간격, G) · 늘어난 합 = 남는 높이 (좁은 사이부터 채워요)
     let G = fb[0] + left, sum = 0;
@@ -512,10 +533,12 @@ function computeLayout(s, ctxs, opt) {
       vsShift(lay, sy, acc); ss[k - 1].bottom = sy.top;
     });
   });
-  // 쪽 채우기로 큰보표 사이가 넓어졌으면 그만큼은 넘침(빨간 !)이 아니에요
+  // 쪽 채우기로 큰보표 사이가 넓어지거나 좁아졌으면 그만큼 넘침(빨간 !)을 다시 봐요
   if (fillOn && VSo) lay.systems.forEach((sy, k) => {
     const nx = lay.systems[k + 1];
-    if (sy.vext && nx && sy.vwarn.includes('sys') && sy.vneed.below + nx.vneed.above <= sy.vsysPx + sy.vext + 27.5) sy.vwarn = sy.vwarn.filter(w => w !== 'sys');
+    if (!sy.vext || !nx || nx.page !== sy.page) return;
+    const over = sy.vneed.below + nx.vneed.above > sy.vsysPx + sy.vext + 27.5;
+    sy.vwarn = sy.vwarn.filter(w => w !== 'sys'); if (over) sy.vwarn.push('sys');
   });
   page.h = Math.max(MAXH, y + BOTM);
   lay.tied = tied;
@@ -1029,6 +1052,7 @@ function fitLayout(s, ctxs, lay, opt, relines) {
   opt = opt || {};
   const nP = lay.pages.length, sc0 = lay.scale || 1;
   if (nP < 2 && sc0 >= 1) return lay;
+  if (lay.pin) return lay;   // 쪽마다 줄 수 고정이면 줄 나눔·쪽 나눔을 바꾸지 않아요
   const ok = l => !l.systems.some(sy => mustSplit(sy, s));
   const at = (sc, t) => computeLayout(s, ctxs, Object.assign({}, opt, { scale: sc, tight: t }));
   const old = s.lines.slice(), nM = s.measures.length, nL = lay.systems.length;
