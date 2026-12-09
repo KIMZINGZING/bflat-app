@@ -414,12 +414,25 @@ function computeLayout(s, ctxs, opt) {
       }
       vsysPx = (vov && vov.sys != null ? vov.sys : vau && vau.sys != null ? vau.sys : VSo.sys) * L.SP + VSo.xb[nSt - 1];
       belowLast = vsysPx - aboveUse;
-      // 간격을 고정해서 오선 아래 셈여림 줄이 들어갈 자리가 모자라면 예전처럼 오선 위에 써요 (겹치지 않게)
+      // 간격을 고정해서 오선 아래 셈여림 줄이 들어갈 자리가 모자라면:
+      //  피아노(큰보표) 두 보표 사이 → 그 줄만 두 보표 사이를 모자란 만큼 벌려서 사이에 써요
+      //  그 밖 → 예전처럼 오선 위에 써요 (겹치지 않게)
+      //  벌린 만큼은 줄 아래 남는 빈칸(다음 줄과의 사이)에서 덜어서, 줄 전체 높이·쪽 나눔은 그대로예요
+      let widen = 0;
       for (let si = 0; si < nSt; si++) {
         if (!dynHas[si]) continue;
         const room = si < nSt - 1 ? gaps[si + 1] - (needGap[si + 1] - dynRowH[si]) : belowLast - (belowAuto - dynRowH[si]);
-        if (room < dynRowH[si] - 4) { dB[si] = false; dynHas[si] = false; dynRowH[si] = 0; }
+        if (room >= dynRowH[si] - 4) continue;
+        const st = s.staves[si], nx = s.staves[si + 1];
+        if (nx && st.grp && st.grp !== 'ens' && nx.grp === st.grp) {
+          // 셈여림 글자(f 꼬리가 밑줄 아래로 4) + 띄움 5 ~ 아래 보표 위쪽 내용 사이만 겹치지 않으면 돼요 → 모자란 만큼만 벌려요
+          const w = Math.max(0, dynOff[si] + 9 + Math.max(0, ext[si + 1].above) - gaps[si + 1]);
+          gaps[si + 1] += w; widen += w;
+        }
+        else { dB[si] = false; dynHas[si] = false; dynRowH[si] = 0; }
       }
+      const take = Math.min(widen, Math.max(0, belowLast - (belowAuto - 14)));
+      belowLast -= take; vsysPx -= take;
     }
     const staffTops = [];
     let cy = y + aboveUse;
