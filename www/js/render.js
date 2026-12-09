@@ -512,6 +512,11 @@ function computeLayout(s, ctxs, opt) {
       vsShift(lay, sy, acc); ss[k - 1].bottom = sy.top;
     });
   });
+  // 쪽 채우기로 큰보표 사이가 넓어졌으면 그만큼은 넘침(빨간 !)이 아니에요
+  if (fillOn && VSo) lay.systems.forEach((sy, k) => {
+    const nx = lay.systems[k + 1];
+    if (sy.vext && nx && sy.vwarn.includes('sys') && sy.vneed.below + nx.vneed.above <= sy.vsysPx + sy.vext + 27.5) sy.vwarn = sy.vwarn.filter(w => w !== 'sys');
+  });
   page.h = Math.max(MAXH, y + BOTM);
   lay.tied = tied;
   return lay;
