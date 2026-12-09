@@ -7055,6 +7055,7 @@ function vsTryPages(s, v) {
 function vsFillSet(s, on) {
   if (!s.vspace) s.vspace = Object.assign(vsNewFor(s), { on: false });
   s.vspace.fill = on;
+  if (!on) delete s.vspace.pp;   // 쪽 채우기를 끄면 쪽마다 줄 수 고정도 풀어요 (모자란 쪽을 줄여 맞출 수 없으니까)
 }
 /** 지금 간격 그대로 + 쪽 채우기 (꺼져 있으면 자동 간격 그대로 두고 채우기만) */
 function vsKeepFill(s) {
@@ -7069,6 +7070,86 @@ function vsTryLay(s, v) {
   finally { s.vspace = keepV; s.lines = keepL; }
 }
 const vsWarnN = lay => lay.systems.reduce((a, sy) => a + (sy.vwarn || []).length, 0);
+/**
+ * 전체 폭 자동 설정의 쪽 나눔 후보 (줄 나눔은 그대로): 줄마다 실제 높이를 재서
+ *  쪽 수가 가장 적고, 그 안에서 쪽마다 줄 수가 가장 고른 나눔 → [{pp: 쪽마다 줄 수, t: 빈칸 줄이기}, ...] (좋은 순서)
+ *  · 큰보표 사이는 쪽 채우기가 내용이 겹치지 않는 만큼까지 줄일 수 있어요 ('그 줄만' 직접 정한 사이는 그대로)
+ */
+function vsPagePlans(s, v) {
+  const keep = s.vspace, scale = (App.lay && App.lay.scale) || 1, out = [];
+  const per = [];
+  try {
+    for (const t of [0, 0.5, 1]) {
+      s.vspace = Object.assign({}, v, { fill: false }); delete s.vspace.pp; delete s.vspace.pt;
+      const lay = computeLayout(s, computeContexts(s), Object.assign(vsLopt(), { tight: t, scale })), ss = lay.systems, n = ss.length;
+      if (!n) return [];
+      const H = ss.map(sy => sy.staffBottom - sy.staffTop), A = ss.map(sy => sy.staffTop - sy.top), T = ss.map(sy => sy.bottom - sy.staffBottom);
+      const M = ss.slice(0, -1).map((sy, k) => {
+        const nat = T[k] + A[k + 1], own = s.vspace.on && s.vspace.ln && s.vspace.ln[sy.vmid] && s.vspace.ln[sy.vmid].sys != null;
+        return own ? nat : Math.min(nat, Math.max(18, sy.vneed.below + ss[k + 1].vneed.above - 26));
+      });
+      const PH = [0], PM = [0];
+      H.forEach(h => PH.push(PH[PH.length - 1] + h)); M.forEach(m => PM.push(PM[PM.length - 1] + m));
+      const lim = lay.ph - (L.BOTM - 16 * t) + 1;
+      // i..j (0부터, j 포함)를 한 쪽에 (첫 쪽은 제목 자리)
+      const fits = (i, j, first) => (lay.topm + (first ? lay.headH : 0)) + A[i] + (PH[j + 1] - PH[i]) + (PM[j] - PM[i]) + T[j] <= lim;
+      // dp[p][j] = 앞 j줄을 p쪽에 · 쪽마다 줄 수 제곱의 합(작을수록 고르게)
+      const INF = 1e18, maxP = n;
+      const dp = [new Array(n + 1).fill(INF)], from = [[]];
+      dp[0][0] = 0;
+      for (let p = 1; p <= maxP; p++) {
+        dp.push(new Array(n + 1).fill(INF)); from.push(new Array(n + 1).fill(-1));
+        for (let j = 1; j <= n; j++) for (let i = j - 1; i >= 0; i--) {
+          if (dp[p - 1][i] >= INF) continue;
+          if (!fits(i, j - 1, p === 1)) break;
+          const c = dp[p - 1][i] + (j - i) * (j - i);
+          if (c < dp[p][j]) { dp[p][j] = c; from[p][j] = i; }
+        }
+        if (dp[p][n] < INF) per.push({ t, p, pp: (() => { const r = []; let j = n; for (let q = p; q > 0; q--) { const i = from[q][j]; r.unshift(j - i); j = i; } return r; })() });
+        if (per.filter(x => x.t === t).length >= 3) break;
+      }
+    }
+  } finally { s.vspace = keep; }
+  // 쪽 수 적은 순 → 빈칸 줄이기 적은 순
+  per.sort((a, b) => a.p - b.p || a.t - b.t).forEach(x => out.push({ pp: x.pp, t: x.t }));
+  return out;
+}
+function vsSetVal(v, vmid, key, val) {
+  const ov = v.ln[vmid], own = ov && (key === 'sys' ? ov.sys != null : ov.g && ov.g[key] != null);
+  const tgt = own ? ov : (v.lnA[vmid] = v.lnA[vmid] || {});
+  if (key === 'sys') tgt.sys = val; else (tgt.g = tgt.g || {})[key] = val;
+}
+/**
+ * 쪽마다 줄 수 고정(pp)에서: 넘침(빨간 !) 자리를 벌리되, 그 쪽에 남는 자리만큼만
+ *  (쪽이 넘치면 그 쪽 줄들의 벌린 양을 같은 비율로 줄여요 · 다른 쪽은 그대로)
+ */
+function vsRaiseFit(s, v0) {
+  v0 = JSON.parse(JSON.stringify(v0)); v0.ln = v0.ln || {}; v0.lnA = v0.lnA || {};
+  if (!v0.on) { const lay = vsTryLay(s, v0); return { v: v0, lay }; }
+  const r = vsRaiseWarn(s, v0), v = r.v;
+  let lay = r.lay;
+  if (!lay.pin || vsOverPx(lay) <= 1) return { v, lay };
+  const n = staffCount(s), keys = Array.from({ length: n - 1 }, (_, i) => i + 1).concat(['sys']);
+  const pageOver = (l, pi) => { const p = l.pages[pi], z = p && p.systems[p.systems.length - 1]; return z ? z.bottom - (l.ph - (L.BOTM - 16 * (l.tight || 0))) : 0; };
+  if (v.top !== v0.top && vsOverPx(vsTryLay(s, Object.assign({}, v, { top: v0.top }))) < vsOverPx(lay)) { v.top = v0.top; lay = vsTryLay(s, v); }
+  lay.pages.forEach((pg, pi) => {
+    if (pageOver(lay, pi) <= 1) return;
+    const ch = [];
+    pg.systems.forEach(sy => keys.forEach(k => { const a = vsValOf(v0, sy.vmid, k), b = vsValOf(v, sy.vmid, k); if (a != null && b != null && b !== a) ch.push([sy.vmid, k, a, b]); }));
+    if (!ch.length) return;
+    const setA = al => ch.forEach(([id, k, a, b]) => vsSetVal(v, id, k, Math.round((a + (b - a) * al) * 10) / 10));
+    let lo = 0, hi = 1;
+    for (let it = 0; it < 7; it++) { const mid = (lo + hi) / 2; setA(mid); if (pageOver(vsTryLay(s, v), pi) <= 1) lo = mid; else hi = mid; }
+    setA(lo);
+    lay = vsTryLay(s, v);
+  });
+  return { v, lay };
+}
+/** 쪽 아래 여백을 넘어간 만큼 (px · 가장 많이 넘친 쪽) */
+function vsOverPx(lay) {
+  const lim = lay.ph - (L.BOTM - 16 * (lay.tight || 0));
+  return Math.max(-1e9, ...lay.pages.map(p => p.systems.length ? p.systems[p.systems.length - 1].bottom - lim : -1e9));
+}
 /**
  * 넘침(빨간 !) 자리만 내용이 들어갈 만큼 벌린 값 — 그 줄만 (나머지 간격·직접 끈 값은 그대로)
  *  · 직접 끈 '그 줄만'(ln) 자리면 그 값을, 아니면 줄마다 값(lnA)을 올려요 · 다시 그려서 새로 생긴 곳도 몇 번 더
@@ -7105,26 +7186,25 @@ function vsAuto(how) {
     // 전체 폭 자동 설정: 지금 그려진 쪽마다 줄 수는 그대로 → 맨 위 ~ 맨 아래 빈 곳 없이 큰보표 사이를 같게
     //  ① 지금 간격 그대로 + 쪽 채우기 ② 내용에 맞는 같은 간격 ③ 줄마다 필요한 만큼 — 쪽마다 줄 수가 지금과 같은 첫 번째
     //  지금 모양(자동 간격이면 자동 간격, 고정이면 그 값)은 하나도 안 바꾸고 '쪽 채우기'만 켜요 → 쪽 나눔이 그대로
-    nv = vsKeepFill(s);
-    //  다만 고정 간격에 넘침(빨간 !)이 있으면 그대로 두지 않아요: ① 넘친 자리만 그 줄만 벌리기
-    //  ② 그래도 안 되거나 쪽마다 줄 수가 바뀌면 → 자동 간격(내용 따라) · 내용에 맞는 같은 간격 · 줄마다 필요한 만큼 중
-    //  넘침이 없고 쪽마다 줄 수가 지금과 같은 첫 번째 (없으면 넘침 없는 것 중 쪽 수가 가장 적은 것)
-    if (nv.on && vsWarnN(vsTryLay(s, nv))) {
-      const cur = vsPerPage().join(), per = lay => lay.pages.map(p => p.systems.length).join();
-      const cands = [vsRaiseWarn(s, nv)];
-      const auto = Object.assign({}, nv, { on: false });
-      cands.push({ v: auto, lay: vsTryLay(s, auto) });
-      const fit = vsFitValues(s);
-      if (fit) {
-        const A = Object.assign({}, nv, { g: fit.g, sys: fit.sys, top: fit.top, ln: {}, lnA: {} }), B = Object.assign({}, A, { lnA: fit.ln });
-        cands.push({ v: A, lay: vsTryLay(s, A) }, { v: B, lay: vsTryLay(s, B) });
-      }
-      const ok = cands.filter(c => !vsWarnN(c.lay));
-      const best = ok.find(c => per(c.lay) === cur) || ok.slice().sort((a, b) => a.lay.pages.length - b.lay.pages.length)[0];
-      nv = (best || cands[0]).v;
-      if (!best) note = LG('일부 자리는 최대 간격으로도 모자라요', 'some spots still overflow at the maximum gap', '一部は最大間隔でも足りません');
-      else if (per(best.lay) !== cur) note = LG('내용이 넘친 자리를 벌리느라 쪽마다 줄 수가 바뀌었어요', 'lines per page changed to make room for overflowing content', 'はみ出しを直すため段数が変わりました');
+    //  사용자가 만든 줄(줄 나눔)은 그대로 · 쪽은 지금보다 늘리지 않아요
+    //  쪽마다 줄 수를 고르게(예: 15줄 → 3줄씩 5쪽) 나눠 고정(pp)하고, 그 쪽 안에서 위·아래 간격만 맞춰요
+    //  · 들어가는 가장 적은 쪽 수 · 빈칸 줄이기(pt)는 필요한 만큼만 · 고정 간격의 넘침(빨간 !)은 그 자리만 벌리고, 모자라면 큰보표 사이를 줄여요
+    //  · 쪽은 절대 늘리지 않아요 · 큰보표 사이는 쪽마다 같게 (손으로 끈 큰보표 사이 값도 고르게 맞춰요)
+    //  · 넘침(빨간 !) 자리는 그 쪽에 남는 자리만큼만 벌려요
+    const cur = vsPerPage();
+    const base = JSON.parse(JSON.stringify(vsKeepFill(s))); delete base.pp; delete base.pt;
+    Object.values(base.ln || {}).forEach(o => { delete o.sys; });
+    const plans = vsPagePlans(s, base).filter(p => p.pp.length <= cur.length);
+    if (!plans.some(p => p.pp.join() === cur.join())) plans.push({ pp: cur, t: App.lay.tight || 0 });
+    let pick = null;
+    for (const pl of plans.slice(0, 6)) {
+      const r = vsRaiseFit(s, Object.assign({}, base, { pp: pl.pp, pt: pl.t }));
+      if (!r.lay.pin || vsOverPx(r.lay) > 1) continue;
+      const w = vsWarnN(r.lay);
+      if (!pick || w < pick.w) pick = { v: r.v, w };
+      if (!w) break;
     }
+    nv = pick ? pick.v : Object.assign({}, base, { pp: cur, pt: App.lay.tight || 0 });
   } else if (how === 'fit') {
     // 내용에 딱 맞게: ① 모든 줄 같은 간격(촘촘) ② 줄마다 필요한 만큼만(더 촘촘) — 쪽 수가 줄면 그중 덜 촘촘한 쪽
     //  쪽 수가 안 줄면 → 쪽마다 줄 수는 지금 그대로 두고 맨 위 ~ 맨 아래 간격만 고르게
@@ -7137,13 +7217,14 @@ function vsAuto(how) {
       else if (pb.length < p0) nv = B;
       else {
         if (p0 > 1) note = LG('더 줄일 수 없어서 쪽마다 줄 수는 그대로 · 간격만 고르게', 'can’t save a page · lines per page kept, gaps evened out', 'ページ数はこれ以上減らせません · 段数はそのまま間隔だけ均等に');
-        nv = same(pa) ? A : same(pb) ? B : vsKeepFill(s);
+        nv = Object.assign({}, same(pa) ? A : same(pb) ? B : vsKeepFill(s), { pp: cur.slice() });
       }
     }
   }
   commit(() => { s.vspace = nv; });
   const p1 = vsPages();
-  const what = how === 'even' ? LG('줄 수 그대로 · 위·아래 빈 곳 없이 같은 간격', 'same lines per page · even gaps', '段数そのまま · 均等') : how === 'fit' ? LG('내용에 딱 맞게', 'Fit to content', '内容にぴったり') : how === 'tpl' ? LG('템플릿 기본값', 'Template defaults', 'テンプレート既定値') : LG('내 기본값', 'My defaults', 'マイ既定値');
+  if (how === 'even' && App.lay && vsWarnN(App.lay)) { const w = vsWarnN(App.lay); note = LG(`쪽 안에 자리가 모자라 ❗ ${w}곳은 그대로예요 · 쪽은 늘리지 않았어요`, `${w} tight spot(s) left (no page added)`, `余地がなく ❗ ${w}か所はそのまま`); }
+  const what = how === 'even' ? LG('쪽 늘리지 않고 · 쪽마다 줄 수 고르게 · 위·아래 같은 간격', 'no extra pages · lines spread evenly · even gaps', 'ページを増やさず · 段数を均等に · 均等な間隔') : how === 'fit' ? LG('내용에 딱 맞게', 'Fit to content', '内容にぴったり') : how === 'tpl' ? LG('템플릿 기본값', 'Template defaults', 'テンプレート既定値') : LG('내 기본값', 'My defaults', 'マイ既定値');
   toast(`🪄 ${LG('전체 폭 자동 설정', 'Auto spacing', '全体の間隔を自動設定')}: ${what} · ${p0 !== p1 ? LG(`${p0}쪽 → ${p1}쪽`, `${p0} → ${p1} pages`, `${p0} → ${p1}ページ`) : LG(`${p1}쪽 그대로`, `still ${p1} pages`, `${p1}ページのまま`)}${note ? ' (' + note + ')' : ''} · Ctrl+Z = ${LG('되돌리기', 'undo', '元に戻す')}`, 5200);
   if ($('#vsDlg')) vsDialogFill($('#vsDlg').closest('.modal'));
 }
@@ -7208,6 +7289,7 @@ function vsSetAt(s, sy, key, val, lineOnly) {
     return;
   }
   if (key === 'sys') v.sys = val; else v.g[+key] = val;
+  delete v.pp;   // 모든 쪽 값을 바꾸면 쪽 나눔도 새로
   // 모든 쪽을 바꾸면 그 자리의 '그 줄만' 값은 지워서 다 같게
   [v.ln, v.lnA].forEach(o => Object.values(o || {}).forEach(ov => { if (key === 'sys') delete ov.sys; else if (ov.g) delete ov.g[+key]; }));
 }
@@ -7250,7 +7332,7 @@ function vsDialogFill(md) {
   ${nOv ? `<button class="btn" id="vsClrLn" style="margin-top:8px">${LG(`'그 줄만' 바꾼 값 ${nOv}곳 지우기`, `Clear ${nOv} line-only change(s)`, `段だけの変更 ${nOv}か所を消す`)}</button>` : ''}
   <h3>🪄 ${LG('전체 폭 자동 설정', 'Auto spacing (whole score)', '全体の間隔を自動設定')}</h3>
   <div class="vs-auto">
-    <button class="btn" data-vsauto="even"><b>🪄 ${LG('줄 수 그대로 고르게', 'Even out (same lines)', '段数そのまま均等')}</b><small>${LG('지금 쪽마다 줄 수는 그대로 · 맨 위 ~ 맨 아래 빈 곳 없이 같은 간격', 'keep lines per page · fill each page with even gaps', '段数そのまま · 上から下まで均等')}</small></button>
+    <button class="btn" data-vsauto="even"><b>🪄 ${LG('쪽 안에서 고르게', 'Even out (no extra pages)', 'ページ内で均等')}</b><small>${LG('줄 나눔 그대로 · 쪽은 늘리지 않고 쪽마다 줄 수 고르게 · 맨 위 ~ 맨 아래 빈 곳 없이 같은 간격', 'same line breaks · no extra pages · lines spread evenly, even gaps', '改行そのまま · ページを増やさず均等')}</small></button>
     <button class="btn" data-vsauto="fit"><b>${LG('내용에 딱 맞게', 'Fit to content', '内容にぴったり')}</b><small>${LG('실제로 들어간 가사·코드·덧줄만 보고 필요한 만큼 → 촘촘 · 쪽 수가 줄면 줄이고, 안 되면 쪽마다 줄 수는 그대로 · 위·아래 빈 곳 없이 고르게', 'only as much as the actual content needs → fewer pages if possible, otherwise same lines per page with even gaps', '実際の内容に必要な分だけ → ページが減れば減らし、無理なら段数そのまま均等に')}</small></button>
     <button class="btn" data-vsauto="tpl"><b>${LG('넉넉하게 (템플릿 기본값)', 'Roomy (template defaults)', 'ゆったり (テンプレート既定値)')}</b><small>${LG('모든 것이 다 들어간다고 보고 비워 둔 처음 값', 'the original values with room for everything', 'すべて入る前提の最初の値')}</small></button>
     <button class="btn" data-vsauto="user"${hasUser ? '' : ' disabled'}><b>${LG('내 기본값', 'My defaults', 'マイ既定値')}</b><small>${hasUser ? LG('저장해 둔 이 종류의 내 값', 'your saved values for this type', '保存した値') : LG('아직 저장한 값이 없어요', 'none saved yet', 'まだありません')}</small></button>
@@ -7274,7 +7356,7 @@ function vsDialogFill(md) {
 function vsAutoMenu(btn) {
   const r = btn.getBoundingClientRect(), s = S(), hasUser = !!vsUserAll()[vsKind(s)], fill = !!(s.vspace && s.vspace.fill);
   popMenu(r.left, r.bottom + 4, [
-    { v: 'even', html: `<b>🪄 ${LG('전체 폭 자동 설정', 'Auto spacing', '全体の間隔を自動設定')}</b> <small class="muted">${LG('줄 수 그대로 · 쪽마다 맨 위 ~ 맨 아래 빈 곳 없이 같은 간격', 'same lines per page · each page filled top to bottom, even gaps', '段数そのまま · 各ページ上から下まで均等')}</small>` },
+    { v: 'even', html: `<b>🪄 ${LG('전체 폭 자동 설정', 'Auto spacing', '全体の間隔を自動設定')}</b> <small class="muted">${LG('쪽은 늘리지 않고 · 쪽마다 줄 수 고르게 · 맨 위 ~ 맨 아래 빈 곳 없이 같은 간격', 'no extra pages · lines spread evenly · each page filled top to bottom', 'ページを増やさず · 段数を均等に · 上から下まで均等')}</small>` },
     '-',
     { v: 'fit', html: `<b>${LG('내용에 딱 맞게', 'Fit to content', '内容にぴったり')}</b> <small class="muted">${LG('촘촘 · 쪽 수 줄이기 (안 되면 줄 수 그대로)', 'compact · fewer pages (else same lines per page)', '詰める · ページ削減 (無理なら段数そのまま)')}</small>` },
     { v: 'tpl', html: `<b>${LG('넉넉하게', 'Roomy', 'ゆったり')}</b> <small class="muted">${LG('템플릿 기본값', 'template defaults', 'テンプレート既定値')}</small>` },
