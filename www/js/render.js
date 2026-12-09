@@ -1290,51 +1290,88 @@ function renderScore(s, ctxs, lay, st) {
   // 이음줄·붙임줄
   lay.slurs = [];
   lay.slurEnds = {};     // 이음줄 양 끝 (끌어서 옮길 때 잡는 곳)
-  (s.slurs || []).forEach(sl => {
+  const slurList = s.slurs || [];
+  const allGeo = slurList.length ? Object.values(lay.notes) : [];
+  const gKey = gg => gg.mi * 1e6 + (gg.t || 0);
+  const vOf = gg => (gg.merged && gg.mainGeo) ? gg.mainGeo : gg;     // 멜로디 화음에 합쳐 그린 화음 음 = 그 화음 기둥
+  const hasStem = v => !v.rest && !!v.heads && v.n.dur !== 'w' && !v.n.ph && v.stemUp !== undefined;
+  // 기둥 방향 (true = 위) · 기둥 없는 음(온음표)은 기둥이 있다면 갈 쪽 (가운데 줄보다 아래 = 위)
+  const upOf = gg => { const v = vOf(gg); if (v.rest || !v.heads) return null; return hasStem(v) ? v.stemUp : v.midPos < 4; };
+  const tipOf = gg => { const v = vOf(gg); return hasStem(v) && v.stemEnd !== undefined ? v.stemEnd : null; };
+  // 두 성부(멜로디 기둥 위 + 화음 성부 기둥 아래)로 갈라 그린 음: 멜로디 = 위 · 화음 성부 = 아래
+  const voiceSide = gg => (gg.merged || gg.rest || gg.forceUp === undefined) ? null : (gg.forceUp ? 'over' : 'under');
+  slurList.forEach(sl => {
     const a = lay.notes[sl.a], b = lay.notes[sl.b];
     if (!a || !b) return;
     const sel = st.selSlur === sl.id;
     const col = '#222';          // 이음줄·붙임줄은 항상 검정 (고른 것은 뒤에 연한 표시만)
-    const segs = [];
     const isTie = sl.type === 'tie';
-    // 어느 쪽에 그릴지:
-    //  붙임줄 = 기둥 반대쪽(머리 쪽) · 화음 성부(아래 성부)끼리 = 아래 · 두 성부일 때 멜로디 = 위
-    //  한 성부: 둘 다 기둥이 위면 아래, 그 밖에는 위
-    // 이음줄·붙임줄은 언제나 음표 머리 쪽 (기둥 반대쪽) · 머리에서 시작해서 머리에서 끝나요 (기둥 끝에 붙지 않게)
-    //  기둥 위 = 머리 아래로 · 기둥 아래 = 머리 위로 · 둘이 다르면 첫 음 기준 · 기둥 없는 음(온음표·쉼표)은 다른 음을 따라요
-    const sideOf = gg => (gg.rest || gg.stemEnd === undefined || gg.stemUp === undefined) ? null : (gg.stemUp ? 'under' : 'over');
-    const side = sideOf(a) || sideOf(b);
-    const under = isTie ? !!a.stemUp : side === 'under';
-    const endY = (gg, isB) => {
-      if (isTie) return gg.y + (under ? 7 : -7);
-      return under ? gg.yLow + 6 : gg.yHigh - 6;
-    };
-    const endX = (gg, isB) => gg.x + (isB ? -3 : 3);
-    const ya = endY(a, false), yb = endY(b, true), xa = endX(a, false), xb = endX(b, true);
-    if (a.sysObj === b.sysObj) segs.push({ page: a.page, x1: xa, y1: ya, x2: xb, y2: yb });
-    else {
-      segs.push({ page: a.page, x1: xa, y1: ya, x2: a.sysObj.x1 - 2, y2: ya });
-      segs.push({ page: b.page, x1: b.sysObj.x0 + b.sysObj.headerW - 6, y1: yb, x2: xb, y2: yb });
+    // 어느 쪽에 그릴지 (표기법):
+    //  · 두 성부면 성부대로: 멜로디(위 성부) = 위 · 화음 성부(아래 성부) = 아래
+    //  · 한 성부: 걸친 음이 모두 기둥 위(가운데 줄보다 아래 음)면 머리 쪽 = 아래
+    //             하나라도 기둥이 아래(가운데 줄부터 위 음)면 위 (기둥이 섞여도 위)
+    //  · 화음 붙임줄은 머리마다 하나씩: 아래쪽 머리 = 아래 · 위쪽 머리 = 위 · 가운데 머리 = 기둥 반대쪽
+    const ka = gKey(a), kb = gKey(b);
+    const mids = isTie ? [] : allGeo.filter(q => q !== a && q !== b && q.si === a.si && !!q.ov === !!a.ov && !q.rest && q.heads && gKey(q) > ka && gKey(q) < kb);
+    const vs = voiceSide(a) || voiceSide(b);
+    let side = vs;
+    if (!side) { const ups = [a, b].concat(mids).map(upOf).filter(v => v !== null); side = ups.length && ups.every(Boolean) ? 'under' : 'over'; }
+    const curves = [];
+    if (isTie) {
+      const ha = (a.heads || []).filter(h => !h.ovId), hb = (b.heads || []).filter(h => !h.ovId);
+      let prs = ha.map(h => ({ ya: h.y, yb: (hb.find(q => q.p.d === h.p.d && q.p.a === h.p.a) || {}).y })).filter(x => x.yb !== undefined);
+      if (!prs.length) prs = [{ ya: a.y, yb: b.y }];
+      const mid = (prs.length - 1) / 2;
+      prs.forEach((q, i) => {
+        const un = vs ? vs === 'under' : (prs.length === 1 || i === mid) ? side === 'under' : i < mid;
+        curves.push({ under: un, a: { x: a.x + 3, y: q.ya + (un ? 7 : -7) }, b: { x: b.x - 3, y: q.yb + (un ? 7 : -7) } });
+      });
+    } else {
+      const under = side === 'under';
+      // 보통은 머리에서 시작해 머리에서 끝나요 · 기둥 끝 쪽으로 그릴 때(두 성부 · 기둥이 섞인 이음줄)는 기둥 끝 가까이에
+      const endPt = (gg, isB) => {
+        const v = vOf(gg), up = upOf(gg), tip = tipOf(gg);
+        if (!under && up && tip !== null) return { x: v.x + (isB ? 3 : 6.5), y: Math.min(v.yHigh - 6, tip - 4) };
+        if (under && up === false && tip !== null) return { x: v.x + (isB ? -6.5 : -3), y: Math.max(v.yLow + 6, tip + 4) };
+        return { x: v.x + (isB ? -3 : 3), y: under ? v.yLow + 6 : v.yHigh - 6 };
+      };
+      curves.push({ under, a: endPt(a, false), b: endPt(b, true) });
     }
     const ends = lay.slurEnds[sl.id] = { tie: isTie };
-    segs.forEach((sg, si0) => {
-      let { x1, y1, x2, y2 } = sg;
-      if (!isTie) {
-        // 끝이 너무 비스듬하지 않게
-        if (!under) { const ext = Math.min(y1, y2); y1 = Math.min(y1, ext + 6); y2 = Math.min(y2, ext + 6); }
-        else { const ext = Math.max(y1, y2); y1 = Math.max(y1, ext - 6); y2 = Math.max(y2, ext - 6); }
+    curves.forEach((cv, ci) => {
+      const under = cv.under, segs = [];
+      if (a.sysObj === b.sysObj) segs.push({ page: a.page, sys: a.sysObj, x1: cv.a.x, y1: cv.a.y, x2: cv.b.x, y2: cv.b.y });
+      else {
+        segs.push({ page: a.page, sys: a.sysObj, x1: cv.a.x, y1: cv.a.y, x2: a.sysObj.x1 - 2, y2: cv.a.y });
+        segs.push({ page: b.page, sys: b.sysObj, x1: b.sysObj.x0 + b.sysObj.headerW - 6, y1: cv.b.y, x2: cv.b.x, y2: cv.b.y });
       }
-      const dx = x2 - x1;
-      const hgt = (isTie ? 5 : Math.min(18, 7 + dx * 0.07)) * (under ? 1 : -1);
-      const mx1 = x1 + dx * 0.25, mx2 = x1 + dx * 0.75;
-      const d = `M${f1(x1)} ${f1(y1)} C${f1(mx1)} ${f1(y1 + hgt)} ${f1(mx2)} ${f1(y2 + hgt)} ${f1(x2)} ${f1(y2)} C${f1(mx2)} ${f1(y2 + hgt * 0.75)} ${f1(mx1)} ${f1(y1 + hgt * 0.75)} ${f1(x1)} ${f1(y1)}Z`;
-      if (sel) pages[sg.page].parts.push(`<path d="${d}" fill="none" stroke="rgba(37,99,235,.28)" stroke-width="7" stroke-linejoin="round"/>`);
-      pages[sg.page].parts.push(`<path d="${d}" fill="${col}" stroke="${col}" stroke-width=".6"/>`);
-      const pts = [];
-      for (let k = 0; k <= 12; k++) { const t = k / 12, u = 1 - t; pts.push([u * u * u * x1 + 3 * u * u * t * mx1 + 3 * u * t * t * mx2 + t * t * t * x2, u * u * u * y1 + 3 * u * u * t * (y1 + hgt) + 3 * u * t * t * (y2 + hgt) + t * t * t * y2]); }
-      lay.slurs.push({ id: sl.id, page: sg.page, pts, seg: si0, nseg: segs.length });
-      if (si0 === 0) ends.a = { page: sg.page, x: x1, y: y1 };
-      if (si0 === segs.length - 1) ends.b = { page: sg.page, x: x2, y: y2 };
+      segs.forEach((sg, si0) => {
+        let { x1, y1, x2, y2 } = sg;
+        if (!isTie) {
+          // 끝이 너무 비스듬하지 않게
+          if (!under) { const ext = Math.min(y1, y2); y1 = Math.min(y1, ext + 6); y2 = Math.min(y2, ext + 6); }
+          else { const ext = Math.max(y1, y2); y1 = Math.max(y1, ext - 6); y2 = Math.max(y2, ext - 6); }
+        }
+        const dx = x2 - x1;
+        let hgt = (isTie ? 5 : Math.min(18, 7 + dx * 0.07)) * (under ? 1 : -1);
+        // 사이 음표(머리·기둥 끝)에 닿으면 더 둥글게 넘어가요
+        if (!isTie && dx > 1) mids.forEach(q => {
+          if (q.sysObj !== sg.sys) return;
+          const v = vOf(q), tt = (v.x - x1) / dx; if (tt <= 0.04 || tt >= 0.96) return;
+          const base = y1 + (y2 - y1) * tt, k3 = 3 * tt * (1 - tt), up = upOf(q), tip = tipOf(q);
+          if (!under) { const ob = Math.min(v.yHigh - 5, up && tip !== null ? tip : 1e9) - 3; hgt = Math.max(-42, Math.min(hgt, (ob - base) / k3)); }
+          else { const ob = Math.max(v.yLow + 5, up === false && tip !== null ? tip : -1e9) + 3; hgt = Math.min(42, Math.max(hgt, (ob - base) / k3)); }
+        });
+        const mx1 = x1 + dx * 0.25, mx2 = x1 + dx * 0.75;
+        const d = `M${f1(x1)} ${f1(y1)} C${f1(mx1)} ${f1(y1 + hgt)} ${f1(mx2)} ${f1(y2 + hgt)} ${f1(x2)} ${f1(y2)} C${f1(mx2)} ${f1(y2 + hgt * 0.75)} ${f1(mx1)} ${f1(y1 + hgt * 0.75)} ${f1(x1)} ${f1(y1)}Z`;
+        if (sel) pages[sg.page].parts.push(`<path d="${d}" fill="none" stroke="rgba(37,99,235,.28)" stroke-width="7" stroke-linejoin="round"/>`);
+        pages[sg.page].parts.push(`<path d="${d}" fill="${col}" stroke="${col}" stroke-width=".6"/>`);
+        const pts = [];
+        for (let k = 0; k <= 12; k++) { const t = k / 12, u = 1 - t; pts.push([u * u * u * x1 + 3 * u * u * t * mx1 + 3 * u * t * t * mx2 + t * t * t * x2, u * u * u * y1 + 3 * u * u * t * (y1 + hgt) + 3 * u * t * t * (y2 + hgt) + t * t * t * y2]); }
+        lay.slurs.push({ id: sl.id, page: sg.page, pts, seg: si0, nseg: segs.length });
+        if (ci === 0 && si0 === 0) ends.a = { page: sg.page, x: x1, y: y1 };
+        if (ci === 0 && si0 === segs.length - 1) ends.b = { page: sg.page, x: x2, y: y2 };
+      });
     });
     // 고른 이음줄: 양 끝 손잡이 (끌면 그 끝만 옮겨요 · 붙임줄은 통째로만)
     if (sel && !isTie) ['a', 'b'].forEach(k => { const e = ends[k]; if (e) pages[e.page].parts.push(`<circle cx="${f1(e.x)}" cy="${f1(e.y)}" r="${st.slurHandleR || 4}" fill="#fff" stroke="#2563eb" stroke-width="1.6"/>`); });
