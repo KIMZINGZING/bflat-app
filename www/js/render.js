@@ -416,7 +416,6 @@ function computeLayout(s, ctxs, opt) {
       for (let si = 1; si < nSt; si++) {
         const v = vov && vov.g && vov.g[si] != null ? vov.g[si] : vau && vau.g && vau.g[si] != null ? vau.g[si] : VSo.g[si];
         gaps[si] = v * L.SP + VSo.xb[si - 1];
-        if (needGap[si] > gaps[si] + 13.5) vwarn.push('g' + si);
       }
       vsysPx = (vov && vov.sys != null ? vov.sys : vau && vau.sys != null ? vau.sys : VSo.sys) * L.SP + VSo.xb[nSt - 1];
       belowLast = vsysPx - aboveUse;
@@ -449,6 +448,11 @@ function computeLayout(s, ctxs, opt) {
       }
       const take = Math.min(widen, Math.max(0, belowLast - (belowAuto - 14)));
       belowLast -= take; vsysPx -= take;
+      // 넘침(빨간 !): 여유(18 · 가사 14)는 빼고 실제 내용(윗보표 아래 내용 + 아랫보표 위 내용)이 사이보다 클 때만 = 정말 겹칠 때만
+      for (let si = 1; si < nSt; si++) {
+        const c = ext[si - 1].below + solH[si - 1] + (si === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[si - 1] ? lyrBlockH(LR, 1) : 0) + dynRowH[si - 1] + ext[si].above;
+        if (c > gaps[si] + 0.5) vwarn.push('g' + si);
+      }
     }
     const staffTops = [];
     let cy = y + aboveUse;
@@ -467,13 +471,12 @@ function computeLayout(s, ctxs, opt) {
       for (let si = 0; si < nSt; si++) staffTops[si] += dy;
     }
     const aboveNeed = above0 + 12 * tight, belowNeed = belowAuto + 14 * tight;
-    if (VSo) {
-      // 큰보표 사이는 자동 간격의 '빈칸 줄이기'(위 12 + 아래 14)까지는 겹치지 않아요
-      if (prevSys && prevSys.page === page.index) { if (prevSys.vneed.below + aboveNeed > prevSys.vsysPx + 27.5) prevSys.vwarn.push('sys'); }
-      else if (aboveNeed > aboveUse + 13.5) vwarn.push('top');
-    }
+    // 실제 내용 높이 (여유 빼고): 아래 = 여유 30 뺀 것 · 위 = 여유 40 뺀 것 + 코드 이름(오선 위 31)·빠르기·셈여림 글자 줄(54 / 코드 없으면 36)
+    const belowC = belowNeed - 30, aboveC = aboveNeed - 40 + (expRows ? (hasChords ? 54 : 36) : hasChords ? 31 : 0);
+    // 넘침(빨간 !) 맨 위: 실제 내용이 쪽 맨 위(제목 아래) 자리보다 클 때만 · 큰보표 사이는 쪽 채우기 뒤에 봐요
+    if (VSo && !(prevSys && prevSys.page === page.index) && aboveC > aboveUse + 0.5) vwarn.push('top');
     const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], lyrRH: LR.rh, lyrB: LR.b, solH, ext, slyrOn, overflow, dynBelow: dB, dynRowH, dynOff, hasChords, expRows, expRow: expR.row,
-      vmid, vgap: gaps, vsysPx, vwarn, vneed: { g: needGap, below: belowNeed, above: aboveNeed } };
+      vmid, vgap: gaps, vsysPx, vwarn, vneed: { g: needGap, below: belowNeed, above: aboveNeed }, vneedC: { below: belowC, above: aboveC } };
     sys.staffBottom = staffTops[nSt - 1] + 4 * L.SP;
     idxs.forEach((i, k) => {
       const g = Object.assign(gs[k], { sys, page: page.index, staffTop: staffTops[0], staffTops });
@@ -533,12 +536,10 @@ function computeLayout(s, ctxs, opt) {
       vsShift(lay, sy, acc); ss[k - 1].bottom = sy.top;
     });
   });
-  // 쪽 채우기로 큰보표 사이가 넓어지거나 좁아졌으면 그만큼 넘침(빨간 !)을 다시 봐요
-  if (fillOn && VSo) lay.systems.forEach((sy, k) => {
+  // 넘침(빨간 !) 큰보표 사이: 쪽 채우기까지 끝난 실제 사이에 윗줄 아래 내용 + 아랫줄 위 내용이 안 들어갈 때만 (정말 겹칠 때)
+  if (VSo) lay.systems.forEach((sy, k) => {
     const nx = lay.systems[k + 1];
-    if (!sy.vext || !nx || nx.page !== sy.page) return;
-    const over = sy.vneed.below + nx.vneed.above > sy.vsysPx + sy.vext + 27.5;
-    sy.vwarn = sy.vwarn.filter(w => w !== 'sys'); if (over) sy.vwarn.push('sys');
+    if (nx && nx.page === sy.page && sy.vneedC.below + nx.vneedC.above > nx.staffTop - sy.staffBottom + 0.5) sy.vwarn.push('sys');
   });
   page.h = Math.max(MAXH, y + BOTM);
   lay.tied = tied;
