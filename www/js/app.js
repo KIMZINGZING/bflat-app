@@ -7044,11 +7044,11 @@ function vsPages() { return App.lay ? App.lay.pages.length : 0; }
 function vsLopt() { return { noMr: App.mode === 'measure', lyrAll: App.mode === 'lyric', slyrAll: App.mode === 'lyric' ? App.lyrStaff : 0 }; }
 /** 간격 v 로 그려 보면 쪽마다 몇 줄씩 (악보는 그대로 둬요) */
 function vsTryPages(s, v) {
-  const keepV = s.vspace, keepL = s.lines.slice();
+  const keepV = s.vspace, keepL = s.lines.slice(), keepA = s.linesAuto;
   s.vspace = v;
   let r = [];
   try { const o = vsLopt(); r = layoutScore(s, computeContexts(s), o, !o.noMr && !o.lyrAll, true).pages.map(p => p.systems.length); }
-  finally { s.vspace = keepV; s.lines = keepL; }
+  finally { s.vspace = keepV; s.lines = keepL; vsKeepAuto(s, keepA); }
   return r;
 }
 /** 쪽 채우기 켜기·끄기 (간격 고정은 건드리지 않아요) */
@@ -7064,11 +7064,13 @@ function vsKeepFill(s) {
 function vsPerPage() { return App.lay ? App.lay.pages.map(p => p.systems.length) : []; }
 /** 간격 v 로 그려 본 모양 (악보는 그대로 둬요) */
 function vsTryLay(s, v) {
-  const keepV = s.vspace, keepL = s.lines.slice();
+  const keepV = s.vspace, keepL = s.lines.slice(), keepA = s.linesAuto;
   s.vspace = v;
   try { const o = vsLopt(); return layoutScore(s, computeContexts(s), o, !o.noMr && !o.lyrAll, true); }
-  finally { s.vspace = keepV; s.lines = keepL; }
+  finally { s.vspace = keepV; s.lines = keepL; vsKeepAuto(s, keepA); }
 }
+/** 시험으로 그려 본 뒤 자동 나눔 기억(linesAuto)도 그대로 되돌려요 */
+function vsKeepAuto(s, a) { if (a === undefined) delete s.linesAuto; else s.linesAuto = a; }
 const vsWarnN = lay => lay.systems.reduce((a, sy) => a + (sy.vwarn || []).length, 0);
 /**
  * 전체 폭 자동 설정의 쪽 나눔 후보 (줄 나눔은 그대로): 줄마다 실제 높이를 재서
@@ -7176,12 +7178,78 @@ function vsRaiseWarn(s, v0) {
   const lay = vsTryLay(s, v);
   return { v, lay };
 }
+/**
+ * 예전 버전이 잘못 나눈 줄 되돌리기 (글꼴이 늦게 올라와 가사 폭을 넓게 재서 5마디 줄을 3+2로 쪼갠 것 등)
+ *  이어진 줄들이 자동 나누기 모양(고르게 · 앞줄이 더 길게)이고, 합친 마디 수가 이 곡의 보통 줄 길이와 같고,
+ *  합쳐도 한 줄에 들어갈 때만 한 줄로 → { lines, n: 합친 곳 수 } · 없으면 null
+ */
+function vsMergeSplits(s, o) {
+  if (!fontsReady()) return null;
+  const L0 = s.lines, srt = L0.slice().sort((a, b) => a - b), med = srt[Math.floor(srt.length / 2)];
+  if (!(med >= 2)) return null;
+  const out = [], src = [];
+  for (let i = 0; i < L0.length;) {
+    let k = Math.min(med, L0.length - i);
+    for (; k >= 2; k--) {
+      const run = L0.slice(i, i + k), even = Array.from({ length: k }, (_, q) => Math.floor(med / k) + (q < med % k ? 1 : 0));
+      if (run.join() === even.join()) break;
+    }
+    if (k >= 2) { out.push(med); src.push(L0.slice(i, i + k)); i += k; }
+    else { out.push(L0[i]); src.push(null); i++; }
+  }
+  if (!src.some(Boolean)) return null;
+  const keep = s.lines;
+  try {
+    s.lines = out;
+    const lay = computeLayout(s, computeContexts(s), o || vsLopt());
+    const bad = new Set(lay.systems.filter(sy => mustSplit(sy, s)).map(sy => sy.li));
+    const lines = [];
+    let n = 0;
+    out.forEach((c, li) => { if (src[li] && bad.has(li)) lines.push(...src[li]); else { lines.push(c); if (src[li]) n++; } });
+    return n ? { lines, n } : null;
+  } finally { s.lines = keep; }
+}
+/**
+ * 가장 촘촘한 간격 (간격 고정일 때): 쪽 맨 위 · 보표 사이를 실제 내용이 겹치지 않는 데까지만 (넘침 빨간 ! 기준)
+ *  · 지금 값보다 넓게는 안 해요 · 큰보표 사이는 쪽 채우기가 맞춰요 → 쪽 수를 지키려고 줄일 때의 끝
+ */
+function vsCompact(s, base) {
+  if (!base || !base.on) return null;
+  const keep = s.vspace, SP = L.SP, n = staffCount(s), scale = (App.lay && App.lay.scale) || 1;
+  let lay;
+  try { s.vspace = Object.assign({}, base, { fill: false }); delete s.vspace.pp; delete s.vspace.pt; lay = computeLayout(s, computeContexts(s), Object.assign(vsLopt(), { scale })); }
+  finally { s.vspace = keep; }
+  if (!lay.vs || !lay.systems.length) return null;
+  const xb = lay.vs.xb, C = JSON.parse(JSON.stringify(base));
+  C.ln = C.ln || {}; C.lnA = C.lnA || {};
+  let topN = 0;
+  lay.systems.forEach(sy => {
+    topN = Math.max(topN, sy.vneedC.above);
+    for (let si = 1; si < n; si++) {
+      const c = sy.vneedC.g && sy.vneedC.g[si];
+      if (c == null) continue;
+      const need = vsLineClamp(Math.ceil((c - xb[si - 1]) / SP * 2) / 2, xb[si - 1]);
+      if (need < vsValOf(base, sy.vmid, si)) vsSetVal(C, sy.vmid, si, need);
+    }
+  });
+  C.top = Math.min(base.top, vsClamp(Math.ceil(topN / SP * 2) / 2));
+  return C;
+}
+/** a(지금 값) → b(가장 촘촘) 사이 al 만큼 (0 = a · 1 = b) · 맨 위와 줄마다 보표 사이 */
+function vsBlend(s, a, b, al) {
+  const v = JSON.parse(JSON.stringify(a)), n = staffCount(s), r1 = x => Math.round(x * 10) / 10;
+  v.ln = v.ln || {}; v.lnA = v.lnA || {};
+  v.top = r1(a.top + (b.top - a.top) * al);
+  const ids = new Set(Object.keys(b.ln || {}).concat(Object.keys(b.lnA || {})));
+  ids.forEach(id => { for (let si = 1; si < n; si++) { const x = vsValOf(a, id, si), y = vsValOf(b, id, si); if (x != null && y != null && x !== y) vsSetVal(v, id, si, r1(x + (y - x) * al)); } });
+  return v;
+}
 /** 전체 폭 자동 설정: how = 'fit' 내용에 딱 맞게 · 'tpl' 템플릿 기본값 · 'user' 내 기본값 */
 function vsAuto(how) {
   const s = S(), p0 = vsPages();
   if (how === 'user' && !vsUserAll()[vsKind(s)]) { toast(LG('저장한 내 기본값이 없어요 · [💾 내 기본값으로 저장]을 먼저 눌러요', 'No saved defaults yet · press [💾 Save as my defaults] first', '保存した既定値がありません')); return; }
   // 모든 자동 설정은 쪽마다 맨 위 ~ 맨 아래 빈 곳 없이 (fill) · 기본값으로 되돌릴 때는 '그 줄만' 값도 지워요
-  let nv = Object.assign(how === 'tpl' ? vsTemplate(s) : vsNewFor(s), { fill: true, ln: {}, lnA: {} }), note = '';
+  let nv = Object.assign(how === 'tpl' ? vsTemplate(s) : vsNewFor(s), { fill: true, ln: {}, lnA: {} }), note = '', mg = null, squeezed = false;
   if (how === 'even') {
     // 전체 폭 자동 설정: 지금 그려진 쪽마다 줄 수는 그대로 → 맨 위 ~ 맨 아래 빈 곳 없이 큰보표 사이를 같게
     //  ① 지금 간격 그대로 + 쪽 채우기 ② 내용에 맞는 같은 간격 ③ 줄마다 필요한 만큼 — 쪽마다 줄 수가 지금과 같은 첫 번째
@@ -7191,20 +7259,41 @@ function vsAuto(how) {
     //  · 들어가는 가장 적은 쪽 수 · 빈칸 줄이기(pt)는 필요한 만큼만 · 고정 간격의 넘침(빨간 !)은 그 자리만 벌리고, 모자라면 큰보표 사이를 줄여요
     //  · 쪽은 절대 늘리지 않아요 · 큰보표 사이는 쪽마다 같게 (손으로 끈 큰보표 사이 값도 고르게 맞춰요)
     //  · 넘침(빨간 !) 자리는 그 쪽에 남는 자리만큼만 벌려요
-    const cur = vsPerPage();
-    const base = JSON.parse(JSON.stringify(vsKeepFill(s))); delete base.pp; delete base.pt;
-    Object.values(base.ln || {}).forEach(o => { delete o.sys; });
-    const plans = vsPagePlans(s, base).filter(p => p.pp.length <= cur.length);
-    if (!plans.some(p => p.pp.join() === cur.join())) plans.push({ pp: cur, t: App.lay.tight || 0 });
-    let pick = null;
-    for (const pl of plans.slice(0, 6)) {
-      const r = vsRaiseFit(s, Object.assign({}, base, { pp: pl.pp, pt: pl.t }));
-      if (!r.lay.pin || vsOverPx(r.lay) > 1) continue;
-      const w = vsWarnN(r.lay);
-      if (!pick || w < pick.w) pick = { v: r.v, w };
-      if (!w) break;
-    }
-    nv = pick ? pick.v : Object.assign({}, base, { pp: cur, pt: App.lay.tight || 0 });
+    //  · 예전 버전이 잘못 나눈 줄(가사 폭을 잘못 재서 5마디 → 3+2)은 먼저 한 줄로 되돌려요 (그 줄 수로 쪽을 나눠요)
+    mg = vsMergeSplits(s);
+    const keepL = s.lines;
+    try {
+      if (mg) s.lines = mg.lines;
+      const base = JSON.parse(JSON.stringify(vsKeepFill(s))); delete base.pp; delete base.pt;
+      Object.values(base.ln || {}).forEach(o => { delete o.sys; });
+      let cur = vsPerPage(), curT = App.lay.tight || 0;
+      if (mg) { const l = vsTryLay(s, base); cur = l.pages.map(p => p.systems.length); curT = l.tight || 0; }
+      let plans = vsPagePlans(s, base).filter(p => p.pp.length <= cur.length), vb = base;
+      // 지금 간격(맨 위·보표 사이)으로는 쪽이 더 필요하면: 그 간격을 내용이 겹치지 않는 데까지 '필요한 만큼만' 줄여서
+      //  더 적은 쪽(예: 3줄씩 5쪽)에 넣어요 — 큰보표 사이만 줄여서는 안 들어갈 때 (맨 위 간격을 넓혀 둔 악보 등)
+      const C = vsCompact(s, base);
+      if (C) {
+        const minB = plans.length ? plans[0].pp.length : cur.length;
+        for (const pl of vsPagePlans(s, C).filter(p => p.pp.length < minB).slice(0, 3)) {
+          const okAt = al => { const l = vsTryLay(s, Object.assign(vsBlend(s, base, C, al), { pp: pl.pp, pt: pl.t })); return l.pin && vsOverPx(l) <= 1; };
+          if (!okAt(1)) continue;
+          let lo = 0, hi = 1;
+          for (let it = 0; it < 7; it++) { const mid = (lo + hi) / 2; if (okAt(mid)) hi = mid; else lo = mid; }
+          vb = vsBlend(s, base, C, hi); plans = [pl]; squeezed = true;
+          break;
+        }
+      }
+      if (!plans.some(p => p.pp.join() === cur.join()) && !squeezed) plans.push({ pp: cur, t: curT });
+      let pick = null;
+      for (const pl of plans.slice(0, 6)) {
+        const r = vsRaiseFit(s, Object.assign({}, vb, { pp: pl.pp, pt: pl.t }));
+        if (!r.lay.pin || vsOverPx(r.lay) > 1) continue;
+        const w = vsWarnN(r.lay);
+        if (!pick || w < pick.w) pick = { v: r.v, w };
+        if (!w) break;
+      }
+      nv = pick ? pick.v : Object.assign({}, base, { pp: cur, pt: curT });
+    } finally { s.lines = keepL; }
   } else if (how === 'fit') {
     // 내용에 딱 맞게: ① 모든 줄 같은 간격(촘촘) ② 줄마다 필요한 만큼만(더 촘촘) — 쪽 수가 줄면 그중 덜 촘촘한 쪽
     //  쪽 수가 안 줄면 → 쪽마다 줄 수는 지금 그대로 두고 맨 위 ~ 맨 아래 간격만 고르게
@@ -7221,9 +7310,11 @@ function vsAuto(how) {
       }
     }
   }
-  commit(() => { s.vspace = nv; });
+  commit(() => { s.vspace = nv; if (mg) { s.lines = mg.lines.slice(); delete s.linesAuto; } });
   const p1 = vsPages();
   if (how === 'even' && App.lay && vsWarnN(App.lay)) { const w = vsWarnN(App.lay); note = LG(`쪽 안에 자리가 모자라 ❗ ${w}곳은 그대로예요 · 쪽은 늘리지 않았어요`, `${w} tight spot(s) left (no page added)`, `余地がなく ❗ ${w}か所はそのまま`); }
+  if (squeezed) note = (note ? note + ' · ' : '') + LG('쪽 수를 지키려고 맨 위·보표 사이를 겹치지 않는 만큼만 줄였어요', 'top/staff gaps reduced (no overlaps) to keep fewer pages', 'ページ数を保つため上・段間を少し詰めました');
+  if (mg) note = (note ? note + ' · ' : '') + LG(`잘못 나뉘었던 줄 ${mg.n}곳을 다시 한 줄로 합쳤어요`, `re-joined ${mg.n} wrongly split line(s)`, `誤って分かれた段 ${mg.n}か所を元に戻しました`);
   const what = how === 'even' ? LG('쪽 늘리지 않고 · 쪽마다 줄 수 고르게 · 위·아래 같은 간격', 'no extra pages · lines spread evenly · even gaps', 'ページを増やさず · 段数を均等に · 均等な間隔') : how === 'fit' ? LG('내용에 딱 맞게', 'Fit to content', '内容にぴったり') : how === 'tpl' ? LG('템플릿 기본값', 'Template defaults', 'テンプレート既定値') : LG('내 기본값', 'My defaults', 'マイ既定値');
   toast(`🪄 ${LG('전체 폭 자동 설정', 'Auto spacing', '全体の間隔を自動設定')}: ${what} · ${p0 !== p1 ? LG(`${p0}쪽 → ${p1}쪽`, `${p0} → ${p1} pages`, `${p0} → ${p1}ページ`) : LG(`${p1}쪽 그대로`, `still ${p1} pages`, `${p1}ページのまま`)}${note ? ' (' + note + ')' : ''} · Ctrl+Z = ${LG('되돌리기', 'undo', '元に戻す')}`, 5200);
   if ($('#vsDlg')) vsDialogFill($('#vsDlg').closest('.modal'));
