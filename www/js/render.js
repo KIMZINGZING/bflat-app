@@ -318,10 +318,14 @@ function computeLayout(s, ctxs, opt) {
     }
     const hasForm = idxs.some(i => s.measures[i].form);
     const hpSt = hpStaves(s, idxs);   // 이 줄에 걸친 크레셴도·데크레셴도 (오선 번호 → true)
-    const expR = expRowsOf(s, idxs, gs);   // 맨 윗줄 위 빠르기·셈여림 글자: 겹치면 한 줄 더 위로 (줄 수 · 음표마다 몇째 줄)
+    // 셈여림을 오선 아래에 쓰는 오선 (기악 · 피아노 위 보표) — 표기법
+    const dB = clefs.map((_, si) => dynBelowSt(s, si));
+    const expR = expRowsOf(s, idxs, gs, dB[0]);   // 맨 윗줄 위 빠르기·셈여림 글자: 겹치면 한 줄 더 위로 (줄 수 · 음표마다 몇째 줄)
     const hasChords = m0HasChords(s, idxs), hasVolta = idxs.some(i => s.measures[i].volta);
-    const expRows = Math.max(expR.rows, hpSt[0] ? 1 : 0);
-    const hasRow2 = !!hpSt[0] || idxs.some(i => { const m = s.measures[i]; return m.volta || (m.marks && m.marks.length) || m.notes.some(n => n.dyn || n.text); });
+    const expRows = Math.max(expR.rows, hpSt[0] && !dB[0] ? 1 : 0);
+    const hasRow2 = (!!hpSt[0] && !dB[0]) || idxs.some(i => { const m = s.measures[i]; return m.volta || (m.marks && m.marks.length) || m.notes.some(n => (n.dyn && !dB[0]) || n.text); });
+    // 이 줄에서 오선 아래에 셈여림·크레셴도를 쓰는 오선 (줄 높이는 ext·계이름을 안 뒤에 정해요)
+    const dynHas = clefs.map((_, si) => dB[si] && !!(hpSt[si] || idxs.some(i => SNr(s.measures[i], si).concat(OVr(s.measures[i], si)).some(n => n.dyn))));
     const ext = clefs.map((clef, si) => {
       let lo = 0, hi = 8;
       idxs.forEach(i => SNr(s.measures[i], si).forEach(n => notePitches(n).forEach(p => {
@@ -329,26 +333,31 @@ function computeLayout(s, ctxs, opt) {
         // ♯·♮ 은 머리보다 아래로 더 내려와요 (아래 계이름·가사에 닿지 않게)
         if (!n.rest && p.a >= 0 && p.a !== keyAlter(ctxKey(ctxs[i], si), mod(p.d, 7))) lo = Math.min(lo, q - 1.75);
       })));
-      // 화음 성부(아래 기둥)의 기둥 끝까지 아래 공간 확보
-      idxs.forEach(i => OVr(s.measures[i], si).forEach(n => { if (n.rest || !n.p || n.dur === 'w') return; const q = Math.min(...notePitches(n).map(p => posOf(p, clef))); lo = Math.min(lo, q - 7); }));
-      let above = Math.max(0, (hi - 11) * L.SP / 2);
+      // 아래 성부(아래 기둥)의 기둥 끝까지 아래 공간 확보 · 화음 성부가 위 성부면 멜로디 기둥이 아래로
+      idxs.forEach(i => {
+        const m = s.measures[i], VL = voiceLayout(m, si, clef, ctxs[i]);
+        (VL.two && VL.ovUp ? SNr(m, si) : OVr(m, si)).forEach(n => { if (n.rest || !n.p || n.dur === 'w') return; const q = Math.min(...notePitches(n).map(p => posOf(p, clef))); lo = Math.min(lo, q - 7); });
+      });
+      let above = Math.max(0, (hi - 11) * L.SP / 2), dynLift = 0;
       if (si > 0) {
         // 둘째 줄부터: 위로 뻗은 기둥·빔·머리 위 꾸밈(스타카토 등)까지 — 윗줄 가사·계이름과 겹치지 않게
         let tp = 8;
         idxs.forEach(i => { tp = Math.max(tp, staffTopPos(s.measures[i], si, clef, ctxs[i])); });
         above = Math.max(above, (tp - 8) * L.SP / 2 - 6);
+        // 오선 위 셈여림(글자 아래 끝 = 오선 위 21)이 위로 뻗은 기둥·빔 끝에 닿으면 그만큼 올려요
+        dynLift = Math.max(0, (tp - 8) * L.SP / 2 - 19);
         // 이 줄 음표에 붙은 셈여림·글자(오선 위에 써요)
         //  (윗줄 아래 기둥·빔 끝은 below 보다 9 더 내려와요 → 그만큼 더 띄워서 셈여림이 윗줄 빔에 닿지 않게)
-        if (hpSt[si] || idxs.some(i => SNr(s.measures[i], si).some(n => n.dyn || n.text))) {
+        if ((hpSt[si] && !dB[si]) || idxs.some(i => SNr(s.measures[i], si).some(n => (n.dyn && !dB[si]) || n.text))) {
           // 셈여림 위 끝(오선 위 38) ≥ 윗줄 기둥·빔 아래 끝 + 2 가 되게: 윗줄 기둥이 오선 밑으로 내려간 만큼(9까지는 below 에 안 잡혀요)
           const depth = Math.max(0, -stemLowPos(s, idxs, si - 1, clefs[si - 1], ctxs) * L.SP / 2);
-          above = Math.max(above, 24 + (depth > 0 ? Math.min(depth, 9) + 2 : 0));
+          above = Math.max(above, 24 + dynLift + (depth > 0 ? Math.min(depth, 9) + 2 : 0));
         }
       }
       // 아래 덧줄 음: 머리 아래 끝까지 (가사·계이름이 머리에 닿지 않게)
       // 아래로 내린 기둥·빔 끝도 (높은 음이 많으면 기둥이 아래로 가요 — 조옮김으로 음이 올라갔을 때)
       const lowPos = stemLowPos(s, idxs, si, clef, ctxs);
-      return { above, below: Math.max(0, (-lo - 1) * L.SP / 2, -lowPos * L.SP / 2 - 9), lowPos };
+      return { above, below: Math.max(0, (-lo - 1) * L.SP / 2, -lowPos * L.SP / 2 - 9), lowPos, dynLift };
     });
     // 위로 뻗은 기둥 끝이 코드 이름과 겹치지 않게: 첫 줄에서 가장 높이 올라가는 기둥
     // (음표 머리·위로 뻗은 기둥·빔·머리 위 꾸밈까지 — 그리는 규칙과 똑같이 기둥 방향을 정해서)
@@ -373,18 +382,25 @@ function computeLayout(s, ctxs, opt) {
       const stemExtra = Math.max(0, -ext[si].lowPos * L.SP / 2 - ext[si].below);
       return Math.min(6, rows) * 14 + 10 + stemExtra;
     });
+    // 오선 아래 셈여림 줄: 오선 밑 내용(머리·아래 기둥·빔 끝 · 계이름) 아래 · 줄 높이 26
+    //  dynOff = 오선 아래 끝에서 셈여림 글자 밑줄(baseline)까지 · dynRowH = 그 때문에 더 필요한 높이
+    const dynOff = clefs.map((_, si) => {
+      const e = ext[si], content = solH[si] ? e.below + solH[si] : Math.max(e.below, -e.lowPos * L.SP / 2);
+      return content + 17;
+    });
+    const dynRowH = clefs.map((_, si) => dynHas[si] ? dynOff[si] - 17 - ext[si].below - solH[si] + 26 : 0);
     // 아래 성부 가사 줄 (합창 주고받기): 이 줄(시스템)에 쓴 마디가 있는 오선만 · 가사 모드에서 그 오선을 고르면 모든 줄에 칸
     const slyrOn = clefs.map((_, si) => si > 0 && (idxs.some(i => slyrOf(s.measures[i], si).trim()) || !!(opt && opt.slyrAll === si)));
     // 자동(내용 따라) 간격 — 고정이 아니면 이걸로 그리고, 고정이면 '넘침' 검사 · '내용에 딱 맞게'에 써요
     const autoGap = [0], needGap = [0];
     for (let si = 1; si < nSt; si++) {
-      const prevBelow = ext[si - 1].below + solH[si - 1] + (si === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[si - 1] ? lyrBlockH(LR, 1) : 0);
+      const prevBelow = ext[si - 1].below + solH[si - 1] + (si === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[si - 1] ? lyrBlockH(LR, 1) : 0) + dynRowH[si - 1];
       const sameGrp = s.staves[si].grp && s.staves[si].grp === s.staves[si - 1].grp;
       const need = 18 + prevBelow + ext[si].above + ((si === 1 && verses.length) || slyrOn[si - 1] ? 14 : 0);
       autoGap.push(Math.max((sameGrp ? 46 : 40) - 6 * tight, need - 6 * tight));
       needGap.push(Math.max(sameGrp ? 46 : 40, need));
     }
-    const belowAuto = 30 - 14 * tight + ext[nSt - 1].below + solH[nSt - 1] + (nSt === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[nSt - 1] ? lyrBlockH(LR, 1) : 0);
+    const belowAuto = 30 - 14 * tight + ext[nSt - 1].below + solH[nSt - 1] + (nSt === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[nSt - 1] ? lyrBlockH(LR, 1) : 0) + dynRowH[nSt - 1];
     // 줄마다 값: 손으로 정한 '그 줄만'(ln) → '내용에 딱 맞게'가 줄마다 정한 값(lnA) → 모든 쪽 같은 값
     const vmid = s.measures[first].id, vov = VSo && VSo.ln[vmid], vau = VSo && VSo.lnA[vmid];
     const gaps = autoGap.slice(), vwarn = [];
@@ -398,6 +414,12 @@ function computeLayout(s, ctxs, opt) {
       }
       vsysPx = (vov && vov.sys != null ? vov.sys : vau && vau.sys != null ? vau.sys : VSo.sys) * L.SP + VSo.xb[nSt - 1];
       belowLast = vsysPx - aboveUse;
+      // 간격을 고정해서 오선 아래 셈여림 줄이 들어갈 자리가 모자라면 예전처럼 오선 위에 써요 (겹치지 않게)
+      for (let si = 0; si < nSt; si++) {
+        if (!dynHas[si]) continue;
+        const room = si < nSt - 1 ? gaps[si + 1] - (needGap[si + 1] - dynRowH[si]) : belowLast - (belowAuto - dynRowH[si]);
+        if (room < dynRowH[si] - 4) { dB[si] = false; dynHas[si] = false; dynRowH[si] = 0; }
+      }
     }
     const staffTops = [];
     let cy = y + aboveUse;
@@ -421,7 +443,7 @@ function computeLayout(s, ctxs, opt) {
       if (prevSys && prevSys.page === page.index) { if (prevSys.vneed.below + aboveNeed > prevSys.vsysPx + 27.5) prevSys.vwarn.push('sys'); }
       else if (aboveNeed > aboveUse + 13.5) vwarn.push('top');
     }
-    const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], lyrRH: LR.rh, lyrB: LR.b, solH, ext, slyrOn, overflow, hasChords, expRows, expRow: expR.row,
+    const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], lyrRH: LR.rh, lyrB: LR.b, solH, ext, slyrOn, overflow, dynBelow: dB, dynRowH, dynOff, hasChords, expRows, expRow: expR.row,
       vmid, vgap: gaps, vsysPx, vwarn, vneed: { g: needGap, below: belowNeed, above: aboveNeed } };
     sys.staffBottom = staffTops[nSt - 1] + 4 * L.SP;
     idxs.forEach((i, k) => {
@@ -478,18 +500,35 @@ function computeLayout(s, ctxs, opt) {
 function measureSegs(s, c, m, nSt, tied, verses) {
   const startsSt = [];
   const evs = [];   // 모든 줄의 음표: {t, d, min, ph}
+  const flagCons = [];   // 위 기둥 꼬리 달린 음표 {si, t} → 같은 오선 다음 음표까지 거리
   for (let si = 0; si < nSt; si++) {
     const arr = SNr(m, si), st = [];
     let t = 0;
     // 임시표 개수: 그릴 때와 똑같이 — 마디 안에서 앞 음의 임시표를 기억해요
     //  (앞에 ♭이 나온 뒤의 제자리표 ♮ 처럼 조표와 같아도 붙는 임시표 자리까지)
-    const accSt = {}, kk = ctxKey(c, si);
-    const accCount = n => {
-      if (n.rest || !n.p || (tied && tied.into && tied.into.has(n.id))) return 0;
-      let k = 0;
-      notePitches(n).forEach(p => { const exp = (p.d in accSt) ? accSt[p.d] : keyAlter(kk, mod(p.d, 7)); if (p.a !== exp) { k++; accSt[p.d] = p.a; } });
-      return k;
+    //  (두 성부를 시간 순서로 · 친절 임시표 · 줄 첫머리 붙임줄 음까지 — accPlan, 줄 첫머리 여부는 아직 몰라서 자리는 잡아 둬요)
+    const mi0 = s.measures.indexOf(m);
+    const plan = mi0 >= 0 ? accPlan(s, mi0, si, c, tied, true) : new Map();
+    const accCount = n => (plan.get(n.id) || []).filter(Boolean).length;
+    // 빔 없이 꼬리(깃발)가 달린 위 기둥 8·16분음표: 꼬리가 기둥 오른쪽으로 약 10 뻗어요
+    //  → 같은 오선의 다음 음표(머리·아래 기둥·임시표)가 꼬리 밑으로 파고들지 않게 그 사이 거리를 확보 (flagCons)
+    const clef = staffClef(s, si), VL = voiceLayout(m, si, clef, c);
+    const flagUp = (list, ts, isOv) => {
+      const beamed = new Set();
+      beamGroupsOf(list.map((n, k) => ({ n, t: ts[k] })), c).forEach(gr => gr.forEach(it => beamed.add(it.n)));
+      list.forEach((n, k) => {
+        if (n.rest || !n.p || n.ph || !(n.dur === 'e' || n.dur === 's') || beamed.has(n)) return;
+        const ps = notePitches(n).map(p => posOf(p, clef));
+        const up = VL.two ? (isOv ? VL.ovUp : !VL.ovUp) : stemUpFor(ps);
+        // 꼬리 높이: 기둥 끝(가장 높은 머리 + 3.5칸, 가운데 줄까지는 늘림)에서 아래로 8분 18px(4칸 단위) · 16분은 7px 더
+        const fhi = Math.max(Math.max(...ps) + 7, 4), flo = fhi - (n.dur === 's' ? 5.6 : 4);
+        if (up) flagCons.push({ si, t: ts[k], flo, fhi });
+      });
     };
+    const ts0 = []; { let tt = 0; arr.forEach(n => { ts0.push(tt); tt += noteTicks(n, c.cap); }); }
+    flagUp(arr, ts0, false);
+    const ovArr = OVr(m, si).slice().sort((a, b) => (a.t || 0) - (b.t || 0));
+    flagUp(ovArr, ovArr.map(n => n.t || 0), true);
     arr.forEach((n, ni) => {
       st.push(t); const d = noteTicks(n, c.cap);
       // 임시표 자리 (대략): 붙는 임시표 개수만큼 왼쪽에 공간
@@ -589,6 +628,21 @@ function measureSegs(s, c, m, nSt, tied, verses) {
   // 글자는 음표 x보다 3 왼쪽에서 시작해요 (앞 마디 끝 코드와 닿지 않게 왼쪽도 3)
   const chRow = (m.chords || []).map(ch => ({ t: ch.t, l: 3, r: textW(prettyChord(ch.name), 16, true) - 3 }));
   rowCons(chRow, 8);
+  // 꼬리(위 기둥 깃발) ↔ 같은 오선 다음 음표: 꼬리 오른쪽 끝(머리 x + 15) + 틈 2 + 다음 머리 왼쪽(5.6) + 그 음의 임시표 자리
+  //  다음 음표가 꼬리 높이까지 올라올 때만 (머리·임시표 · 아래 기둥이면 기둥까지) — 낮은 음이면 꼬리 밑으로 지나가서 괜찮아요
+  flagCons.forEach(({ si, t, flo, fhi }) => {
+    const nexts = evs.filter(e => e.si === si && e.t > t);
+    if (!nexts.length) return;
+    const tn = Math.min(...nexts.map(e => e.t));
+    const clef = staffClef(s, si), VLn = voiceLayout(m, si, clef, c);
+    const hit = nexts.filter(e => e.t === tn && !e.n.rest && e.n.p).some(e => {
+      const ps = notePitches(e.n).map(p => posOf(p, clef)), lo = Math.min(...ps), hi = Math.max(...ps);
+      const down = VLn.two ? (e.ov ? !VLn.ovUp : VLn.ovUp) : !stemUpFor(ps);
+      // 머리 높이 ±1 (반 칸 = 4.5px · 머리 반 높이 3.9) · 임시표가 붙으면 위로 더(♭은 머리보다 높이 올라가요)
+      return (down && e.n.dur !== 'w' ? lo - 7 : lo - 1) < fhi && hi + (e.accW ? 2.5 : 1) > flo;
+    });
+    if (hit) cons.push([t, tn, 15.1 + 2 + 5.6 + Math.max(0, ...nexts.filter(e => e.t === tn).map(e => e.accW || 0))]);
+  });
   cons.forEach(([a, b, need]) => {
     const inSp = segs.filter(sg => sg.ta >= a && sg.tb <= b);
     if (!inSp.length) {
@@ -614,15 +668,17 @@ function measureSegs(s, c, m, nSt, tied, verses) {
 function stemLowPos(s, idxs, si, clef, ctxs) {
   let lowPos = 0;
   idxs.forEach(i => {
-    const m = s.measures[i], twoV = OVr(m, si).length > 0;
+    const m = s.measures[i];
+    // 두 성부 판단 (박자 정보가 없으면 예전처럼: 화음 성부 = 아래)
+    const VL = ctxs && ctxs[i] ? voiceLayout(m, si, clef, ctxs[i]) : { two: OVr(m, si).length > 0, ovUp: false };
     if (ctxs && ctxs[i]) lowPos = Math.min(lowPos, staffExtPos(m, si, clef, ctxs[i]).low);   // 빔 묶음 (아래 기둥)
     const look = (n, isOv) => {
       if (n.rest || !n.p || n.dur === 'w' || n.ph) return;
-      const ps = notePitches(n).map(p => posOf(p, clef)), lo = Math.min(...ps), hi = Math.max(...ps);
-      const down = isOv || (!twoV && (lo + hi) / 2 >= 4);
-      // 기둥이 위로 가면 스타카토 같은 꾸밈은 머리 아래에 붙어요 → 그 밑까지 자리 확보
-      const arts = artMarks(n).filter(a => a !== 'fermata').length;
-      const artPos =!down && arts ? lo - 1 - (11 + (arts - 1) * 8 + 4) / (L.SP / 2) : 0;
+      const ps = notePitches(n).map(p => posOf(p, clef)), lo = Math.min(...ps);
+      const down = VL.two ? (isOv ? !VL.ovUp : VL.ovUp) : !stemUpFor(ps);
+      // 머리 아래(또는 아래 성부 기둥 끝 너머)에 붙는 꾸밈 → 그 밑까지 자리 확보 (그릴 때와 같은 artPlace)
+      const below = artPlace(artMarks(n), lo, Math.max(...ps), !down, !!VL.two).filter(q => q.p < lo);
+      const artPos = below.length ? Math.min(...below.map(q => q.p)) - 1 : 0;
       lowPos = Math.min(lowPos, down ? lo - 7 - (n.dur === 's' ? 2 : 0) : lo - 1, artPos);
     };
     SNr(m, si).forEach(n => look(n, false));
@@ -630,51 +686,216 @@ function stemLowPos(s, idxs, si, clef, ctxs) {
   });
   return lowPos;
 }
-/** 한 마디 한 줄에서 가장 높이 올라가는 자리(오선 위치 단위): 머리 · 위 기둥 끝 · 빔 · 머리 위 꾸밈 */
-function staffTopPos(m, si, clef, c) { return staffExtPos(m, si, clef, c).top; }
-/** 같은 규칙으로 위·아래 끝: top = 가장 높은 자리 · low = 아래로 뻗은 기둥·빔이 가장 낮게 내려가는 자리 */
-function staffExtPos(m, si, clef, c) {
-  const twoV = OVr(m, si).length > 0;
-  const groupLen = isCompound(c) ? 72 : 48;
-  const items = [];
-  let t = 0;
-  SNr(m, si).forEach(n => { items.push({ n, t }); t += noteTicks(n, c.cap); });
-  // 빔 묶음 (drawStaffNotes 와 같은 규칙)
+/**
+ * 기둥 방향 (표기법): 가운데 줄(pos 4)에서 가장 멀리 떨어진 음이 정해요
+ *  · 아래 끝 음이 더 멀면 위 기둥 · 위 끝 음이 더 멀면 아래 기둥
+ *  · 거리가 같으면 다수결 (가운데 줄 위 음이 많으면 아래, 아래 음이 많으면 위) · 그래도 같으면 아래 (가운데 줄 음 = 아래)
+ *  화음 한 개(머리 여러 개)와 빔 묶음 전체(묶음의 모든 머리)에 똑같이 써요
+ */
+function stemUpFor(posList) {
+  if (!posList.length) return false;
+  const hi = Math.max(...posList), lo = Math.min(...posList);
+  const dUp = hi - 4, dDn = 4 - lo;
+  if (dDn !== dUp) return dDn > dUp;
+  const above = posList.filter(p => p > 4).length, below = posList.filter(p => p < 4).length;
+  return below > above;
+}
+/** 빔 묶음의 박 단위 (틱): 홑박자 4분 · 겹박자 점4분 · 2/2·3/2 = 2분 · 3/8 = 마디 전체 */
+function beamUnit(c) {
+  if (isCompound(c)) return 72;
+  if (c.den === 2) return 96;
+  if (c.den === 8 && c.num === 3) return 72;
+  return 48;
+}
+/**
+ * 빔 묶음 (표기법 · 한 성부): list = [{n, t}] 시간 순 → 묶음 배열 [[item…]…] (2개 이상만)
+ *  · 박 단위로 묶고, 쉼표·긴 음·빈칸(이어지지 않음)·박이 바뀌면 끊어요 · 마디선은 넘지 않아요
+ *  · 8분음표 두 개로 꽉 찬 박은 더 크게 묶어요: 4/4 = 반 마디씩(1·2박 / 3·4박 — 2·3박은 안 묶음)
+ *    2/4 = 마디 전체(8분 4개) · 3/4 = 8분 6개면 마디 전체 · 16분이 든 박은 옆 박과 안 묶어요
+ */
+function beamGroupsOf(list, c) {
+  const unit = beamUnit(c), groups = [];
   let cur = [];
-  const groups = [];
   const flush = () => { if (cur.length >= 2) groups.push(cur); cur = []; };
-  items.forEach(it => {
+  list.forEach(it => {
     const n = it.n;
     const beamable = !n.rest && n.p && !n.ph && (n.dur === 'e' || n.dur === 's') && !n.full;
     const last = cur[cur.length - 1];
     const contiguous = last && last.t + noteTicks(last.n, c.cap) === it.t;
-    if (beamable) { if (cur.length && Math.floor(cur[0].t / groupLen) === Math.floor(it.t / groupLen) && contiguous) cur.push(it); else { flush(); cur.push(it); } }
+    if (beamable) { if (cur.length && Math.floor(cur[0].t / unit) === Math.floor(it.t / unit) && contiguous) cur.push(it); else { flush(); cur.push(it); } }
     else flush();
   });
   flush();
+  if (c.den === 4 && unit === 48 && c.num >= 2 && c.num <= 4) {
+    const span = c.num === 4 ? 96 : c.num * 48, need = span / 48;
+    const pair = g => g.length === 2 && g[0].t % 48 === 0 && g.every(x => x.n.dur === 'e' && !x.n.dots && !x.n.tri);
+    const out = [];
+    let k = 0;
+    while (k < groups.length) {
+      const b = Math.floor(groups[k][0].t / span);
+      const run = [];
+      while (k + run.length < groups.length && Math.floor(groups[k + run.length][0].t / span) === b) run.push(groups[k + run.length]);
+      if (run.length === need && run.every(pair)) out.push([].concat(...run)); else out.push(...run);
+      k += run.length;
+    }
+    return out;
+  }
+  return groups;
+}
+/**
+ * 한 마디·한 오선의 두 성부(멜로디 + 화음 성부) 배치 (표기법: 성부 방향이 음높이 규칙보다 먼저)
+ *  · merged = 화음 성부가 멜로디와 같은 박·같은 길이(머리가 붙지 않음) → 한 기둥 화음으로 합쳐 그려요
+ *  · two    = 두 성부를 따로 그려요 → 위 성부 기둥은 모두 위 · 아래 성부 기둥은 모두 아래 (가운데는 비워요)
+ *  · ovUp   = 화음 성부가 음높이로 위 성부 (멜로디보다 높게 얹힌 화음) → 화음 성부 기둥 위 · 멜로디 기둥 아래
+ *  (drawStaffNotes · staffExtPos · stemLowPos 가 같은 판단을 써요)
+ */
+function voiceLayout(m, si, clef, c) {
+  const ov = OVr(m, si);
+  if (!ov.length) return { two: false, merged: false, ovUp: false };
+  const mel = []; let t = 0;
+  SNr(m, si).forEach(n => { const d = noteTicks(n, c.cap); mel.push({ n, t, d }); t += d; });
+  const ovs = ov.map(n => ({ n, t: n.t || 0, d: noteTicks(n, c.cap) }));
+  const pos = it => notePitches(it.n).map(p => posOf(p, clef));
+  const sounding = it => !it.n.rest && !!it.n.p;
+  const mateOf = o => mel.find(q => sounding(q) && q.t === o.t && q.d === o.d && !q.n.ph && !o.n.ph);
+  const near = (a, b) => pos(a).some(x => pos(b).some(y => Math.abs(x - y) <= 1));
+  const merged = ovs.every(o => { if (!sounding(o)) return false; const mg = mateOf(o); return !!mg && !near(o, mg); });
+  if (merged) return { two: false, merged: true, ovUp: false };
+  // 같은 때 울리는 음끼리 높이를 견줘요 (겹치는 음이 없으면 마디 전체 평균)
+  const mid = it => { const ps = pos(it); return (Math.min(...ps) + Math.max(...ps)) / 2; };
+  let score = 0, cnt = 0;
+  ovs.forEach(o => {
+    if (!sounding(o)) return;
+    mel.forEach(q => { if (!sounding(q) || q.t >= o.t + o.d || q.t + q.d <= o.t) return; score += mid(o) - mid(q); cnt++; });
+  });
+  if (!cnt) {
+    const a = ovs.filter(sounding), b = mel.filter(sounding);
+    if (a.length && b.length) score = a.reduce((x, o) => x + mid(o), 0) / a.length - b.reduce((x, q) => x + mid(q), 0) / b.length;
+  }
+  return { two: true, merged: false, ovUp: score > 0 };
+}
+/**
+ * 임시표 (표기법) — 한 마디·한 오선의 음표마다 [머리(notePitches 순서)별 {acc, court} | null]
+ *  · 임시표는 붙은 음부터 그 마디 끝까지, 같은 자리(같은 옥타브)에만 → 두 성부를 시간 순서대로 함께 봐요
+ *  · 붙임줄로 이어진 음은 다시 안 붙여요 — 단 줄이 바뀐 첫머리(sysStart)면 다시 적어요
+ *  · 친절 임시표(court): 앞 마디에서 임시표가 붙었던 음이 이 마디에 다시 나올 때 ·
+ *    붙임줄로 마디를 넘어온 임시표 뒤에 같은 음이 그 마디에 다시 나올 때
+ *  (그릴 때와 간격 계산이 같은 판단을 써요)
+ */
+function accPlan(s, i, si, c, tied, sysStart) {
+  const into = tied && tied.into;
+  const run = (m, key, withCourt, prevAlt) => {
+    const items = []; let t = 0;
+    SNr(m, si).forEach(n => { items.push({ n, t, ov: 0 }); t += noteTicks(n, c.cap); });
+    OVr(m, si).forEach(n => items.push({ n, t: n.t || 0, ov: 1 }));
+    items.sort((a, b) => a.t - b.t || a.ov - b.ov);
+    const st = {}, tieAlt = {}, plan = new Map();
+    items.forEach(({ n, t }) => {
+      if (n.rest || !n.p) return;
+      const tiedIn = into && into.has(n.id);
+      plan.set(n.id, notePitches(n).map(p => {
+        const kAlt = keyAlter(key, mod(p.d, 7));
+        const expect = (p.d in st) ? st[p.d] : kAlt;
+        if (tiedIn) {
+          if (p.a !== kAlt && !(p.d in st)) tieAlt[p.d] = p.a;
+          if (sysStart && t === 0 && p.a !== expect) { st[p.d] = p.a; return { acc: p.a }; }
+          return null;
+        }
+        if (p.a !== expect) { st[p.d] = p.a; return { acc: p.a }; }
+        if (withCourt && !(p.d in st)) {
+          const was = tieAlt[p.d] !== undefined ? tieAlt[p.d] : (prevAlt ? prevAlt[p.d] : undefined);
+          if (was !== undefined && was !== p.a) { st[p.d] = p.a; return { acc: p.a, court: true }; }
+        }
+        return null;
+      }));
+    });
+    return { plan, st };
+  };
+  const key = ctxKey(c, si);
+  let prevAlt = null;
+  if (i > 0 && s.measures[i - 1]) {
+    const pk = c.prevKeys ? c.prevKeys[si] : (c.prevKey !== undefined ? c.prevKey : key);
+    const r = run(s.measures[i - 1], pk, false, null);
+    prevAlt = {};
+    Object.keys(r.st).forEach(d => { if (r.st[d] !== keyAlter(pk, mod(+d, 7))) prevAlt[d] = r.st[d]; });
+  }
+  return run(s.measures[i], key, true, prevAlt).plan;
+}
+/**
+ * 꾸밈(아티큘레이션) 자리 (표기법) → [{a, p}] (p = 오선 위치, 0 = 맨 아랫줄)
+ *  · 머리 쪽(기둥 반대쪽)에 · 스타카토·테누토가 머리에 가장 가깝게, 오선 안이면 줄을 피해 칸 가운데
+ *  · 악센트 등 나머지는 오선 밖 · 마르카토는 한 성부면 기둥 방향과 상관없이 오선 위
+ *  · 두 성부면 성부 쪽(위 성부 = 위 · 아래 성부 = 아래 · 기둥 끝 너머) · 페르마타는 따로(위)
+ */
+function artPlace(marks, minPos, maxPos, stemUp, twoV) {
+  const out = [];
+  const list = marks.filter(a => a !== 'fermata');
+  const inner = list.filter(a => a === 'staccato' || a === 'tenuto');
+  const outer = list.filter(a => !(a === 'staccato' || a === 'tenuto') && !(a === 'marcato' && !twoV));
+  const below = twoV ? !stemUp : stemUp;
+  const dir = below ? -1 : 1;
+  // 두 성부면 기둥 끝 너머(기둥 3.5칸 = 7)에서 시작
+  let cur = twoV ? (below ? minPos - 7 : maxPos + 7) : (below ? minPos : maxPos);
+  let first = true;
+  inner.concat(outer).forEach(a => {
+    let p = cur + dir * (first ? 2 : 1.9);
+    if (inner.includes(a)) {
+      if (p > -1 && p < 9 && Math.abs(p - 2 * Math.round(p / 2)) < 0.6) p = 2 * Math.round(p / 2) + dir;   // 줄 위 → 바깥 칸으로
+    } else p = below ? Math.min(p, -2) : Math.max(p, 10);
+    out.push({ a, p }); cur = p; first = false;
+  });
+  // 마르카토 (한 성부): 오선 위 · 위로 뻗은 기둥이면 그 끝 너머
+  if (!twoV && list.includes('marcato')) {
+    const p = Math.max(10, stemUp ? maxPos + 8.5 : maxPos + 2.5);
+    out.push({ a: 'marcato', p });
+  }
+  return out;
+}
+/** 한 마디 한 줄에서 가장 높이 올라가는 자리(오선 위치 단위): 머리 · 위 기둥 끝 · 빔 · 머리 위 꾸밈 */
+function staffTopPos(m, si, clef, c) { return staffExtPos(m, si, clef, c).top; }
+/** 같은 규칙으로 위·아래 끝: top = 가장 높은 자리 · low = 아래로 뻗은 기둥·빔이 가장 낮게 내려가는 자리 */
+function staffExtPos(m, si, clef, c) {
+  const VL = voiceLayout(m, si, clef, c);
+  const items = [];
+  let t = 0;
+  // 한 기둥 화음으로 합쳐 그리는 화음 성부 음은 멜로디 화음 머리에 더해서 봐요
+  const mergedAt = {};
+  if (VL.merged) OVr(m, si).forEach(n => { const k = n.t || 0; mergedAt[k] = (mergedAt[k] || []).concat(notePitches(n)); });
+  SNr(m, si).forEach(n => { items.push({ n, t }); t += noteTicks(n, c.cap); });
+  // 빔 묶음 (drawStaffNotes 와 같은 규칙)
+  const groups = beamGroupsOf(items, c);
   items.forEach(it => {
     const n = it.n; if (n.rest || !n.p) return;
-    const ps = notePitches(n).map(p => posOf(p, clef));
-    it.hi = Math.max(...ps); it.lo = Math.min(...ps); it.mid = (it.hi + it.lo) / 2;
+    const ps = notePitches(n).concat(mergedAt[it.t] || []).map(p => posOf(p, clef));
+    it.ps = ps; it.hi = Math.max(...ps); it.lo = Math.min(...ps); it.mid = (it.hi + it.lo) / 2;
   });
-  groups.forEach(gr => { const avg = gr.reduce((a, x) => a + x.mid, 0) / gr.length; gr.forEach(x => { x.grpUp = avg < 4; x.grp = gr; }); });
+  groups.forEach(gr => { const up = stemUpFor([].concat(...gr.map(x => x.ps))); gr.forEach(x => { x.grpUp = up; x.grp = gr; }); });
   let top = 8, low = 0;
   items.forEach(it => {
     const n = it.n; if (n.rest || !n.p) return;
-    let up = twoV ? true : (it.grp ? it.grpUp : it.mid < 4);
+    let up = VL.two ? !VL.ovUp : (it.grp ? it.grpUp : stemUpFor(it.ps));
     if (n.ph || n.dur === 'w') up = false;
     // 아래로 뻗은 기둥 끝: 빔 묶음이면 묶음에서 가장 낮은 머리 기준 (빔이 기울어도 닿지 않게)
     //  (그릴 때: 아래 빔의 아래 끝 = 묶음에서 가장 낮은 머리 − 3.5칸 · 빔 두께는 안쪽으로)
     if (!up && !n.ph && n.dur !== 'w') low = Math.min(low, it.grp ? Math.min(...it.grp.map(x => x.lo)) - 7 : it.lo - 7 - (n.dur === 's' ? 2 : 0));
     let y = up ? it.hi + 7 + (it.grp ? Math.max(...it.grp.map(x => x.hi)) - it.hi + 2 : 0) : it.hi + 1.5;
-    const arts = artMarks(n).filter(a => a !== 'fermata').length;
-    if (!up && arts) y = Math.max(y, it.hi + (11 + (arts - 1) * 8 + 6) / (L.SP / 2));
+    // 머리 위(또는 위 성부 기둥 끝 너머 · 마르카토는 오선 위)에 붙는 꾸밈 (그릴 때와 같은 artPlace)
+    const aboveA = artPlace(artMarks(n), it.lo, it.hi, up, VL.two).filter(q => q.p > it.hi);
+    if (aboveA.length) y = Math.max(y, Math.max(...aboveA.map(q => q.p)) + 1.5);
     if ((n.art || []).includes('fermata')) y = Math.max(y, Math.max(it.hi, 8) + 5);
     // 꾸밈음: 작은 기둥이 위로
     if (n.gr && n.gr.length) y = Math.max(y, Math.max(...n.gr.map(p => posOf(p, clef))) + 5.5);
     top = Math.max(top, y);
   });
-  OVr(m, si).forEach(n => { if (!n.rest && n.p) top = Math.max(top, Math.max(...notePitches(n).map(p => posOf(p, clef))) + 1.5); });
+  // 화음 성부: 아래 성부면 머리까지 · 위 성부(멜로디보다 높게 얹힘)면 위 기둥·빔 끝까지 · 아래 성부의 아래 기둥 끝
+  OVr(m, si).forEach(n => {
+    if (n.rest || !n.p) return;
+    const ps = notePitches(n).map(p => posOf(p, clef)), hi = Math.max(...ps), lo = Math.min(...ps);
+    const stem = !n.ph && n.dur !== 'w';
+    if (VL.two && VL.ovUp && stem) top = Math.max(top, hi + 7 + ((n.dur === 'e' || n.dur === 's') ? 2 : 0));
+    else top = Math.max(top, hi + 1.5);
+    if (VL.two && !VL.ovUp && stem) low = Math.min(low, lo - 7 - (n.dur === 's' ? 2 : 0));
+  });
   return { top, low };
 }
 /**
@@ -880,6 +1101,35 @@ function svgDyn(d, x, y, col) {
   if (m) return `<text x="${f1(x)}" y="${f1(y)}" ${serif} font-size="14" fill="${col}">${m[1]} <tspan font-weight="700" font-size="16">${m[2]}</tspan></text>`;
   return `<text x="${f1(x)}" y="${f1(y)}" ${serif} font-size="14" fill="${col}">${esc(d)}</text>`;
 }
+/**
+ * 셈여림·크레셴도 자리 (표기법): 성악 보표(가사가 있거나 노래 이름) = 오선 위 (아래는 가사 자리)
+ *  · 피아노 큰보표 = 두 보표 사이 (위 보표 것은 그 아래 · 아래 보표 것은 그 위) · 기악 보표 = 오선 아래
+ *  → 그 오선의 셈여림을 오선 아래에 쓰면 true (곡 전체 기준이라 줄마다 바뀌지 않아요)
+ */
+function dynBelowSt(s, si) {
+  const sts = s.staves || [], st = sts[si] || {};
+  const hasLyr = si === 0 ? s.measures.some(m => Object.values(m.lyrics || {}).some(t => (t || '').trim()))
+    : s.measures.some(m => slyrOf(m, si).trim());
+  if (hasLyr) return false;
+  if (/voice|vocal|sing|choir|chorus|sopran|alto|tenor|bariton|노래|보컬|합창|성가|소프라노|알토|테너|바리톤/i.test(st.name || '')) return false;
+  const pair = g => !!(g && st.grp && st.grp !== 'ens' && g.grp === st.grp);
+  if (pair(sts[si + 1])) return true;      // 큰보표 위 보표 → 아래 (두 보표 사이)
+  if (pair(sts[si - 1])) return false;     // 큰보표 아래 보표 → 위 (두 보표 사이)
+  return true;                             // 기악 보표 → 아래
+}
+/** 오선 아래 셈여림 글자 밑줄(baseline) y: 오선 밑 내용 아래 · 아래 오선이 있으면 두 오선 사이 빈 곳 가운데(자리가 넉넉할 때) */
+function dynBelowY(sys, si) {
+  const SP = L.SP, bot = sys.staffTops[si] + 4 * SP;
+  let y = bot + ((sys.dynOff && sys.dynOff[si]) || 17);
+  const nt = sys.staffTops[si + 1];
+  if (nt !== undefined && sys.ext && sys.ext[si + 1]) {
+    // 아래 오선 위쪽 내용(위 기둥·머리 · 그 오선의 위 셈여림 줄 24)
+    const upper = nt - Math.max(0, sys.ext[si + 1].above) - 6;
+    const mid = (y - 17 + upper) / 2 + 5;   // 글자 가운데(baseline − 5)가 빈 곳 가운데
+    if (mid > y) y = Math.min(mid, upper - 5);
+  }
+  return y;
+}
 /** 줄(마디 목록)에 걸친 크레셴도·데크레셴도가 있는 오선 → { 오선 번호: true } */
 function hpStaves(s, idxs) {
   const out = {};
@@ -921,7 +1171,11 @@ function drawHairpins(s, lay, st, pages) {
     const ends = lay.hpEnds[hp.id] = {};
     segs.forEach((g, k) => {
       const si = Math.min(hp.si || 0, g.sy.staffTops.length - 1);
-      const y = g.sy.staffTops[si] - 31 - (si === 0 ? (g.sy.chordDy || 0) + (g.sy.hasChords ? 18 : 0) : 0);   // 코드가 있으면 코드 위 (셈여림 줄)
+      // 셈여림 줄과 같은 높이: 오선 위(코드가 있으면 코드 위) · 기악·피아노 위 보표는 오선 아래 셈여림 줄 (표기법)
+      const y = (g.sy.dynBelow && g.sy.dynBelow[si])
+        ? dynBelowY(g.sy, si) - 5
+        : g.sy.staffTops[si] - 31 - (si === 0 ? (g.sy.chordDy || 0) + (g.sy.hasChords ? 18 : 0)
+          : ((si === 1 && g.sy.verses && g.sy.verses.length) || (g.sy.slyrOn && g.sy.slyrOn[si - 1])) ? 0 : ((g.sy.ext && g.sy.ext[si] && g.sy.ext[si].dynLift) || 0));
       const o1 = open(cum) / 2, o2 = open(cum + g.x2 - g.x1) / 2;
       cum += g.x2 - g.x1;
       const d = `M${f1(g.x1)} ${f1(y - o1)} L${f1(g.x2)} ${f1(y - o2)} M${f1(g.x1)} ${f1(y + o1)} L${f1(g.x2)} ${f1(y + o2)}`;
@@ -937,7 +1191,7 @@ function drawHairpins(s, lay, st, pages) {
 }
 /** 맨 윗줄 위 글자 자리 나누기: 기호(D.S.·Fine …)는 0번 줄 · 빠르기·셈여림은 앞 글자와 겹치면 다음 줄로 (4줄까지)
  *  → { rows: 쓰는 줄 수, row: { 음표 id: 몇째 줄 } } */
-function expRowsOf(s, idxs, gs) {
+function expRowsOf(s, idxs, gs, dynBelow) {
   const fixed = [], its = [];
   idxs.forEach((i, k) => {
     const m = s.measures[i], g = gs[k];
@@ -948,9 +1202,10 @@ function expRowsOf(s, idxs, gs) {
     const arr = SNr(m, 0), st = g.startsSt[0] || [];
     const full = arr.length === 1 && arr[0].rest;
     arr.forEach((n, ni) => {
-      if (!n.dyn && !n.text) return;
+      const dyn = dynBelow ? '' : n.dyn;   // 셈여림을 오선 아래에 쓰면 위 글자 줄에는 빠르기·표현 글자만
+      if (!dyn && !n.text) return;
       const nx = (full ? g.x + g.w / 2 : tickX(g, st[ni] || 0) + 4) - 6;
-      its.push({ id: n.id, x0: nx - 3, x1: nx + (n.dyn ? dynW(n.dyn) + (n.text ? 6 : 0) : 0) + (n.text ? n.text.length * 6.6 : 0) + 3 });
+      its.push({ id: n.id, x0: nx - 3, x1: nx + (dyn ? dynW(dyn) + (n.text ? 6 : 0) : 0) + (n.text ? n.text.length * 6.6 : 0) + 3 });
     });
   });
   if (!its.length) return { rows: fixed.length ? 1 : 0, row: {} };
@@ -1296,7 +1551,7 @@ function renderScore(s, ctxs, lay, st) {
   const vOf = gg => (gg.merged && gg.mainGeo) ? gg.mainGeo : gg;     // 멜로디 화음에 합쳐 그린 화음 음 = 그 화음 기둥
   const hasStem = v => !v.rest && !!v.heads && v.n.dur !== 'w' && !v.n.ph && v.stemUp !== undefined;
   // 기둥 방향 (true = 위) · 기둥 없는 음(온음표)은 기둥이 있다면 갈 쪽 (가운데 줄보다 아래 = 위)
-  const upOf = gg => { const v = vOf(gg); if (v.rest || !v.heads) return null; return hasStem(v) ? v.stemUp : v.midPos < 4; };
+  const upOf = gg => { const v = vOf(gg); if (v.rest || !v.heads) return null; return hasStem(v) ? v.stemUp : stemUpFor(v.heads.map(h => h.pos)); };
   const tipOf = gg => { const v = vOf(gg); return hasStem(v) && v.stemEnd !== undefined ? v.stemEnd : null; };
   // 두 성부(멜로디 기둥 위 + 화음 성부 기둥 아래)로 갈라 그린 음: 멜로디 = 위 · 화음 성부 = 아래
   const voiceSide = gg => (gg.merged || gg.rest || gg.forceUp === undefined) ? null : (gg.forceUp ? 'over' : 'under');
@@ -1319,12 +1574,15 @@ function renderScore(s, ctxs, lay, st) {
     const curves = [];
     if (isTie) {
       const ha = (a.heads || []).filter(h => !h.ovId), hb = (b.heads || []).filter(h => !h.ovId);
-      let prs = ha.map(h => ({ ya: h.y, yb: (hb.find(q => q.p.d === h.p.d && q.p.a === h.p.a) || {}).y })).filter(x => x.yb !== undefined);
-      if (!prs.length) prs = [{ ya: a.y, yb: b.y }];
+      let prs = ha.map(h => ({ ya: h.y, pos: h.pos, yb: (hb.find(q => q.p.d === h.p.d && q.p.a === h.p.a) || {}).y })).filter(x => x.yb !== undefined);
+      if (!prs.length) prs = [{ ya: a.y, yb: b.y, pos: a.pos }];
       const mid = (prs.length - 1) / 2;
       prs.forEach((q, i) => {
         const un = vs ? vs === 'under' : (prs.length === 1 || i === mid) ? side === 'under' : i < mid;
-        curves.push({ under: un, a: { x: a.x + 3, y: q.ya + (un ? 7 : -7) }, b: { x: b.x - 3, y: q.yb + (un ? 7 : -7) } });
+        // 오선 안 줄 위 음: 끝점·꼭대기가 다음 줄에 걸치지 않게 머리 가까이 낮게 (표기법) — 칸 음은 그대로
+        const flat = q.pos !== undefined && q.pos % 2 === 0 && (un ? q.pos >= 2 && q.pos <= 8 : q.pos >= 0 && q.pos <= 6);
+        const off = flat ? 5 : 7;
+        curves.push({ under: un, flat, a: { x: a.x + 3, y: q.ya + (un ? off : -off) }, b: { x: b.x - 3, y: q.yb + (un ? off : -off) } });
       });
     } else {
       const under = side === 'under';
@@ -1353,7 +1611,7 @@ function renderScore(s, ctxs, lay, st) {
           else { const ext = Math.max(y1, y2); y1 = Math.max(y1, ext - 6); y2 = Math.max(y2, ext - 6); }
         }
         const dx = x2 - x1;
-        let hgt = (isTie ? 5 : Math.min(18, 7 + dx * 0.07)) * (under ? 1 : -1);
+        let hgt = (isTie ? (cv.flat ? 3.4 : 5) : Math.min(18, 7 + dx * 0.07)) * (under ? 1 : -1);
         // 사이 음표(머리·기둥 끝)에 닿으면 더 둥글게 넘어가요
         if (!isTie && dx > 1) mids.forEach(q => {
           if (q.sysObj !== sg.sys) return;
@@ -1513,7 +1771,7 @@ function drawMeasure(s, ctxs, lay, sys, i, k, out, o) {
     syl.forEach((sy, kk) => {
       const tg = sylTargets[kk];
       let x, red = false;
-      if (tg) x = tg.x;
+      if (tg) x = tg.lx !== undefined ? tg.lx : tg.x;
       else { red = true; x = (lastX !== null ? lastX + Math.max(18, lastW + 8) : g.cx + 6); }
       if (sy === '_') {
         if (lastX !== null) out.push(`<line x1="${f1(lastX + lastW / 2 + 2)}" y1="${f1(yy + 2)}" x2="${f1(x + 6)}" y2="${f1(yy + 2)}" stroke="#333" stroke-width="1"/>`);
@@ -1546,7 +1804,7 @@ function drawMeasure(s, ctxs, lay, sys, i, k, out, o) {
     syl.forEach((sy, kk) => {
       const tg = tgs[kk];
       let x, red = false;
-      if (tg) x = tg.x;
+      if (tg) x = tg.lx !== undefined ? tg.lx : tg.x;
       else { red = true; x = (lastX !== null ? lastX + Math.max(18, lastW + 8) : g.cx + 6); }
       if (sy === '_') {
         if (lastX !== null) out.push(`<line x1="${f1(lastX + lastW / 2 + 2)}" y1="${f1(yy + 2)}" x2="${f1(x + 6)}" y2="${f1(yy + 2)}" stroke="#333" stroke-width="1"/>`);
@@ -1567,7 +1825,13 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
   const top = sys.staffTops[si], clef = sys.clefs[si];
   const notes = SNr(m, si), starts = g.startsSt[si];
   const { font, selSet, st } = o;
-  const accState = {};
+  // 둘째 줄부터 오선 위 셈여림·글자: 이 마디의 위로 뻗은 기둥·빔 끝에 닿으면 그만큼 올려요
+  //  (윗줄 가사·아래 성부 가사 줄 바로 밑이면 가사에 닿지 않게 그대로)
+  let dynLiftM = 0;
+  if (si > 0 && !((si === 1 && sys.verses && sys.verses.length) || (sys.slyrOn && sys.slyrOn[si - 1])))
+    dynLiftM = Math.max(0, (staffTopPos(m, si, clef, c) - 8) * SP / 2 - 19);
+  // 임시표: 두 성부 시간 순서 · 줄 첫머리 붙임줄 음은 다시 · 친절 임시표 (accPlan)
+  const accP = accPlan(s, i, si, c, lay.tied, sys.idxs[0] === i);
   const notesGeo = [];
   const full = notes.length === 1 && notes[0].rest && (notes[0].full || noteTicks(notes[0], c.cap) === c.cap);
   const ovs = OVr(m, si);
@@ -1582,11 +1846,10 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
       geo.y = top + 2 * SP; geo.pos = 4; geo.rest = true; geo.yLow = geo.yHigh = geo.y;
     } else {
       const heads = notePitches(n).map((p, k) => ({ p, k: k - 1, pos: posOf(p, clef) }));
-      heads.forEach(h => {
+      const ap = accP.get(n.id) || [];
+      heads.forEach((h, k) => {
         h.y = yOf(top, h.pos);
-        const step = mod(h.p.d, 7);
-        const expect = (h.p.d in accState) ? accState[h.p.d] : keyAlter(ctxKey(c, si), step);
-        if (h.p.a !== expect && !lay.tied.into.has(n.id)) { h.acc = h.p.a; accState[h.p.d] = h.p.a; }
+        if (ap[k]) { h.acc = ap[k].acc; if (ap[k].court) h.court = true; }
       });
       heads.sort((a, b) => a.pos - b.pos);
       geo.heads = heads;
@@ -1615,20 +1878,27 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
     mg.minPos = mg.heads[0].pos; mg.maxPos = mg.heads[mg.heads.length - 1].pos;
     mg.yLow = mg.heads[0].y; mg.yHigh = mg.heads[mg.heads.length - 1].y; mg.midPos = (mg.minPos + mg.maxPos) / 2;
   });
-  // 리듬이 다른 화음 성부가 있으면: 멜로디 기둥은 위로, 화음 성부 기둥은 아래로 (실제 악보처럼)
+  // 리듬이 다른 화음 성부가 있으면 두 성부로 (표기법: 성부 방향이 음높이 규칙보다 먼저)
+  //  위 성부 기둥은 모두 위 · 아래 성부 기둥은 모두 아래 → 두 기둥이 서로 지나가지 않고 가운데가 비어요
+  //  보통은 멜로디가 위 성부지만, 화음 성부가 멜로디보다 높게 얹혀 있으면 화음 성부가 위 성부예요
   const sep = notesGeo.filter(o => o.ov && !o.rest && !o.merged);
-  // 화음 성부 쉼표만 있어도 두 성부로 (쉼표는 아래, 멜로디 기둥은 위)
-  if (sep.length || notesGeo.some(o => o.ov && o.rest)) {
-    notesGeo.forEach(q => { if (!q.rest) q.forceUp = !q.ov; });
-    // 같은 박에서 머리가 붙으면(2도·같은 음) 화음 성부를 옆으로
-    //  같은 음 · 같은 길이 = 머리 하나를 같이 쓰고 기둥만 위(멜로디)·아래(화음) 둘 (찬송가처럼)
+  const VL = (sep.length || notesGeo.some(o => o.ov && o.rest)) ? voiceLayout(m, si, clef, c) : null;
+  const ovUp = !!(VL && VL.ovUp);
+  const isUpperV = gg => gg.ov ? ovUp : !ovUp;       // 이 음(쉼표)이 위 성부인가
+  // 화음 성부 쉼표만 있어도 두 성부로 (쉼표는 아래 성부 쪽, 멜로디 기둥은 위)
+  if (VL) {
+    notesGeo.forEach(q => { if (!q.rest) q.forceUp = isUpperV(q); q.upperV = isUpperV(q); });
+    // 같은 박에서 머리가 붙으면(2도·같은 음) 아래 성부(아래 기둥)를 오른쪽으로 (Gould: 2도로 붙은 두 성부는 아래 성부를 오른쪽에)
+    //  같은 음 · 같은 길이 = 머리 하나를 같이 쓰고 기둥만 위·아래 둘 (찬송가처럼)
+    //  멜로디가 오른쪽으로 비키면 가사는 원래 자리(lx)에 그대로 둬요
     sep.forEach(o => {
       const mg = notesGeo.find(q => !q.ov && !q.rest && q.t === o.t);
       if (!mg) return;
       const second = mg.heads.some(h => o.heads.some(q => Math.abs(h.pos - q.pos) === 1));
       const unison = mg.heads.some(h => o.heads.some(q => h.pos === q.pos));
       const sameHead = noteTicks(mg.n, c.cap) === noteTicks(o.n, c.cap) && !!mg.n.dots === !!o.n.dots;
-      if (second || (unison && !sameHead)) o.x += 11;
+      if (second || (unison && !sameHead)) { if (ovUp) { mg.lx = mg.x; mg.x += 11; } else o.x += 11; }
+      else if (unison && sameHead && o.heads.length === mg.heads.length && o.heads.every(h => mg.heads.some(q => q.pos === h.pos))) o.sharedHead = mg.sharedHead = true;   // 머리 하나를 같이 써요 (점도 하나)
     });
     // 두 성부가 같은 박에 임시표를 달면 같이 자리를 나눠요 (따로 그리면 같은 자리에 겹쳐요)
     sep.forEach(o => {
@@ -1640,25 +1910,9 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
       mg.accX = o.accX = Math.min(mg.x, o.x);
     });
   }
-  // 빔 묶기 (성부마다 따로: 멜로디끼리, 화음 성부끼리)
-  const groupLen = isCompound(c) ? 72 : 48;
+  // 빔 묶기 (성부마다 따로: 멜로디끼리, 화음 성부끼리 · 박 단위 + 8분만 꽉 찬 박은 반 마디/마디로 — beamGroupsOf)
   const groups = [];
-  const beamVoice = list => {
-    let cur = [];
-    const flush = () => { if (cur.length >= 2) groups.push(cur); cur = []; };
-    list.forEach(gg => {
-      const n = gg.n;
-      const beamable = !gg.rest && !n.ph && (n.dur === 'e' || n.dur === 's') && !n.full;
-      const gi = Math.floor(gg.t / groupLen);
-      // 쉼표·긴 음이 끼면 끊고, 박이 바뀌면 끊고, 사이가 떨어져 있으면(화음 성부 빈칸) 끊어요
-      const contiguous = cur.length && (cur[cur.length - 1].t + noteTicks(cur[cur.length - 1].n, c.cap) === gg.t);
-      if (beamable) {
-        if (cur.length && Math.floor(cur[0].t / groupLen) === gi && contiguous) cur.push(gg);
-        else { flush(); cur.push(gg); }
-      } else flush();
-    });
-    flush();
-  };
+  const beamVoice = list => { beamGroupsOf(list, c).forEach(gr => groups.push(gr)); };
   beamVoice(notesGeo.filter(gg => !gg.ov));
   beamVoice(notesGeo.filter(gg => gg.ov && !gg.merged).sort((p, q) => p.t - q.t));
   groups.forEach(gr => gr.forEach(gg => gg.beam = gr));
@@ -1680,30 +1934,43 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
     if (gg.rest && n.ph) {
       o2 += `<circle cx="${f1(gg.x)}" cy="${f1(top + 2 * SP)}" r="2.6" fill="${col}"/>`;
     } else if (gg.rest) {
-      // 두 성부일 때: 멜로디 쉼표가 같은 때 울리는 화음 성부 음과 겹치면 겹치지 않는 높이까지 올려요
+      // 두 성부일 때 (표기법: 위 성부 쉼표는 위쪽 · 아래 성부 쉼표는 아래쪽)
+      //  위 성부 쉼표가 같은 때 울리는 아래 성부 음과 겹치면 겹치지 않는 높이까지 올리고,
+      //  아래 성부 쉼표는 같은 때 울리는 위 성부 음 아래로 내려요
       let dy = 0;
-      if (!gg.ov && sep.length) {
-        const d = noteTicks(n, c.cap);
-        const hi = Math.max(-99, ...notesGeo.filter(q => q.ov && !q.rest && q.heads && q.t < gg.t + d && q.t + noteTicks(q.n, c.cap) > gg.t).map(q => q.maxPos));
+      const d = noteTicks(n, c.cap);
+      const others = notesGeo.filter(q => !!q.ov !== !!gg.ov && !q.rest && q.heads && q.t < gg.t + d && q.t + noteTicks(q.n, c.cap) > gg.t);
+      if (VL && isUpperV(gg) && (gg.ov || sep.length)) {
+        const hi = Math.max(-99, ...others.map(q => q.maxPos));
         const low = { w: 6, h: 4, q: 1, e: 2, s: 0 }[n.full ? 'w' : n.dur];
         if (hi > -99 && hi + 2 > low) dy = Math.ceil((hi + 2 - low) / 2) * SP;
-      } else if (gg.ov) {
-        // 화음 성부 쉼표: 같은 때 울리는 멜로디 음 아래로 내려요
-        const d = noteTicks(n, c.cap);
-        const lo = Math.min(99, ...notesGeo.filter(q => !q.ov && !q.rest && q.heads && q.t < gg.t + d && q.t + noteTicks(q.n, c.cap) > gg.t).map(q => q.minPos));
+      } else if (VL && !isUpperV(gg)) {
+        const lo = Math.min(99, ...others.map(q => q.minPos));
         const high = { w: 7, h: 5, q: 7, e: 6, s: 6 }[n.full ? 'w' : n.dur];
         if (lo < 99 && high + 2 > lo) dy = -Math.ceil((high + 2 - lo) / 2) * SP;
       }
       gg.restDy = dy;
-      o2 += svgRest(n.full ? 'w' : n.dur, gg.x, top - dy, col);
-      if (n.dots && !n.full) o2 += `<circle cx="${f1(gg.x + 9)}" cy="${f1(top - dy + 1.5 * SP)}" r="1.7" fill="${col}"/>`;
+      // 쉼표도 박이 보이게 (표기법): 4/4 의 2~3박 2분쉼표 → 4분쉼표 둘 · 3/4 에는 2분쉼표를 안 써요 → 4분쉼표 둘
+      //  홑박자의 점4분쉼표 → 박 위치에 맞춰 4분 + 8분 (또는 8분 + 4분) — 데이터(길이)는 그대로, 그림만 나눠요
+      const rd = n.full ? 'w' : n.dur;
+      let parts = null;
+      if (!n.full && !n.tri && !isCompound(c) && c.den === 4) {
+        if (rd === 'h' && !n.dots && (c.num === 3 || (c.num === 4 && gg.t % 96 === 48))) parts = [['q', 0], ['q', 48]];
+        else if (rd === 'q' && n.dots) parts = gg.t % 48 === 0 ? [['q', 0], ['e', 48]] : [['e', 0], ['q', 24]];
+      }
+      if (parts) parts.forEach(([pd, off]) => { o2 += svgRest(pd, off ? tickX(g, gg.t + off) + 4 : gg.x, top - dy, col); });
+      else {
+        o2 += svgRest(rd, gg.x, top - dy, col);
+        if (n.dots && !n.full) o2 += `<circle cx="${f1(gg.x + 9)}" cy="${f1(top - dy + 1.5 * SP)}" r="1.7" fill="${col}"/>`;
+      }
     } else {
       const x = gg.x;
       // 기둥 방향
       let up;
+      // 두 성부 = 성부 방향 · 빔 묶음 = 묶음 전체 머리로 · 화음·한 음 = 가운데 줄에서 가장 먼 음 (같으면 다수결)
       if (gg.forceUp !== undefined) up = gg.forceUp;
-      else if (gg.beam) up = gg.beam.reduce((a, b) => a + b.midPos, 0) / gg.beam.length < 4;
-      else up = gg.midPos < 4;
+      else if (gg.beam) up = stemUpFor([].concat(...gg.beam.map(b => b.heads.map(h => h.pos))));
+      else up = stemUpFor(gg.heads.map(h => h.pos));
       if (n.ph || n.dur === 'w') up = false;
       gg.stemUp = (n.ph || n.dur === 'w') ? false : up;
       // 2도 화음: 머리를 기둥 반대편으로
@@ -1715,6 +1982,18 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
       // 덧줄
       o2 += ledger(x - 9 - (anyL ? 10.6 : 0), x + 9 + (anyR ? 10.6 : 0), gg.minPos);
       if (gg.maxPos >= 10) o2 += ledger(x - 9 - (anyL ? 10.6 : 0), x + 9 + (anyR ? 10.6 : 0), gg.maxPos);
+      // 점 자리 (표기법): 칸 음은 그 칸 · 줄 음은 바로 위 칸 (두 성부의 아래 성부는 아래 칸)
+      //  화음은 머리마다 점 하나 · 점마다 칸 하나 (이미 찬 칸이면 반대쪽 칸 → 그다음 칸)
+      if (n.dots && !n.ph) {
+        const lowerV = !!VL && gg.forceUp === false && !gg.sharedHead, used = new Set();
+        hs.slice().sort((a, b) => lowerV ? a.pos - b.pos : b.pos - a.pos).forEach(h => {
+          const onLine = h.pos % 2 === 0;
+          const pref = onLine ? (lowerV ? [h.pos - 1, h.pos + 1] : [h.pos + 1, h.pos - 1]) : [h.pos, h.pos + (lowerV ? -2 : 2), h.pos + (lowerV ? 2 : -2)];
+          let sp = pref.find(q => !used.has(q));
+          if (sp === undefined) { sp = pref[0]; while (used.has(sp)) sp += lowerV ? -2 : 2; }
+          used.add(sp); h.dotPos = sp;
+        });
+      }
       // 머리
       const clap = isClap(n);
       hs.forEach(h => {
@@ -1729,7 +2008,7 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
         // 2분음표(점2분 포함) 머리는 속이 빈 테두리만 — 오선·덧줄이 머리 안을 지나가는 게 보이게 (흰색으로 메우면 줄이 끊겨 보여요)
         else if (n.dur === 'h') o2 += `<ellipse cx="${f1(hx)}" cy="${f1(y)}" rx="5.5" ry="3.7" transform="rotate(-22 ${f1(hx)} ${f1(y)})" fill="none" stroke="${hc}" stroke-width="1.7"/>`;
         else o2 += `<ellipse cx="${f1(hx)}" cy="${f1(y)}" rx="5.6" ry="3.9" transform="rotate(-22 ${f1(hx)} ${f1(y)})" fill="${hc}"/>`;
-        if (n.dots && !n.ph) o2 += `<circle cx="${f1(x + 10 + (anyR ? 10.6 : 0))}" cy="${f1(h.pos % 2 === 0 ? y - SP / 2 : y)}" r="1.7" fill="${hc}"/>`;
+        if (n.dots && !n.ph) o2 += `<circle cx="${f1(x + 10 + (anyR ? 10.6 : 0))}" cy="${f1(yOf(top, h.dotPos))}" r="1.7" fill="${hc}"/>`;
       });
       // 임시표: 겹치면 왼쪽으로 한 칸씩
       const accs = hs.filter(h => h.acc !== undefined).sort((a, b) => b.pos - a.pos);
@@ -1787,8 +2066,13 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
         if (n.dur === 'e' || n.dur === 's') o2 += svgFlag(sx, ey, up, col, n.dur === 's' ? 2 : 1);
       }
       // 꾸밈
+      //  자리 = artPlace (머리 쪽 · 스타카토·테누토는 칸 가운데 · 나머지는 오선 밖 · 마르카토는 오선 위 · 두 성부면 성부 쪽)
+      const placed = artPlace(artMarks(n), gg.minPos, gg.maxPos, gg.stemUp, !!VL);
+      gg.artLow = null; gg.artHigh = null;
       artMarks(n).forEach((a, ai) => {
-        const yy = a === 'fermata' ? Math.min(top, gg.yHigh) - 10 - ai * 8 : (gg.stemUp ? gg.yLow + 11 + ai * 8 : gg.yHigh - 11 - ai * 8);
+        const pl = placed.find(q => q.a === a);
+        const yy = a === 'fermata' ? Math.min(top, gg.yHigh) - 10 - ai * 8 : yOf(top, pl.p);
+        if (a !== 'fermata') { if (pl.p < gg.minPos) gg.artLow = Math.max(gg.artLow === null ? -1e9 : gg.artLow, yy + 4); else gg.artHigh = Math.min(gg.artHigh === null ? 1e9 : gg.artHigh, yy - 4); }
         if (a === 'staccato') o2 += `<circle cx="${f1(x)}" cy="${f1(yy)}" r="1.7" fill="${col}"/>`;
         else if (a === 'tenuto') o2 += `<line x1="${f1(x - 5)}" y1="${f1(yy)}" x2="${f1(x + 5)}" y2="${f1(yy)}" stroke="${col}" stroke-width="1.6"/>`;
         else if (a === 'accent') o2 += `<path d="M${f1(x - 5)} ${f1(yy - 3.5)} L${f1(x + 5)} ${f1(yy)} L${f1(x - 5)} ${f1(yy + 3.5)}" fill="none" stroke="${col}" stroke-width="1.3"/>`;
@@ -1797,15 +2081,17 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
       });
     }
     // 맨 윗줄: 코드가 있으면 코드 위에 · 앞 글자와 겹치면 한 줄씩 더 위로 (레이아웃에서 정한 줄)
-    const rowDy = si === 0 ? (sys.chordDy || 0) + (sys.hasChords ? 18 : 0) + 16 * ((sys.expRow && sys.expRow[n.id]) || 0) : 0;
+    const rowDy = si === 0 ? (sys.chordDy || 0) + (sys.hasChords ? 18 : 0) + 16 * ((sys.expRow && sys.expRow[n.id]) || 0) : dynLiftM;
+    // 셈여림 자리 (표기법): 성악 보표 = 위 · 기악 보표·피아노 위 보표 = 아래(계이름 밑, 한 줄에 나란히)
+    const dynB = !!(sys.dynBelow && sys.dynBelow[si]);
     if (n.dyn) {
-      const dy0 = top - 26 - rowDy;
+      const dy0 = dynB ? dynBelowY(sys, si) : top - 26 - rowDy;
       o2 += svgDyn(n.dyn, gg.x - 6, dy0, col);
       gg.dynBox = { page: sys.page, x0: gg.x - 10, x1: gg.x - 2 + dynW(n.dyn), y0: dy0 - 15, y1: dy0 + 5 };   // 셈여림 글자 누르기 (고치기·지우기)
       if (st.selDyn === n.id) o2 += `<rect x="${f1(gg.x - 9)}" y="${f1(dy0 - 14)}" width="${f1(dynW(n.dyn) + 6)}" height="18" rx="3" fill="none" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="3 2"/>`;
     }
     if (n.text) {
-      const tx = gg.x - 6 + (n.dyn ? dynW(n.dyn) + 6 : 0), ty = top - 26 - rowDy, tw = n.text.length * 6.6;
+      const tx = gg.x - 6 + (n.dyn && !dynB ? dynW(n.dyn) + 6 : 0), ty = top - 26 - rowDy, tw = n.text.length * 6.6;
       o2 += `<text x="${f1(tx)}" y="${f1(ty)}" font-family="${font}" font-style="italic" font-size="14" fill="${col}">${esc(n.text)}</text>`;
       gg.txtBox = { page: sys.page, x0: tx - 3, x1: tx + tw + 3, y0: ty - 15, y1: ty + 5 };   // 빠르기·표현 글자 누르기 (고치기·지우기)
       if (st.selTxt === n.id) o2 += `<rect x="${f1(tx - 3)}" y="${f1(ty - 14)}" width="${f1(tw + 6)}" height="18" rx="3" fill="none" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="3 2"/>`;
@@ -1821,8 +2107,11 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
     const sx = gr.map(gg => up ? gg.x + 5.1 : gg.x - 5.1);
     const nat = gr.map(gg => up ? gg.yHigh - 3.5 * SP : gg.yLow + 3.5 * SP);
     const x1 = sx[0], x2 = sx[sx.length - 1];
+    // 기울기 (표기법): 첫 음 → 끝 음 방향 · 최대 1칸 · 덧줄 밖 음(첫째 덧줄 너머)이 있으면 1/2칸까지 · 첫·끝 음이 같으면 수평
     let dy = nat[nat.length - 1] - nat[0];
-    dy = Math.max(-SP, Math.min(SP, dy));
+    const far = gr.some(gg => gg.minPos < -2 || gg.maxPos > 10);
+    const maxDy = far ? SP / 2 : SP;
+    dy = Math.max(-maxDy, Math.min(maxDy, dy));
     const slope = (x2 - x1) ? dy / (x2 - x1) : 0;
     let b0 = up ? Math.min(...nat.map((v, q) => v - slope * (sx[q] - x1))) : Math.max(...nat.map((v, q) => v - slope * (sx[q] - x1)));
     const midY = yOf(top, 4);
@@ -1833,12 +2122,14 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
     const th = 4.6, dir = up ? 1 : -1;
     const beamPoly = (xa, xb, off) => `<polygon points="${f1(xa)},${f1(by(xa) + off * dir)} ${f1(xb)},${f1(by(xb) + off * dir)} ${f1(xb)},${f1(by(xb) + (off + th) * dir)} ${f1(xa)},${f1(by(xa) + (off + th) * dir)}" fill="${col}"/>`;
     o3 += beamPoly(x1 - 0.6, x2 + 0.6, 0);
+    // 2차 빔: 빔 두께 0.5칸 + 사이 1/4칸 (표기법)
+    const off2 = th + SP / 4;
     gr.forEach((gg, q) => {
       if (gg.n.dur !== 's') return;
       const prev = gr[q - 1], next = gr[q + 1];
-      if (next && next.n.dur === 's') o3 += beamPoly(sx[q] - 0.6, sx[q + 1] + 0.6, 7.5);
+      if (next && next.n.dur === 's') o3 += beamPoly(sx[q] - 0.6, sx[q + 1] + 0.6, off2);
       else if (!(prev && prev.n.dur === 's')) {
-        if (next) o3 += beamPoly(sx[q], sx[q] + 9, 7.5); else o3 += beamPoly(sx[q] - 9, sx[q], 7.5);
+        if (next) o3 += beamPoly(sx[q], sx[q] + 9, off2); else o3 += beamPoly(sx[q] - 9, sx[q], off2);
       }
     });
     out.push(o3);
@@ -1853,8 +2144,7 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
       let y = Math.max(bot, gg.yLow + 5);
       if (gg.stemUp === false && gg.stemEnd !== undefined) y = Math.max(y, gg.stemEnd + (gg.n.dur === 's' ? 9 : 5));
       // 머리 아래 꾸밈(스타카토·테누토·악센트)과 겹치지 않게 그 밑으로
-      const arts = artMarks(gg.n).filter(a => a !== 'fermata').length;
-      if (gg.stemUp && arts) y =Math.max(y, gg.yLow + 11 + (arts - 1) * 8 + 5);
+      if (gg.artLow !== null && gg.artLow !== undefined) y = Math.max(y, gg.artLow + 1);
       // ♯·♮ 아래 끝(머리보다 7 더 아래)도 피해서
       (gg.heads || []).forEach(h => { if (h.acc !== undefined && h.acc >= 0) y = Math.max(y, h.y + 13); });
       return y;
