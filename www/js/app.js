@@ -7061,6 +7061,40 @@ function vsKeepFill(s) {
   return s.vspace ? Object.assign({}, s.vspace, { fill: true }) : Object.assign(vsNewFor(s), { on: false, fill: true });
 }
 function vsPerPage() { return App.lay ? App.lay.pages.map(p => p.systems.length) : []; }
+/** 간격 v 로 그려 본 모양 (악보는 그대로 둬요) */
+function vsTryLay(s, v) {
+  const keepV = s.vspace, keepL = s.lines.slice();
+  s.vspace = v;
+  try { const o = vsLopt(); return layoutScore(s, computeContexts(s), o, !o.noMr && !o.lyrAll, true); }
+  finally { s.vspace = keepV; s.lines = keepL; }
+}
+const vsWarnN = lay => lay.systems.reduce((a, sy) => a + (sy.vwarn || []).length, 0);
+/**
+ * 넘침(빨간 !) 자리만 내용이 들어갈 만큼 벌린 값 — 그 줄만 (나머지 간격·직접 끈 값은 그대로)
+ *  · 직접 끈 '그 줄만'(ln) 자리면 그 값을, 아니면 줄마다 값(lnA)을 올려요 · 다시 그려서 새로 생긴 곳도 몇 번 더
+ */
+function vsRaiseWarn(s, v0) {
+  const v = JSON.parse(JSON.stringify(v0)), SP = L.SP, n = staffCount(s);
+  v.ln = v.ln || {}; v.lnA = v.lnA || {};
+  for (let it = 0; it < 5; it++) {
+    const lay = vsTryLay(s, v);
+    if (!lay.vs || !vsWarnN(lay)) return { v, lay };
+    const xb = lay.vs.xb, ss = lay.systems;
+    ss.forEach((sy, k) => (sy.vwarn || []).forEach(w => {
+      if (w === 'top') { v.top = vsClamp(Math.max(v.top, Math.ceil((sy.vneed.above - VS_FIT_TOP) / SP * 2) / 2 + it * .5)); return; }
+      const key = w === 'sys' ? 'sys' : +w.slice(1), nx = ss[k + 1];
+      if (key === 'sys' && !nx) return;
+      const xbp = key === 'sys' ? xb[n - 1] : xb[key - 1];
+      const needPx = key === 'sys' ? sy.vneed.below + nx.vneed.above - VS_FIT_SYS : sy.vneed.g[key] - VS_FIT_G;
+      const val = vsLineClamp(Math.max(vsValOf(v, sy.vmid, key), Math.ceil((needPx - xbp) / SP * 2) / 2 + it * .5), xbp);
+      const ov = v.ln[sy.vmid], own = ov && (key === 'sys' ? ov.sys != null : ov.g && ov.g[key] != null);
+      const tgt = own ? ov : (v.lnA[sy.vmid] = v.lnA[sy.vmid] || {});
+      if (key === 'sys') tgt.sys = val; else (tgt.g = tgt.g || {})[key] = val;
+    }));
+  }
+  const lay = vsTryLay(s, v);
+  return { v, lay };
+}
 /** 전체 폭 자동 설정: how = 'fit' 내용에 딱 맞게 · 'tpl' 템플릿 기본값 · 'user' 내 기본값 */
 function vsAuto(how) {
   const s = S(), p0 = vsPages();
@@ -7072,6 +7106,25 @@ function vsAuto(how) {
     //  ① 지금 간격 그대로 + 쪽 채우기 ② 내용에 맞는 같은 간격 ③ 줄마다 필요한 만큼 — 쪽마다 줄 수가 지금과 같은 첫 번째
     //  지금 모양(자동 간격이면 자동 간격, 고정이면 그 값)은 하나도 안 바꾸고 '쪽 채우기'만 켜요 → 쪽 나눔이 그대로
     nv = vsKeepFill(s);
+    //  다만 고정 간격에 넘침(빨간 !)이 있으면 그대로 두지 않아요: ① 넘친 자리만 그 줄만 벌리기
+    //  ② 그래도 안 되거나 쪽마다 줄 수가 바뀌면 → 자동 간격(내용 따라) · 내용에 맞는 같은 간격 · 줄마다 필요한 만큼 중
+    //  넘침이 없고 쪽마다 줄 수가 지금과 같은 첫 번째 (없으면 넘침 없는 것 중 쪽 수가 가장 적은 것)
+    if (nv.on && vsWarnN(vsTryLay(s, nv))) {
+      const cur = vsPerPage().join(), per = lay => lay.pages.map(p => p.systems.length).join();
+      const cands = [vsRaiseWarn(s, nv)];
+      const auto = Object.assign({}, nv, { on: false });
+      cands.push({ v: auto, lay: vsTryLay(s, auto) });
+      const fit = vsFitValues(s);
+      if (fit) {
+        const A = Object.assign({}, nv, { g: fit.g, sys: fit.sys, top: fit.top, ln: {}, lnA: {} }), B = Object.assign({}, A, { lnA: fit.ln });
+        cands.push({ v: A, lay: vsTryLay(s, A) }, { v: B, lay: vsTryLay(s, B) });
+      }
+      const ok = cands.filter(c => !vsWarnN(c.lay));
+      const best = ok.find(c => per(c.lay) === cur) || ok.slice().sort((a, b) => a.lay.pages.length - b.lay.pages.length)[0];
+      nv = (best || cands[0]).v;
+      if (!best) note = LG('일부 자리는 최대 간격으로도 모자라요', 'some spots still overflow at the maximum gap', '一部は最大間隔でも足りません');
+      else if (per(best.lay) !== cur) note = LG('내용이 넘친 자리를 벌리느라 쪽마다 줄 수가 바뀌었어요', 'lines per page changed to make room for overflowing content', 'はみ出しを直すため段数が変わりました');
+    }
   } else if (how === 'fit') {
     // 내용에 딱 맞게: ① 모든 줄 같은 간격(촘촘) ② 줄마다 필요한 만큼만(더 촘촘) — 쪽 수가 줄면 그중 덜 촘촘한 쪽
     //  쪽 수가 안 줄면 → 쪽마다 줄 수는 지금 그대로 두고 맨 위 ~ 맨 아래 간격만 고르게
@@ -7138,8 +7191,9 @@ function vsFromLay(s) {
   return mk(Math.min(...tops));
 }
 /** 줄 하나의 지금 값 (그 줄만 바꾼 값이 있으면 그것) */
-function vsValueAt(s, sy, key) {
-  const v = s.vspace, ov = v && v.ln && v.ln[sy.vmid], au = v && v.lnA && v.lnA[sy.vmid];
+function vsValueAt(s, sy, key) { return vsValOf(s.vspace, sy.vmid, key); }
+function vsValOf(v, vmid, key) {
+  const ov = v && v.ln && v.ln[vmid], au = v && v.lnA && v.lnA[vmid];
   if (key === 'sys') return ov && ov.sys != null ? ov.sys : au && au.sys != null ? au.sys : v.sys;
   if (key === 'top') return v.top;
   const si = +key;
