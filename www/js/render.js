@@ -444,6 +444,8 @@ function computeLayout(s, ctxs, opt) {
     // 줄마다 값: 손으로 정한 '그 줄만'(ln) → '내용에 딱 맞게'가 줄마다 정한 값(lnA) → 모든 쪽 같은 값
     const vmid = s.measures[first].id, vov = VSo && VSo.ln[vmid], vau = VSo && VSo.lnA[vmid];
     const gaps = autoGap.slice(), vwarn = [];
+    // 보표 사이 실제 내용 높이 (여유 빼고: 윗보표 아래 내용 + 아랫보표 위 내용) — 넘침(빨간 !)과 같은 기준
+    const gC = [0];
     let aboveUse = above0, belowLast = belowAuto, vsysPx = 0;
     if (VSo) {
       aboveUse = VSo.top * L.SP;
@@ -485,6 +487,7 @@ function computeLayout(s, ctxs, opt) {
       // 넘침(빨간 !): 여유(18 · 가사 14)는 빼고 실제 내용(윗보표 아래 내용 + 아랫보표 위 내용)이 사이보다 클 때만 = 정말 겹칠 때만
       for (let si = 1; si < nSt; si++) {
         const c = ext[si - 1].below + solH[si - 1] + (si === 1 ? lyrBlockH(LR, verses.length) : 0) + (slyrOn[si - 1] ? lyrBlockH(LR, 1) : 0) + dynRowH[si - 1] + ext[si].above;
+        gC[si] = c;
         if (c > gaps[si] + 0.5) vwarn.push('g' + si);
       }
     }
@@ -510,7 +513,7 @@ function computeLayout(s, ctxs, opt) {
     // 넘침(빨간 !) 맨 위: 실제 내용이 쪽 맨 위(제목 아래) 자리보다 클 때만 · 큰보표 사이는 쪽 채우기 뒤에 봐요
     if (VSo && !(prevSys && prevSys.page === page.index) && aboveC > aboveUse + 0.5) vwarn.push('top');
     const sys = { li, packed: dl.packed, page: page.index, top: y, staffTop: staffTops[0], staffTops, clefs, h, headerW, idxs, verses, hasForm, hasRow2, showTime, x0, x1: PW - L.MR, above: above0, indent, chordDy, lyrShift: ext[0].below + solH[0], lyrRH: LR.rh, lyrB: LR.b, solH, ext, slyrOn, overflow, dynBelow: dB, dynRowH, dynOff, hasChords, expRows, expRow: expR.row,
-      vmid, vgap: gaps, vsysPx, vwarn, vneed: { g: needGap, below: belowNeed, above: aboveNeed }, vneedC: { below: belowC, above: aboveC } };
+      vmid, vgap: gaps, vsysPx, vwarn, vneed: { g: needGap, below: belowNeed, above: aboveNeed }, vneedC: { below: belowC, above: aboveC, g: gC } };
     sys.staffBottom = staffTops[nSt - 1] + 4 * L.SP;
     idxs.forEach((i, k) => {
       const g = Object.assign(gs[k], { sys, page: page.index, staffTop: staffTops[0], staffTops });
@@ -1153,15 +1156,57 @@ const _fitMemo = new WeakMap();
 function fitKey(s, opt) {
   try { return JSON.stringify(s) + '|' + JSON.stringify(opt || {}) + '|' + (typeof App !== 'undefined' && App.settings ? App.settings.scoreFont : '') + '|' + _tw.gen + '|' + (typeof I18N !== 'undefined' ? I18N.lang : ''); } catch (e) { return ''; }
 }
+/**
+ * 악보 글꼴(가사·글자)이 다 올라왔는지
+ *  · 올라오기 전에 잰 글자 폭은 대신 쓰는 글꼴(맑은 고딕 등) 폭이라 더 넓어요 → 그 폭으로 줄을 나누면 안 돼요
+ *    (앱을 켜고 '이전 작업 이어서'로 연 첫 화면에서 가사 줄이 넘친다고 잘못 보고 5마디 줄을 3+2로 쪼갰어요)
+ *  · 아직이면 글꼴을 불러 놓고 다 오면 다시 그려요 · 끝내 못 불러오면 (한 번 기다린 뒤) 그대로 써요
+ */
+function fontsReady() {
+  if (typeof document === 'undefined' || !document.fonts || !document.fonts.check) return true;
+  try {
+    const f = scoreFontFamily(), specs = [`16px ${f}`, `700 16px ${f}`];
+    if (specs.every(sp => document.fonts.check(sp, '가'))) return true;
+    if (_tw.done === f) return true;          // 불러 봤는데도 안 되면 그대로
+    if (_tw.wait === f) return false;         // 불러오는 중
+    _tw.wait = f;
+    Promise.all(specs.map(sp => document.fonts.load(sp, '가'))).catch(() => { }).then(() => {
+      _tw.wait = null; _tw.done = f; _tw.cache.clear(); _tw.gen++;
+      if (typeof render === 'function') render();
+    });
+    return false;
+  } catch (e) { return true; }
+}
+/** 마디 목록 표시 (마디를 넣거나 빼면 바뀌어요) */
+function measKey(s) {
+  let h = 0;
+  s.measures.forEach(m => { const t = String(m.id); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; h = (h * 31 + 44) | 0; });
+  return s.measures.length + ':' + (h >>> 0).toString(36);
+}
+const sumArr = a => a.reduce((x, y) => x + y, 0);
 function layoutScore(s, ctxs, opt, relines, refit) {
   opt = opt || {};
+  // 글꼴이 올라오기 전 폭으로는 줄을 나누지 않아요 (다 오면 다시 그려요)
+  if (refit && !fontsReady()) refit = false;
   const memo = _fitMemo.get(s), key0 = fitKey(s, opt);
   if (memo && key0 && memo.key === key0) return computeLayout(s, ctxs, Object.assign({}, opt, { scale: memo.scale, tight: memo.tight }));
   const o0 = Object.assign({}, opt, { scale: memo ? memo.scale : 1 });
+  // 넘쳐서 자동으로 나눈 줄(s.linesAuto)은 늘 사용자 줄 나눔(user)에서 다시 시작해요
+  //  → 이제 한 줄에 들어가면 원래대로 합쳐지고, 아직 넘치는 줄만 다시 나눠요 (한 번 나눈 줄이 영영 그대로 남지 않게)
+  //  · 그 사이 마디를 넣거나 빼거나 줄 나눔을 손으로 바꿨으면 기억은 버려요
+  if (refit && s.linesAuto) {
+    const a = s.linesAuto;
+    if (a && a.k === measKey(s) && Array.isArray(a.auto) && Array.isArray(a.user) && a.auto.join() === s.lines.join() && sumArr(a.user) === sumArr(s.lines)) s.lines = a.user.slice();
+    delete s.linesAuto;
+  }
   let lay = computeLayout(s, ctxs, o0);
   // 한 줄에 다 안 들어가면(마디 여백을 줄여도 음표·가사·계이름이 겹치면) 그 줄을 나눠요
-  if (refit && lay.systems.some(sy => mustSplit(sy, s)) && refitLines(s, o0)) lay = computeLayout(s, ctxs, o0);
+  if (refit && lay.systems.some(sy => mustSplit(sy, s))) {
+    const user = s.lines.slice();
+    if (refitLines(s, o0)) { s.linesAuto = { k: measKey(s), user, auto: s.lines.slice() }; lay = computeLayout(s, ctxs, o0); }
+  }
   lay = fitLayout(s, ctxs, lay, opt, relines);
+  if (s.linesAuto && s.linesAuto.auto.join() !== s.lines.join()) delete s.linesAuto;   // 쪽 수 줄이기로 줄 나눔을 새로 정했으면
   _fitMemo.set(s, { key: fitKey(s, opt), scale: lay.scale, tight: lay.tight });
   return lay;
 }
