@@ -5697,7 +5697,8 @@ async function omrSaveSongs(songs, lyrics) {
 async function pdfSolfa() {
   if (Pdf.solOn) return pdfSolOff();
   const xml = await getOmrXml({ small: Pdf.omrSmall }); if (!xml) return;   // 이미 읽은 결과가 있으면 그대로
-  Pdf.lay = omrLayout(xml);
+  // 새 엔진이 여러 곡으로 나눴으면 모든 곡을 쪽 번호대로 합쳐요 (첫 곡만 쓰면 뒤쪽 쪽은 계이름이 안 나와요)
+  Pdf.lay = Pdf.omrSongs && Pdf.omrSongs.length > 1 ? (omrLayoutSongs(Pdf.omrSongs) || omrLayout(xml)) : omrLayout(xml);
   if (!Pdf.lay.items.length) { toast('계이름을 적을 음표를 찾지 못했어요'); return; }
   Pdf.solStaves = Pdf.lay.staves.map(() => true);
   Pdf.solStyle = Pdf.solStyle || 'ko';
@@ -5742,12 +5743,16 @@ async function renderPdfPages() {
       const vp1 = page.getViewport({ scale: 1 });
       const scale = cw / vp1.width * (window.devicePixelRatio || 1) * 1.5;
       const vp = page.getViewport({ scale });
-      const box = document.createElement('div'); box.className = 'sol-page'; box.style.width = `calc(${cw}px * var(--pz, 1))`;   // 확대·축소 (계이름도 같이 커져요)
+      const box = document.createElement('div'); box.className = 'sol-page'; box.ptW = vp1.width; box.ptH = vp1.height; box.style.width = `calc(${cw}px * var(--pz, 1))`;   // 확대·축소 (계이름도 같이 커져요)
       const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
       box.appendChild(cv); view.appendChild(box);
       await page.render({ canvasContext: cv.getContext('2d', { willReadFrequently: true }), viewport: vp }).promise;
       box.staves = detectStaves(cv);
       try { box.glyphs = await pdfMusicGlyphs(page, vp); } catch (e) { console.error(e); box.glyphs = []; }
+      if (!box.glyphs.length) {   // 스캔·사진 쪽: 회색·끊긴 오선도 찾아서 더 많이 찾은 쪽으로
+        const st2 = detectStaves(cv, { dark: 560, gap: 8 });
+        if (st2.length > box.staves.length) box.staves = st2;
+      }
       Pdf.canvases.push(box);
     }
   } finally { $('#pdfBusy').hidden = true; }
@@ -5917,19 +5922,21 @@ function pdfMissedHeads(box, lay, pi, map, todo) {
   return out;
 }
 /** 그려진 PDF 쪽에서 오선(5줄) 찾기 → [{top, space, left, right}] (캔버스 픽셀) */
-function detectStaves(cv) {
+function detectStaves(cv, opt) {
   const W = cv.width, H = cv.height;
+  // 스캔·사진: 오선이 회색이고 군데군데 끊겨요 → 조금 옅은 것도 검게 · 틈도 조금 더 이어서
+  const DARK = (opt && opt.dark) || 400, GAP = (opt && opt.gap) || 3;
   let d; try { d = cv.getContext('2d').getImageData(0, 0, W, H).data; } catch (e) { return []; }
   const lines = [];
   for (let y = 0; y < H; y++) {
     // 이 가로줄에서 가장 긴 검은 줄 (작은 틈은 이어서)
     let best = 0, bs = 0, be = 0, start = -1, gap = 0;
     for (let x = 0, i = y * W * 4; x < W; x++, i += 4) {
-      if (d[i + 3] > 128 && d[i] + d[i + 1] + d[i + 2] < 400) {
+      if (d[i + 3] > 128 && d[i] + d[i + 1] + d[i + 2] < DARK) {
         if (start < 0) start = x;
         gap = 0;
         if (x - start + 1 > best) { best = x - start + 1; bs = start; be = x; }
-      } else if (start >= 0 && ++gap > 3) { start = -1; gap = 0; }
+      } else if (start >= 0 && ++gap > GAP) { start = -1; gap = 0; }
     }
     if (best < W * 0.2) continue;
     const last = lines[lines.length - 1];
@@ -5980,16 +5987,19 @@ function drawPdfSol() {
   const mctx = document.createElement('canvas').getContext('2d');
   const tw = (t, fs) => { mctx.font = `700 ${fs}px ${font}`; return mctx.measureText(t).width; };
   let missed = 0;
+  const spl = Pdf.canvases.flatMap(b => (b.staves || []).map(f => f.space)).sort((a, b) => a - b), spAll = spl.length ? spl[spl.length >> 1] : 0;
   Pdf.canvases.forEach((box, pi) => {
+    box.imgStaves = [];
     let svg = box.querySelector('svg'); if (svg) svg.remove();
     const cv = box.querySelector('canvas'), W = cv.width, H = cv.height;
     const found = box.staves || [];
     const { map, exact } = matchStaves(lay, pi, found);
-    if (!exact && lay.systems.some(s => s.page === pi)) missed++;
+    if (!exact && !lay.img && lay.systems.some(s => s.page === pi)) missed++;
     const parts = [], todo = [], placed = [];
     box.solBoxes = placed;
     lay.items.forEach(it => {
       if (it.page !== pi || !Pdf.solStaves[it.staff]) return;
+      if (it.img) { const t = pdfImgItem(box, found, it, spAll); if (t) todo.push(t); return; }
       const st = map[it.sys + ':' + it.staff]; if (!st) return;   // 어느 오선인지 모르면 안 적어요 (엉뚱한 곳에 적히지 않게)
       const sys = lay.systems[it.sys], u = st.space / 10;          // u = tenths → 픽셀
       const sw = sys.full > sys.w * 0.9 ? sys.full : sys.w;
@@ -6001,13 +6011,40 @@ function drawPdfSol() {
     todo.sort((a, b) => a.st.top - b.st.top || a.x - b.x);
     todo.forEach(({ it, st, x }, gi) => {
       const labels = it.pitches.map(p => solfaName(p, Pdf.solStyle));
-      const r = placeSol(box, found, st, x, it, labels, tw, placed);
+      const r = placeSol(box, box.imgStaves && box.imgStaves.length ? found.concat(box.imgStaves) : found, st, x, it, labels, tw, placed);
       labels.forEach((t, k) => parts.push(`<text x="${f1(r.x)}" y="${f1(r.y + k * r.rowH)}" text-anchor="middle" font-family="${font}" font-size="${f1(r.fs)}" font-weight="700" fill="#1d4ed8" stroke-width="${f1(r.fs * 0.24)}">${esc(t)}</text>`));
       r.boxes.forEach(b => placed.push(Object.assign(b, { staff: it.staff, g: gi })));
     });
     box.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${parts.join('')}</svg>`);
   });
   if (missed && !Pdf.warned) { Pdf.warned = true; toast('일부 쪽은 오선을 정확히 못 맞춰서, 그 쪽은 계이름이 빠진 음표가 있을 수 있어요', 4000); }
+}
+/** 새 엔진(스캔·사진) 결과의 음: 그림 자리(긴 쪽 3300 그림)를 이 쪽 캔버스 자리로.
+ *  스캔 오선은 회색·끊김이 많아 그림에서 다 못 찾아요 → 음마다 (그림 높이 · 음 높이)로 오선 윗줄 자리를 거꾸로 계산해서
+ *  가까이 찾은 오선이 있으면 그것, 없으면 계산한 자리에 오선이 있다고 봐요 */
+function pdfImgItem(box, found, it, spAll) {
+  const cv = box.querySelector('canvas');
+  if (!box.ptW) return null;
+  const k = (cv.width / box.ptW) / (3300 / Math.max(box.ptW, box.ptH));
+  const sps = found.map(f => f.space).sort((a, b) => a - b);
+  const sp = sps.length ? sps[sps.length >> 1] : spAll; if (!sp) return null;
+  const x0 = it.img.x * k;
+  const tops = it.pitches.filter(p => p.iy !== undefined).map(p => p.iy * k - (8 - (p.d - bottomD(it.clef))) * sp / 2).sort((a, b) => a - b);
+  if (!tops.length) return null;
+  const top = tops[tops.length >> 1];
+  let st = null, bd = sp * 1.5;
+  found.concat(box.imgStaves || []).forEach(f => { const d = Math.abs(f.top - top); if (d < bd && x0 > f.left - sp * 3 && x0 < f.right + sp * 3) { bd = d; st = f; } });
+  if (!st) {
+    const L = found.length ? Math.min(...found.map(f => f.left)) : cv.width * 0.08, R = found.length ? Math.max(...found.map(f => f.right)) : cv.width * 0.92;
+    st = { top, space: sp, left: L, right: R, est: true };
+    (box.imgStaves = box.imgStaves || []).push(st);
+  }
+  const u = st.space / 10;
+  const hy = (8 - it.lo) * 5, hiy = (8 - it.hi) * 5;
+  const stemDown = !it.whole && (it.lo + it.hi) / 2 >= 4;
+  const yr = Math.max(40, hy + 6, stemDown ? hy + 37 : 0) + 12;
+  const x = snapHead(box, x0, st.top + hy * u, st.space);
+  return { it: Object.assign({}, it, { hy, hiy, yr, heads: it.pitches.length }), st, x };
 }
 /** 인식 결과의 오선(줄·오선 번호) ↔ 쪽 그림에서 찾은 오선 */
 function matchStaves(lay, pi, found) {

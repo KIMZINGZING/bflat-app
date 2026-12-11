@@ -588,6 +588,12 @@ function omrLayout(text) {
   const base = []; let acc = 0; nStaff.forEach(n => { base.push(acc); acc += n; });
   const total = acc;
   const meas = parts.map(pt => [...pt.querySelectorAll(':scope > measure')]);
+  // 새 인식 엔진(homr · 스캔·사진 악보) 결과는 쪽 배치(default-x)가 없고, 음표마다 그림 자리 주석(imgpos)만 있어요
+  //  → 그 그림 자리(긴 쪽 3300 그림 기준)로 계이름 자리를 찾아요
+  //  (마디마다 Audiveris 결과를 섞은 곡도 있어요 → 음마다 그림 자리가 있으면 그것, 없으면 쪽 배치가 있을 때만 default-x)
+  const imgMode = /imgpos/.test(text), hasLayout = !!doc.querySelector('defaults page-layout page-width');
+  const imgPos = el => { for (const c of el.childNodes) if (c.nodeType === 8) { const m = /imgpos:\s*(-?\d+)\s*,\s*(-?\d+)/.exec(c.data); if (m) return [+m[1], +m[2]]; } return null; };
+  const imgItems = [];
   const clefs = Array(total).fill('treble');
   const keys = Array(total).fill(0);
   // 음자리표 · 조표가 바뀐 자리 (줄 번호 + 줄 안 x) — 인식이 빠뜨린 음(온음표 등)을 PDF에서 직접 읽을 때 써요
@@ -662,6 +668,16 @@ function omrLayout(text) {
           if (!isChord && !grace) { lastStart = pos; pos += durOf(el); }
           if (q(el, 'rest') || grace) return;
           const p = q(el, 'pitch'); if (!p) return;
+          const ip = imgMode ? imgPos(el) : null;
+          if (imgMode && !ip && !hasLayout) return;
+          if (ip) {
+            const g = base[pi] + Math.max(0, (+((q(el, 'staff') || {}).textContent) || 1) - 1);
+            const pitch = { d: +((q(p, 'octave') || {}).textContent || 4) * 7 + STEPS.indexOf((q(p, 'step') || {}).textContent || 'C'), a: Math.round(+((q(p, 'alter') || {}).textContent || 0)) };
+            let gp = imgItems.find(z => z.page === page && z.staff === g && z.ats === `${i}:${at}` && Math.abs(z.ix - ip[0]) < 40);
+            if (!gp) { gp = { page, staff: g, ats: `${i}:${at}`, ix: ip[0], iy: ip[1], pitches: [], clef: clefs[g], whole: ((q(el, 'type') || {}).textContent || '') === 'whole' }; imgItems.push(gp); }
+            gp.pitches.push(Object.assign(pitch, { iy: ip[1] }));
+            return;
+          }
           const dx = parseFloat(el.getAttribute('default-x')); if (isNaN(dx)) return;
           const g = base[pi] + Math.max(0, (+((q(el, 'staff') || {}).textContent) || 1) - 1);
           const pitch = { d: +((q(p, 'octave') || {}).textContent || 4) * 7 + STEPS.indexOf((q(p, 'step') || {}).textContent || 'C'), a: Math.round(+((q(p, 'alter') || {}).textContent || 0)) };
@@ -721,7 +737,33 @@ function omrLayout(text) {
     if (total > 1 && same > 1) label += ' ' + (names.slice(0, g + 1).filter(x => x === names[g]).length);
     return { clef: c, label: `${label} (${c === 'bass' ? '낮은음자리표' : isCClef(c) ? '가온음자리표' : '높은음자리표'})` };
   });
-  return { pw, ph, staves, items, systems, total, pages: page + 1, clefEv, keyEv };
+  imgItems.forEach(gp => {
+    gp.pitches.sort((a, b) => b.d - a.d);
+    const ps = gp.pitches.map(pt2 => pt2.d - bottomD(gp.clef));
+    gp.lo = Math.min(...ps); gp.hi = Math.max(...ps);
+    items.push({ page: gp.page, img: { x: gp.ix, y: gp.iy }, staff: gp.staff, clef: gp.clef, lo: gp.lo, hi: gp.hi, whole: gp.whole, pitches: gp.pitches });
+  });
+  return { pw, ph, staves, items, systems, total, pages: page + 1, clefEv, keyEv, img: imgMode };
+}
+/** 새 인식 엔진이 한 PDF를 여러 곡으로 나눴을 때: 곡마다 계산해서 쪽 번호(곡.pages)에 맞춰 하나로 합쳐요 */
+function omrLayoutSongs(songs) {
+  let out = null, pageAt = 0;
+  songs.forEach(sg => {
+    let L; try { L = omrLayout(sg.xml); } catch (e) { console.error(e); return; }
+    const off = Array.isArray(sg.pages) && sg.pages[0] ? sg.pages[0] - 1 : pageAt;
+    if (!out) { out = Object.assign({}, L, { items: [], systems: [], clefEv: [], keyEv: [], img: false }); }
+    const sysOff = out.systems.length;
+    // 오선 차례: 같은 이름이면 그 자리 · 아니면 같은 번호 (넘치면 마지막)
+    const gmap = L.staves.map((st, g) => { const k = out.staves.findIndex(o => o.label === st.label); return k >= 0 ? k : Math.min(g, out.staves.length - 1); });
+    L.systems.forEach(sy => out.systems.push(Object.assign({}, sy, { page: sy.page + off })));
+    L.items.forEach(it => out.items.push(Object.assign({}, it, { page: it.page + off, sys: it.sys !== undefined ? it.sys + sysOff : undefined, staff: gmap[it.staff] })));
+    (L.clefEv || []).forEach(e => out.clefEv.push(Object.assign({}, e, { sys: e.sys + sysOff, g: gmap[e.g] })));
+    (L.keyEv || []).forEach(e => out.keyEv.push(Object.assign({}, e, { sys: e.sys + sysOff, g: gmap[e.g] })));
+    out.img = out.img || L.img;
+    pageAt = off + L.pages;
+    out.pages = Math.max(out.pages || 0, pageAt);
+  });
+  return out;
 }
 /**
  * 자동 인식(Audiveris) 결과 다듬기
