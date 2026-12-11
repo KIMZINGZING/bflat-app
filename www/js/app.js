@@ -5747,9 +5747,69 @@ async function renderPdfPages() {
       box.appendChild(cv); view.appendChild(box);
       await page.render({ canvasContext: cv.getContext('2d', { willReadFrequently: true }), viewport: vp }).promise;
       box.staves = detectStaves(cv);
+      try { box.glyphs = await pdfMusicGlyphs(page, vp); } catch (e) { box.glyphs = []; }
       Pdf.canvases.push(box);
     }
   } finally { $('#pdfBusy').hidden = true; }
+}
+/** 악보 프로그램(MuseScore·Finale·Sibelius 등)에서 만든 PDF: 음표 머리 · 임시표가 악보 글꼴(SMuFL) 글자로 들어 있어요
+ *  → 글자 자리를 그대로 읽어요 (캔버스 픽셀 · x = 머리 가운데 · y = 머리 가운데 높이). 스캔 PDF는 빈 목록 */
+const SMUFL_HEAD = { 0xE0A0: 'whole', 0xE0A2: 'whole' };
+const SMUFL_ACC = { 0xE260: -1, 0xE261: 0, 0xE262: 1, 0xE263: 2, 0xE264: -2 };
+async function pdfMusicGlyphs(page, vp) {
+  const tc = await page.getTextContent();
+  const out = [];
+  tc.items.forEach(it => {
+    const str = it.str || ''; if (!/[\uE000-\uF8FF]/.test(str)) return;
+    const chars = [...str], tr = pdfjsLib.Util.transform(vp.transform, it.transform);
+    const w = (it.width || 0) * vp.scale / chars.length;
+    chars.forEach((c, k) => {
+      const code = c.codePointAt(0);
+      const kind = SMUFL_HEAD[code] ? 'head' : (code in SMUFL_ACC ? 'acc' : '');
+      if (kind) out.push({ kind, alter: SMUFL_ACC[code], x: tr[4] + w * (k + 0.5), x0: tr[4] + w * k, y: tr[5] });
+    });
+  });
+  return out;
+}
+/** 인식 결과에서 빠진 온음표(Audiveris가 화음 온음표를 자주 놓쳐요)를 PDF 글자로 찾아 계이름 자리 만들기 */
+function pdfMissedHeads(box, lay, pi, map, todo) {
+  const heads = (box.glyphs || []).filter(g => g.kind === 'head'); if (!heads.length) return [];
+  const accs = (box.glyphs || []).filter(g => g.kind === 'acc');
+  const keyOf = st => Object.keys(map).find(k => map[k] === st);
+  const evAt = (list, g, sysI, xr, field, def) => { let v = def; list.forEach(e => { if (e.g === g && (e.sys < sysI || (e.sys === sysI && e.xr <= xr))) v = e[field]; }); return v; };
+  const SH = [3, 0, 4, 1, 5, 2, 6], FL = [6, 2, 5, 1, 4, 0, 3];   // ♯ 붙는 차례 F C G D A E B · ♭ 붙는 차례 B E A D G C F
+  const groups = [];
+  heads.forEach(h => {
+    // 이 머리가 놓인 오선: 오선 위아래 덧줄 범위 안에서 가장 가까운 것
+    let st = null, bd = Infinity;
+    Object.values(map).forEach(f => { if (h.y < f.top - f.space * 5 || h.y > f.top + f.space * 9 || h.x < f.left - f.space || h.x > f.right + f.space) return; const d = Math.abs(h.y - (f.top + f.space * 2)); if (d < bd) { bd = d; st = f; } });
+    if (!st) return;
+    if (todo.some(t => t.st === st && Math.abs(t.x - h.x) < st.space * 1.2)) return;   // 인식 결과에 이미 있는 음
+    let gp = groups.find(z => z.st === st && Math.abs(z.x - h.x) < st.space * 0.6);
+    if (!gp) { gp = { st, x: h.x, hs: [] }; groups.push(gp); }
+    gp.hs.push(h);
+  });
+  const out = [];
+  groups.forEach(gp => {
+    const key = keyOf(gp.st); if (!key) return;
+    const [sysI, g] = key.split(':').map(Number);
+    if (!Pdf.solStaves[g]) return;
+    const st = gp.st, sys = lay.systems[sysI], u = st.space / 10;
+    const sw = sys.full > sys.w * 0.9 ? sys.full : sys.w;
+    const xr = (gp.x - st.left) / ((st.right - st.left) || 1) * sw;
+    const clef = evAt(lay.clefEv || [], g, sysI, xr, 'clef', (lay.staves[g] || {}).clef || 'treble');
+    const fifths = evAt(lay.keyEv || [], g, sysI, xr, 'fifths', 0);
+    const pitches = gp.hs.map(h => {
+      const d = bottomD(clef) + 8 - Math.round((h.y - st.top) / (st.space / 2)), step = ((d % 7) + 7) % 7;
+      const acc = accs.find(a => Math.abs(a.y - h.y) < st.space * 0.3 && a.x < h.x - st.space * 0.4 && a.x > h.x - st.space * 3.5);
+      const a = acc ? acc.alter : fifths > 0 && SH.slice(0, fifths).includes(step) ? 1 : fifths < 0 && FL.slice(0, -fifths).includes(step) ? -1 : 0;
+      return { d, a };
+    }).sort((p, q) => q.d - p.d);
+    const ys = gp.hs.map(h => h.y), hy = (Math.max(...ys) - st.top) / u, hiy = (Math.min(...ys) - st.top) / u;
+    const it = { page: pi, sys: sysI, staff: g, x: gp.x, hy, hiy, yr: Math.max(40, hy + 6) + 12, top: st.top, pitches, fromPdf: true };
+    out.push({ it, st, x: gp.x });
+  });
+  return out;
 }
 /** 그려진 PDF 쪽에서 오선(5줄) 찾기 → [{top, space, left, right}] (캔버스 픽셀) */
 function detectStaves(cv) {
@@ -5831,6 +5891,7 @@ function drawPdfSol() {
       const x = snapHead(box, st.left + it.xr / (sw || 1) * (st.right - st.left), st.top + it.hy * u, st.space);
       todo.push({ it, st, x });
     });
+    try { todo.push(...pdfMissedHeads(box, lay, pi, map, todo)); } catch (e) { console.error(e); }
     // 위 오선부터, 왼쪽부터 차례로 (먼저 적은 계이름은 다음 계이름이 피해 가요)
     todo.sort((a, b) => a.st.top - b.st.top || a.x - b.x);
     todo.forEach(({ it, st, x }, gi) => {

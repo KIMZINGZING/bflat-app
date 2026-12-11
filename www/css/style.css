@@ -544,9 +544,11 @@ body.blank .modal-btns .grow { flex: 1; }
 .print-blank { display: none; }
 
 @media print {
-  @page { size: A4; margin: 8mm; }
+  @page { size: A4; margin: 8mm; background: #fff; }
   /* 다크 테마여도 PDF·종이는 흰 바탕 (어두운 바탕·그림자가 쪽 아래에 회색 띠로 찍혀서) */
   html, body { display: block; overflow: visible; background: #fff !important; height: auto; }
+  /* 흰 바탕을 꼭 칠해요: 안 칠하면 쪽 가장자리 여백이 투명하게 남아서, 휴대폰(삼성) 인쇄 · PDF 저장에서 검은 테두리로 나와요 */
+  html, :root[data-theme] { color-scheme: light !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #scroller, #pages, #workArea { background: #fff !important; }
   .page, .sol-page, :root[data-theme="dark"] .page { box-shadow: none !important; outline: 0 !important; }
   #topbar, #subbar, #status, #toast, #popRoot, #modalRoot, .editor, .count-btn, .play-cursor, .ovl, #pdfPanel, .bhead { display: none !important; }

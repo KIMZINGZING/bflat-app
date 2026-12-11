@@ -589,6 +589,9 @@ function omrLayout(text) {
   const total = acc;
   const meas = parts.map(pt => [...pt.querySelectorAll(':scope > measure')]);
   const clefs = Array(total).fill('treble');
+  const keys = Array(total).fill(0);
+  // 음자리표 · 조표가 바뀐 자리 (줄 번호 + 줄 안 x) — 인식이 빠뜨린 음(온음표 등)을 PDF에서 직접 읽을 때 써요
+  const clefEv = [], keyEv = [];
   const items = [], systems = [];
   const rm = num(doc, 'defaults page-layout page-margins right-margin', lm);
   let page = 0, sysTop = null, sysBottom = 0, sysLeftMargin = 0, sysRightMargin = 0, x0 = lm, staffTops = [], sys = null;
@@ -629,7 +632,8 @@ function omrLayout(text) {
       const me = meas[pi][i]; if (!me) return;
       const groups = [];
       // 박 위치(onset): 화음(<chord/>)은 앞 음과 같은 자리, backup/forward 로 성부 이동
-      let pos = 0, lastStart = 0;
+      let pos = 0, lastStart = 0, lastDx = -1;
+      const evX = () => mx0 - sys.x0 + (lastDx >= 0 ? lastDx + 1 : 0);
       const durOf = el => { const d = el.querySelector(':scope > duration'); return d ? (parseFloat(d.textContent) || 0) : 0; };
       [...me.children].forEach(el => {
         if (el.tagName === 'backup') { pos -= durOf(el); return; }
@@ -638,6 +642,12 @@ function omrLayout(text) {
           el.querySelectorAll('clef').forEach(c => {
             const k = +(c.getAttribute('number') || 1), sign = (q(c, 'sign') || {}).textContent;
             clefs[base[pi] + k - 1] = sign === 'F' ? 'bass' : sign === 'C' ? 'c' + Math.max(1, Math.min(5, +((q(c, 'line') || {}).textContent) || 3)) : 'treble';
+            clefEv.push({ sys: systems.length - 1, xr: evX(), g: base[pi] + k - 1, clef: clefs[base[pi] + k - 1] });
+          });
+          el.querySelectorAll('key').forEach(kk => {
+            const f = parseInt((q(kk, 'fifths') || {}).textContent, 10); if (isNaN(f)) return;
+            const k = kk.getAttribute('number');
+            for (let st = 1; st <= nStaff[pi]; st++) if (!k || +k === st) { keys[base[pi] + st - 1] = f; keyEv.push({ sys: systems.length - 1, xr: evX(), g: base[pi] + st - 1, fifths: f }); }
           });
         } else if (el.tagName === 'note') {
           const isChord = !!el.querySelector(':scope > chord'), grace = !!el.querySelector(':scope > grace');
@@ -646,6 +656,7 @@ function omrLayout(text) {
           if (q(el, 'rest') || grace) return;
           const p = q(el, 'pitch'); if (!p) return;
           const dx = parseFloat(el.getAttribute('default-x')); if (isNaN(dx)) return;
+          lastDx = Math.max(lastDx, dx);
           const g = base[pi] + Math.max(0, (+((q(el, 'staff') || {}).textContent) || 1) - 1);
           const pitch = { d: +((q(p, 'octave') || {}).textContent || 4) * 7 + STEPS.indexOf((q(p, 'step') || {}).textContent || 'C'), a: Math.round(+((q(p, 'alter') || {}).textContent || 0)) };
           const type = (q(el, 'type') || {}).textContent || '';
@@ -701,7 +712,7 @@ function omrLayout(text) {
     if (total > 1 && same > 1) label += ' ' + (names.slice(0, g + 1).filter(x => x === names[g]).length);
     return { clef: c, label: `${label} (${c === 'bass' ? '낮은음자리표' : isCClef(c) ? '가온음자리표' : '높은음자리표'})` };
   });
-  return { pw, ph, staves, items, systems, total, pages: page + 1 };
+  return { pw, ph, staves, items, systems, total, pages: page + 1, clefEv, keyEv };
 }
 /**
  * 자동 인식(Audiveris) 결과 다듬기
