@@ -632,8 +632,10 @@ function omrLayout(text) {
       const me = meas[pi][i]; if (!me) return;
       const groups = [];
       // 박 위치(onset): 화음(<chord/>)은 앞 음과 같은 자리, backup/forward 로 성부 이동
-      let pos = 0, lastStart = 0, lastDx = -1;
-      const evX = () => mx0 - sys.x0 + (lastDx >= 0 ? lastDx + 1 : 0);
+      let pos = 0, lastStart = 0;
+      // 음자리표·조표가 바뀐 자리 = 그 오선에서 바로 다음에 나오는 음(쉼표 포함) 앞 · 뒤에 음이 없으면 마디 끝
+      const pend = []; let seen = false;
+      const evX = (ev, g) => { if (!seen) ev.xr = mx0 - sys.x0; else { ev.xr = null; pend.push({ ev, g }); } };   // 마디 맨 앞이면 마디 시작
       const durOf = el => { const d = el.querySelector(':scope > duration'); return d ? (parseFloat(d.textContent) || 0) : 0; };
       [...me.children].forEach(el => {
         if (el.tagName === 'backup') { pos -= durOf(el); return; }
@@ -642,21 +644,25 @@ function omrLayout(text) {
           el.querySelectorAll('clef').forEach(c => {
             const k = +(c.getAttribute('number') || 1), sign = (q(c, 'sign') || {}).textContent;
             clefs[base[pi] + k - 1] = sign === 'F' ? 'bass' : sign === 'C' ? 'c' + Math.max(1, Math.min(5, +((q(c, 'line') || {}).textContent) || 3)) : 'treble';
-            clefEv.push({ sys: systems.length - 1, xr: evX(), g: base[pi] + k - 1, clef: clefs[base[pi] + k - 1] });
+            const ev = { sys: systems.length - 1, g: base[pi] + k - 1, clef: clefs[base[pi] + k - 1] }; evX(ev, ev.g); clefEv.push(ev);
           });
           el.querySelectorAll('key').forEach(kk => {
             const f = parseInt((q(kk, 'fifths') || {}).textContent, 10); if (isNaN(f)) return;
             const k = kk.getAttribute('number');
-            for (let st = 1; st <= nStaff[pi]; st++) if (!k || +k === st) { keys[base[pi] + st - 1] = f; keyEv.push({ sys: systems.length - 1, xr: evX(), g: base[pi] + st - 1, fifths: f }); }
+            for (let st = 1; st <= nStaff[pi]; st++) if (!k || +k === st) { keys[base[pi] + st - 1] = f; const ev = { sys: systems.length - 1, g: base[pi] + st - 1, fifths: f }; evX(ev, ev.g); keyEv.push(ev); }
           });
         } else if (el.tagName === 'note') {
           const isChord = !!el.querySelector(':scope > chord'), grace = !!el.querySelector(':scope > grace');
+          seen = true;
+          if (pend.length) {
+            const nx = parseFloat(el.getAttribute('default-x')), ng = base[pi] + Math.max(0, (+((q(el, 'staff') || {}).textContent) || 1) - 1);
+            if (!isNaN(nx)) for (let j = pend.length - 1; j >= 0; j--) if (pend[j].g === ng) { pend[j].ev.xr = mx0 - sys.x0 + nx - 1; pend.splice(j, 1); }
+          }
           const at = isChord ? lastStart : pos;
           if (!isChord && !grace) { lastStart = pos; pos += durOf(el); }
           if (q(el, 'rest') || grace) return;
           const p = q(el, 'pitch'); if (!p) return;
           const dx = parseFloat(el.getAttribute('default-x')); if (isNaN(dx)) return;
-          lastDx = Math.max(lastDx, dx);
           const g = base[pi] + Math.max(0, (+((q(el, 'staff') || {}).textContent) || 1) - 1);
           const pitch = { d: +((q(p, 'octave') || {}).textContent || 4) * 7 + STEPS.indexOf((q(p, 'step') || {}).textContent || 'C'), a: Math.round(+((q(p, 'alter') || {}).textContent || 0)) };
           const type = (q(el, 'type') || {}).textContent || '';
@@ -670,6 +676,8 @@ function omrLayout(text) {
           if (q(el, 'notations articulations')) gp.art = true;
         }
       });
+      const mw = parseFloat(me0.getAttribute('width')) || 0;
+      pend.forEach(pp => { pp.ev.xr = mx0 - sys.x0 + Math.max(0, mw - 1); });
       groups.forEach(gp => {
         // x: 가장 많은 머리가 놓인 자리 (비킨 머리 말고 기둥 쪽 줄) · 같으면 가운데
         const cnt = new Map(); gp.dxs.forEach(v => { const k = Math.round(v / 3); cnt.set(k, (cnt.get(k) || []).concat(v)); });
@@ -687,9 +695,10 @@ function omrLayout(text) {
         const low = Math.max(top + 40, yLow + 6, stemDown ? yLow + 37 : 0, !stemDown && gp.art ? yLow + 22 : 0);
         // x: 음표 머리 가운데 (default-x 는 머리 왼쪽 끝) · xr/yr: 줄(시스템)·오선 기준 상대 위치
         const x = mx0 + gp.dx + 6;
-        items.push({ page, x, y: low + 12, sys: systems.length - 1, xr: x - sys.x0, yr: low + 12 - top, hy: yLow - top, hiy: (8 - hi) * 5, top, staff: gp.g, pitches: gp.pitches.slice().sort((a, b) => b.d - a.d) });
+        items.push({ page, x, y: low + 12, sys: systems.length - 1, xr: x - sys.x0, yr: low + 12 - top, hy: yLow - top, hiy: (8 - hi) * 5, top, staff: gp.g, pitches: gp.pitches.slice().sort((a, b) => b.d - a.d), heads: ps.length });
       });
     });
+    (sys.bars = sys.bars || []).push(mx0 - sys.x0);   // 마디 시작 x (줄 기준) — 임시표가 마디 끝까지 가는 범위
     x0 += parseFloat(me0.getAttribute('width')) || 0;
     sys.w = x0 - sys.x0;
   }

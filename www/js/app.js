@@ -5747,66 +5747,171 @@ async function renderPdfPages() {
       box.appendChild(cv); view.appendChild(box);
       await page.render({ canvasContext: cv.getContext('2d', { willReadFrequently: true }), viewport: vp }).promise;
       box.staves = detectStaves(cv);
-      try { box.glyphs = await pdfMusicGlyphs(page, vp); } catch (e) { box.glyphs = []; }
+      try { box.glyphs = await pdfMusicGlyphs(page, vp); } catch (e) { console.error(e); box.glyphs = []; }
       Pdf.canvases.push(box);
     }
   } finally { $('#pdfBusy').hidden = true; }
 }
-/** 악보 프로그램(MuseScore·Finale·Sibelius 등)에서 만든 PDF: 음표 머리 · 임시표가 악보 글꼴(SMuFL) 글자로 들어 있어요
- *  → 글자 자리를 그대로 읽어요 (캔버스 픽셀 · x = 머리 가운데 · y = 머리 가운데 높이). 스캔 PDF는 빈 목록 */
-const SMUFL_HEAD = { 0xE0A0: 'whole', 0xE0A2: 'whole' };
+/** 악보 프로그램(MuseScore·Finale·Sibelius 등)에서 만든 PDF: 음표 머리 · 임시표가 악보 글꼴 글자로 들어 있어요
+ *  → 글자 자리를 그대로 읽어요 (캔버스 픽셀 · x = 머리 가운데 · y = 머리 가운데 높이 · size = 글자 크기). 스캔·사진 PDF는 빈 목록
+ *  - SMuFL 글꼴 (MuseScore Leland · Bravura · Petaluma · 새 Finale 등): 유니코드 사용자 영역 U+E0A0~
+ *  - Sonata 배치 글꼴 (Finale Maestro · Chaconne · Engraver · Jazz · Petrucci, Sibelius Opus 등): Ï ú w · b # n */
+const SMUFL_HEAD = { 0xE0A0: 'whole', 0xE0A2: 'whole', 0xE0A3: 'half', 0xE0A4: 'black' };
 const SMUFL_ACC = { 0xE260: -1, 0xE261: 0, 0xE262: 1, 0xE263: 2, 0xE264: -2 };
+const SONATA_HEAD = { 0xCF: 'black', 0xFA: 'half', 0x77: 'whole', 0x57: 'whole' };
+const SONATA_ACC = { 0x62: -1, 0x6E: 0, 0x23: 1, 0xDC: 2, 0xBA: -2 };
+const SONATA_FONT = /maestro|chaconne|engraver|jazz|petrucci|opus|sonata|broadway|copyist|reprise|inkpen|golden|norfolk|helsinki|pori|tamburo|haydn|leipzig|mozart|sebastian|november|toccata|music ?font|musical/i;
+/** 글자마다 진짜 자리: PDF 그리기 명령(연산자 목록)을 처음부터 따라가며 계산해요
+ *  (pdf.js 글자 목록은 높이가 조금 다른 글자를 한 줄로 합치면서 첫 글자 높이만 남겨요 — 반 칸 올린 음표 머리가 틀려요) */
 async function pdfMusicGlyphs(page, vp) {
-  const tc = await page.getTextContent();
+  const fam = {}, fmx = {};
+  const fontOf = fn => { try { return page.commonObjs.get(fn) || null; } catch (e) { return null; } };
+  const famOf = fn => {
+    if (fn in fam) return fam[fn];
+    const nm = (fontOf(fn) || {}).name || '';
+    return (fam[fn] = SONATA_FONT.test(nm) && !/text|txt/i.test(nm) ? 'sonata' : '');
+  };
+  const T = pdfjsLib.Util.transform, O = pdfjsLib.OPS;
+  const opl = await page.getOperatorList();
   const out = [];
-  tc.items.forEach(it => {
-    const str = it.str || ''; if (!/[\uE000-\uF8FF]/.test(str)) return;
-    const chars = [...str], tr = pdfjsLib.Util.transform(vp.transform, it.transform);
-    const w = (it.width || 0) * vp.scale / chars.length;
-    chars.forEach((c, k) => {
-      const code = c.codePointAt(0);
-      const kind = SMUFL_HEAD[code] ? 'head' : (code in SMUFL_ACC ? 'acc' : '');
-      if (kind) out.push({ kind, alter: SMUFL_ACC[code], x: tr[4] + w * (k + 0.5), x0: tr[4] + w * k, y: tr[5] });
+  let g = { ctm: [1, 0, 0, 1, 0, 0], font: '', size: 0, rise: 0, cs: 0, ws: 0, hs: 1, lead: 0 };
+  const stack = [];
+  let tm = [1, 0, 0, 1, 0, 0], tlm = [1, 0, 0, 1, 0, 0];
+  const show = arr => {
+    const fm = fmx[g.font] || (fmx[g.font] = ((fontOf(g.font) || {}).fontMatrix) || [0.001, 0, 0, 0.001, 0, 0]);
+    const son = famOf(g.font) === 'sonata';
+    arr.forEach(gl => {
+      if (typeof gl === 'number') { tm = T(tm, [1, 0, 0, 1, -gl * g.size * 0.001 * g.hs, 0]); return; }
+      if (!gl) return;
+      const adv = (gl.width || 0) * fm[0] * g.size;
+      const u = gl.unicode || '';
+      if (u.length === 1) {
+        const code = u.codePointAt(0), pua = code >= 0xE000 && code <= 0xF8FF;
+        const isHead = pua ? SMUFL_HEAD[code] : son ? SONATA_HEAD[code] : undefined;
+        const acc = pua ? SMUFL_ACC[code] : son ? SONATA_ACC[code] : undefined;
+        if (isHead || acc !== undefined) {
+          const trm = T(vp.transform, T(g.ctm, T(tm, [g.size * g.hs, 0, 0, g.size, 0, g.rise])));
+          const w = Math.hypot(trm[0], trm[1]) * (gl.width || 0) * fm[0], size = Math.hypot(trm[2], trm[3]);
+          if (isHead) out.push({ kind: 'head', type: isHead, x: trm[4] + w / 2, y: trm[5], size, w });
+          else out.push({ kind: 'acc', alter: acc, x: trm[4] + w / 2, y: trm[5], size });
+        }
+      }
+      tm = T(tm, [1, 0, 0, 1, (adv + g.cs + (gl.isSpace ? g.ws : 0)) * g.hs, 0]);
     });
-  });
+  };
+  const { fnArray: F, argsArray: A } = opl;
+  for (let i = 0; i < F.length; i++) {
+    const f = F[i], a = A[i];
+    switch (f) {
+      case O.save: stack.push(Object.assign({}, g)); break;
+      case O.restore: if (stack.length) g = stack.pop(); break;
+      case O.transform: g.ctm = T(g.ctm, a); break;
+      case O.paintFormXObjectBegin: stack.push(Object.assign({}, g)); if (a && Array.isArray(a[0]) && a[0].length === 6) g.ctm = T(g.ctm, a[0]); break;
+      case O.paintFormXObjectEnd: if (stack.length) g = stack.pop(); break;
+      case O.beginText: tm = [1, 0, 0, 1, 0, 0]; tlm = [1, 0, 0, 1, 0, 0]; break;
+      case O.setFont: g.font = a[0]; g.size = a[1]; break;
+      case O.setTextRise: g.rise = a[0]; break;
+      case O.setCharSpacing: g.cs = a[0]; break;
+      case O.setWordSpacing: g.ws = a[0]; break;
+      case O.setHScale: g.hs = a[0] / 100; break;
+      case O.setLeading: g.lead = -a[0]; break;
+      case O.setTextMatrix: tm = a.slice(0, 6); tlm = a.slice(0, 6); break;
+      case O.moveText: tlm = T(tlm, [1, 0, 0, 1, a[0], a[1]]); tm = tlm.slice(); break;
+      case O.setLeadingMoveText: g.lead = a[1]; tlm = T(tlm, [1, 0, 0, 1, a[0], a[1]]); tm = tlm.slice(); break;
+      case O.nextLine: tlm = T(tlm, [1, 0, 0, 1, 0, g.lead]); tm = tlm.slice(); break;
+      case O.showText: case O.showSpacedText: show(a[0] || []); break;
+      default: break;
+    }
+  }
   return out;
 }
-/** 인식 결과에서 빠진 온음표(Audiveris가 화음 온음표를 자주 놓쳐요)를 PDF 글자로 찾아 계이름 자리 만들기 */
+/** 인식 결과에서 빠진 음(Audiveris가 화음 온음표 · 빽빽한 16분음표 · 아르페지오 화음 등을 자주 놓쳐요)을
+ *  PDF 글자로 찾아 계이름 자리 만들기. 인식한 음과 같은 자리면 인식 결과를 그대로 믿어요.
+ *  꾸밈음(작은 머리)은 인식 결과와 똑같이 건너뛰어요. */
 function pdfMissedHeads(box, lay, pi, map, todo) {
-  const heads = (box.glyphs || []).filter(g => g.kind === 'head'); if (!heads.length) return [];
-  const accs = (box.glyphs || []).filter(g => g.kind === 'acc');
+  const glyphs = box.glyphs || [];
+  let heads = glyphs.filter(g => g.kind === 'head'); if (!heads.length) return [];
+  const sizes = heads.map(h => h.size).sort((a, b) => a - b), med = sizes[sizes.length >> 1];
+  heads = heads.filter(h => h.size > med * 0.85);                  // 꾸밈음 · 작은 음표 빼기
+  const accs = glyphs.filter(g => g.kind === 'acc' && g.size > med * 0.85);
   const keyOf = st => Object.keys(map).find(k => map[k] === st);
-  const evAt = (list, g, sysI, xr, field, def) => { let v = def; list.forEach(e => { if (e.g === g && (e.sys < sysI || (e.sys === sysI && e.xr <= xr))) v = e[field]; }); return v; };
+  const evAt = (list, g, sysI, xr, field, def) => {   // 이 자리 바로 앞에서 마지막으로 바뀐 값
+    let v = def, bs = -1, bx = -Infinity;
+    list.forEach(e => { if (e.g !== g || e.xr === null || e.xr === undefined) return; if (e.sys < sysI || (e.sys === sysI && e.xr <= xr)) { if (e.sys > bs || (e.sys === bs && e.xr >= bx)) { bs = e.sys; bx = e.xr; v = e[field]; } } });
+    return v;
+  };
   const SH = [3, 0, 4, 1, 5, 2, 6], FL = [6, 2, 5, 1, 4, 0, 3];   // ♯ 붙는 차례 F C G D A E B · ♭ 붙는 차례 B E A D G C F
-  const groups = [];
-  heads.forEach(h => {
-    // 이 머리가 놓인 오선: 오선 위아래 덧줄 범위 안에서 가장 가까운 것
+  // 머리마다 놓인 오선 (덧줄 범위 안에서 가장 가까운 것) · 오선 칸 번호 (맨 윗줄 = 0, 반 칸씩)
+  const staffOf = (x, y) => {
     let st = null, bd = Infinity;
-    Object.values(map).forEach(f => { if (h.y < f.top - f.space * 5 || h.y > f.top + f.space * 9 || h.x < f.left - f.space || h.x > f.right + f.space) return; const d = Math.abs(h.y - (f.top + f.space * 2)); if (d < bd) { bd = d; st = f; } });
-    if (!st) return;
-    if (todo.some(t => t.st === st && Math.abs(t.x - h.x) < st.space * 1.2)) return;   // 인식 결과에 이미 있는 음
+    Object.values(map).forEach(f => { if (y < f.top - f.space * 10 || y > f.top + f.space * 12 || x < f.left - f.space || x > f.right + f.space) return; const d = Math.abs(y - (f.top + f.space * 2)); if (d < bd) { bd = d; st = f; } });
+    return st;
+  };
+  // 1) 같은 x 줄(세로 줄)끼리 묶고 2) 2도로 붙은 음 때문에 옆으로 비킨 줄은 이웃 줄과 합쳐 한 화음으로
+  let groups = [];
+  heads.forEach(h => {
+    const st = staffOf(h.x, h.y); if (!st) return;
+    h.step = Math.round((h.y - st.top) / (st.space / 2));
     let gp = groups.find(z => z.st === st && Math.abs(z.x - h.x) < st.space * 0.6);
     if (!gp) { gp = { st, x: h.x, hs: [] }; groups.push(gp); }
     gp.hs.push(h);
   });
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < groups.length && !merged; i++) for (let j = i + 1; j < groups.length && !merged; j++) {
+      const A = groups[i], B = groups[j];
+      // 비킨 머리는 정확히 머리 하나 폭만큼 옆에 있어요 (따로 친 이웃 음은 보통 더 멀어요)
+      const hw = A.hs[0].w || A.st.space * 1.2;
+      const dx = Math.abs(A.x - B.x);   // 온음표는 비킬 때 조금 겹쳐요
+      if (A.st !== B.st || dx < hw * 0.6 || dx > hw * 1.2) continue;
+      if (!A.hs.some(a => B.hs.some(b => Math.abs(a.step - b.step) === 1))) continue;
+      // 기둥 쪽 줄(머리가 더 많은 줄)의 x 를 화음 자리로
+      const keep = A.hs.length >= B.hs.length ? A : B, other = keep === A ? B : A;
+      keep.hs.push(...other.hs); groups.splice(groups.indexOf(other), 1); merged = true;
+    }
+  }
   const out = [];
   groups.forEach(gp => {
     const key = keyOf(gp.st); if (!key) return;
     const [sysI, g] = key.split(':').map(Number);
     if (!Pdf.solStaves[g]) return;
     const st = gp.st, sys = lay.systems[sysI], u = st.space / 10;
+    // 인식 결과에 이 자리 음이 있으면: 머리 수가 같거나 많으면 그대로 · 모자라면 빠진 머리만 더해요
+    const near = todo.filter(t => t.st === st && !t.it.fromPdf && Math.abs(t.x - gp.x) < st.space * 1.0);
+    if (near.some(t => (t.it.heads || t.it.pitches.length) >= gp.hs.length)) return;
     const sw = sys.full > sys.w * 0.9 ? sys.full : sys.w;
-    const xr = (gp.x - st.left) / ((st.right - st.left) || 1) * sw;
+    const xrOf = x => (x - st.left) / ((st.right - st.left) || 1) * sw;
+    const xr = xrOf(gp.x);
     const clef = evAt(lay.clefEv || [], g, sysI, xr, 'clef', (lay.staves[g] || {}).clef || 'treble');
     const fifths = evAt(lay.keyEv || [], g, sysI, xr, 'fifths', 0);
+    const bars = sys.bars || [0];
+    const barStart = Math.max(...bars.filter(b => b <= xr + 1), 0);
     const pitches = gp.hs.map(h => {
-      const d = bottomD(clef) + 8 - Math.round((h.y - st.top) / (st.space / 2)), step = ((d % 7) + 7) % 7;
-      const acc = accs.find(a => Math.abs(a.y - h.y) < st.space * 0.3 && a.x < h.x - st.space * 0.4 && a.x > h.x - st.space * 3.5);
+      const d = bottomD(clef) + 8 - h.step, step = ((d % 7) + 7) % 7;
+      // 임시표: 바로 앞에 붙은 것 → 없으면 이 마디 앞쪽의 같은 자리 임시표 → 없으면 조표
+      const sameLine = a => Math.abs(a.y - h.y) < st.space * 0.3;
+      let acc = accs.find(a => sameLine(a) && a.x < h.x - st.space * 0.4 && a.x > h.x - st.space * 3.5);
+      if (!acc) acc = accs.filter(a => sameLine(a) && a.x < h.x - st.space * 0.4 && xrOf(a.x) >= barStart && staffOf(a.x, a.y) === st).sort((p, q) => q.x - p.x)[0];
       const a = acc ? acc.alter : fifths > 0 && SH.slice(0, fifths).includes(step) ? 1 : fifths < 0 && FL.slice(0, -fifths).includes(step) ? -1 : 0;
-      return { d, a };
-    }).sort((p, q) => q.d - p.d);
-    const ys = gp.hs.map(h => h.y), hy = (Math.max(...ys) - st.top) / u, hiy = (Math.min(...ys) - st.top) / u;
-    const it = { page: pi, sys: sysI, staff: g, x: gp.x, hy, hiy, yr: Math.max(40, hy + 6) + 12, top: st.top, pitches, fromPdf: true };
+      return { d, a, y: h.y };
+    });
+    let add = pitches;
+    if (near.length) {   // 인식한 화음에 빠진 머리만
+      const t = near[0], have = t.it.pitches.map(p => p.d);
+      add = pitches.filter(p => !have.includes(p.d));
+      if (!add.length) return;
+      t.it = Object.assign({}, t.it, { pitches: t.it.pitches.concat(add.map(p => ({ d: p.d, a: p.a }))).sort((p, q) => q.d - p.d) });
+      const ys = add.map(p => (p.y - st.top) / u);
+      t.it.hy = Math.max(t.it.hy, ...ys); t.it.hiy = Math.min(t.it.hiy !== undefined ? t.it.hiy : t.it.hy, ...ys);
+      t.it.yr = Math.max(t.it.yr, t.it.hy + 18);
+      return;
+    }
+    const ys = gp.hs.map(h => (h.y - st.top) / u), hy = Math.max(...ys), hiy = Math.min(...ys);
+    const whole = gp.hs.every(h => h.type === 'whole');
+    const steps = gp.hs.map(h => 8 - h.step), lo = Math.min(...steps), hi = Math.max(...steps);
+    const stemDown = !whole && (lo + hi) / 2 >= 4;
+    const yr = Math.max(40, hy + 6, stemDown ? hy + 37 : 0) + 12;
+    const it = { page: pi, sys: sysI, staff: g, x: gp.x, hy, hiy, yr, top: st.top, pitches: pitches.map(p => ({ d: p.d, a: p.a })).sort((p, q) => q.d - p.d), fromPdf: true };
     out.push({ it, st, x: gp.x });
   });
   return out;
