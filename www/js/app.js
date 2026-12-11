@@ -5289,7 +5289,7 @@ function showPdf(file, quiet) {
   if (Pdf.url) URL.revokeObjectURL(Pdf.url);
   Pdf.space = null; Pdf.srcW = 0; Pdf.photo = null; Pdf.omrFile = null;
   updatePhotoBtns();
-  Pdf.file = file; Pdf.name = file.name; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.doc = null; Pdf.lay = null; Pdf.solOn = false; Pdf.canvases = null; Pdf.warned = false;
+  Pdf.file = file; Pdf.name = file.name; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.doc = null; Pdf.lay = null; Pdf.solOn = false; Pdf.canvases = null; Pdf.warned = false; document.body.classList.remove('print-pdfsol');
   if (!quiet) { Pdf.zoom = 1; applyPdfZoom(); }      // 새 원본은 폭에 맞춰서 (사진 더하기·다시 다듬기는 보던 배율 그대로)
   Pdf.url = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }));
   $('#pdfName').textContent = file.name;
@@ -5346,7 +5346,7 @@ function closePdf() {
   $('#pdfPanel').hidden = true; $('#pdfFrame').src = 'about:blank';
   $('#pdfView').innerHTML = ''; $('#pdfView').dataset.for = ''; $('#pdfView').hidden = true;
   if (Pdf.url) URL.revokeObjectURL(Pdf.url);
-  Pdf.file = null; Pdf.url = null; Pdf.doc = null; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.solOn = false; Pdf.photo = null; Pdf.omrFile = null;
+  Pdf.file = null; Pdf.url = null; Pdf.doc = null; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.solOn = false; Pdf.photo = null; Pdf.omrFile = null; document.body.classList.remove('print-pdfsol');
   $('#pdfSolView').innerHTML = ''; $('#pdfSolBar').hidden = true;
   updatePhotoBtns();
   if (App.pdfOnly) { leavePdfOnly(); if (App.blank) scoreTypeDialog(true); }
@@ -5711,6 +5711,7 @@ async function pdfSolfa() {
 }
 function pdfSolOff() {
   Pdf.solOn = false;
+  document.body.classList.remove('print-pdfsol');
   $('#btnPdfSol').textContent = '계이름 넣기';
   $('#pdfSolView').hidden = true; $('#pdfSolBar').hidden = true;
   showPdfBase();
@@ -5940,17 +5941,28 @@ function placeSol(box, found, st, x, it, labels, tw, placed) {
   }
   return best;
 }
-/** 인쇄 창 열기 — 안드로이드 앱은 window.print()가 안 돼서 앱의 인쇄(PDF 저장 포함)로, 끝나면 after() */
+/** 인쇄 창 열기 — 안드로이드 앱은 window.print()가 안 돼서 앱의 인쇄(PDF 저장 포함)로, 끝나면 after()
+ *  PC 프로그램(WebView2)은 window.print()가 인쇄 창을 띄우자마자 바로 돌아와요 → 그때 정리하면 인쇄 창이 정리된 화면(백지)을 찍어요.
+ *  그래서 인쇄 창이 닫힌 뒤(afterprint)에 정리해요. afterprint가 안 오는 곳은 인쇄 창을 닫고 화면을 다시 누를 때 정리해요. */
 function printNow(after) {
-  if (window.AndroidBridge && window.AndroidBridge.print) { window.__bflatPrintDone = () => { window.__bflatPrintDone = null; after(); }; window.AndroidBridge.print(); }
-  else { window.print(); after(); }
+  let done = false;
+  const fin = () => {
+    if (done) return; done = true;
+    window.removeEventListener('afterprint', fin);
+    ['pointerdown', 'keydown'].forEach(t => window.removeEventListener(t, fin, true));
+    after();
+  };
+  if (window.AndroidBridge && window.AndroidBridge.print) { window.__bflatPrintDone = () => { window.__bflatPrintDone = null; fin(); }; window.AndroidBridge.print(); return; }
+  window.addEventListener('afterprint', fin);
+  window.print();
+  if (!done) setTimeout(() => { if (!done) ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, fin, true)); }, 1500);
 }
 function pdfSolPrint(o) {
   if (!o) return printDialog('pdfsol');
-  document.body.classList.add('print-pdfsol');
+  document.body.classList.add('print-pdfsol');     // 계이름 보기를 끌 때까지 그대로 둬요 (인쇄 창이 늦게 찍어도 백지가 안 되게)
   setTimeout(() => {
     printCopies($('#pdfSolView'), '.sol-page', o.copies, o.duplex);
-    printGo(o, () => { printCopiesClear(); document.body.classList.remove('print-pdfsol'); });
+    printGo(o, () => { printCopiesClear(); });
   }, 50);
 }
 /** 인쇄할 쪽을 부수만큼 이어 붙여요 — 양면인데 쪽수가 홀수면 부마다 빈 쪽을 넣어 다음 부가 새 종이 앞면에서 시작해요 */
@@ -6766,6 +6778,7 @@ function printScore(o) {
   const prev = {}; keys.forEach(k => { prev[k] = App[k]; });
   App.sel = []; App.selMeasures = []; App.hoverMeasure = null; App.selSlur = null; App.selHp = null; App.selBar = null; App.widthEdit = false; App.chordEdit = null; App.playStart = { m: 0, t: 0 }; App.hc = null;
   document.body.classList.add('printing');
+  document.body.classList.remove('print-pdfsol');   // 악보 인쇄에는 PDF + 계이름이 안 찍히게
   App.mode = 'print'; render();
   setTimeout(() => {
     printCopies($('#pages'), '.page', o.copies, o.duplex);
