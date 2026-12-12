@@ -366,8 +366,6 @@ const I18N_DICT = {
   '사진과 함께 보는 사용법 ↗': ['Illustrated guide ↗', '写真付きの使い方 ↗'],
   '새 악보': ['New score', '新しい楽譜'],
   '새 악보 · 열기 · 저장 · 내 악보함 · 내보내기 · 인쇄': ['New · open · save · my scores · export · print', '新規 · 開く · 保存 · マイ楽譜 · 書き出し · 印刷'],
-  '처음 화면으로': ['Home screen', '最初の画面へ'],
-  '악보 넘겨 보기': ['View (turn pages)', '楽譜をめくって見る'],
   '새 악보…': ['New score…', '新しい楽譜…'],
   '새 악보를 만들 때': ['When creating a score choose', '新しい楽譜を作るとき'],
   '새 조': ['New key', '新しい調'],
