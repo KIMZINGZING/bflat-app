@@ -173,14 +173,9 @@ const Ink = {
     const bar = $('#inkBar');
     bar.addEventListener('click', e => this.barClick(e));
     document.addEventListener('pointerdown', e => {
-      const pp = $('#inkPop'); if (pp && !e.target.closest('#inkPop') && !e.target.closest('#inkBar, #vwInk') && !e.target.closest('#inkPick')) this.closePop();
+      const pp = $('#inkPop'); if (pp && !e.target.closest('#inkPop') && !e.target.closest('#inkBar') && !e.target.closest('#inkPick')) this.closePop();
     }, true);
   },
-  /* 어느 악보에 쓰는지 — 편집 화면은 지금 고치는 곡 · 악보 보기(viewer.js 의 VInk)는 지금 보는 쪽의 곡으로 바꿔 끼워요 */
-  score() { return S(); },
-  layNow() { return App.lay; },
-  before() { History.push(App.s); },                     // 고치기 바로 전 (되돌리기 기억)
-  after() { changed(true); updateStatus(); },            // 고친 뒤 (자동 저장)
   pt(c, ev) { return { x: (ev.clientX - c.r.left) / c.z, y: (ev.clientY - c.r.top) / c.z }; },
   down(e) {
     if (!App.ink) return;
@@ -194,13 +189,9 @@ const Ink = {
     }
     if (this.cur) return;
     const pg = e.target.closest('.page[data-page]'); if (!pg) return;
-    this.begin(e, pg, +pg.dataset.page, UZ());
-  },
-  /** 획 시작 (pg = 쪽 요소 · z = 화면 px ÷ 악보 단위) */
-  begin(e, pg, page, z) {
     e.preventDefault();
     if (e.pointerType === 'pen') this.penDown = true;
-    const r = pg.getBoundingClientRect();
+    const page = +pg.dataset.page, z = UZ(), r = pg.getBoundingClientRect();
     const g = pg.querySelector('g.ink'); if (!g) return;
     let live = g.querySelector('g.ink-live');
     if (!live) { live = document.createElementNS('http://www.w3.org/2000/svg', 'g'); live.setAttribute('class', 'ink-live'); g.appendChild(live); }
@@ -290,9 +281,6 @@ const Ink = {
   move(e) {
     if (!App.ink) return;
     if (e.pointerType === 'touch' && this.pan) { if (e.cancelable) e.preventDefault(); return; }
-    this.strokeMove(e);
-  },
-  strokeMove(e) {
     const c = this.cur; if (!c || e.pointerId !== c.id) return;
     if (e.cancelable) e.preventDefault();
     if (c.eraser) { this.eraseAt(e); return; }
@@ -307,9 +295,6 @@ const Ink = {
   },
   up(e, cancelled) {
     if (e.pointerType === 'touch' && this.pan) return;
-    this.strokeUp(e, cancelled);
-  },
-  strokeUp(e, cancelled) {
     if (e.pointerType === 'pen') { this.penDown = false; this.penUp = Date.now(); }
     const c = this.cur; if (!c || e.pointerId !== c.id) return;
     if (cancelled && !c.eraser) return this.cancel();
@@ -342,7 +327,7 @@ const Ink = {
     const c = this.cur; this.cur = null;
     if (!c) return;
     clearTimeout(c.timer);
-    if (c.eraser) { if (c.live) c.live.remove(); if (c.pushed) this.after(); return; }
+    if (c.eraser) { if (c.live) c.live.remove(); if (c.pushed) { changed(true); updateStatus(); } return; }
     if (c.staff) return this.finishStaff(c);
     let pts = c.shape ? c.spts : c.pts; if (!pts.length) { c.live.remove(); return; }
     if (!c.shape && this.cfg.straight) pts = this.straighten(pts);
@@ -350,12 +335,13 @@ const Ink = {
     const an = this.anchor(c.page, pts[0].x, pts[0].y);
     const st = Object.assign({}, c.st, { m: an.m, pg: c.page, ox: Math.round(an.ox * 10) / 10, oy: Math.round(an.oy * 10) / 10 });
     st.p = this.flat(pts, st.ox, st.oy);
-    this.before();
-    const s = this.score(); s.ink = s.ink || []; s.ink.push(st);
+    History.push(App.s);
+    const s = S(); s.ink = s.ink || []; s.ink.push(st);
     c.live.remove();
+    changed(true);
     // 지금 쪽만 다시 그려요 (색연필 결 필터도 다시)
-    c.g.innerHTML = this.inner(s, this.layNow(), c.page, c.fid);
-    this.after();
+    c.g.innerHTML = this.inner(s, App.lay, c.page, c.fid);
+    updateStatus();
   },
   /** 거의 곧은 획 = 곧은 선으로 (직선 자동 보정) */
   straighten(pts) {
@@ -402,12 +388,13 @@ const Ink = {
     const lines = this.staffLines(c.staff, c.z), first = lines[0][0];
     const an = this.anchor(c.page, first.x, first.y + 2 * L.SP);
     const ox = Math.round(an.ox * 10) / 10, oy = Math.round(an.oy * 10) / 10, g = 's' + Date.now().toString(36) + (c.staff.seed % 1296).toString(36);
-    this.before();
-    const s = this.score(); s.ink = s.ink || [];
+    History.push(App.s);
+    const s = S(); s.ink = s.ink || [];
     lines.forEach(pts => s.ink.push(Object.assign({}, c.st, { g, m: an.m, pg: c.page, ox, oy, p: this.flat(pts, ox, oy) })));
     c.live.remove();
-    c.g.innerHTML = this.inner(s, this.layNow(), c.page, c.fid);
-    this.after();
+    changed(true);
+    c.g.innerHTML = this.inner(s, App.lay, c.page, c.fid);
+    updateStatus();
   },
 
   /* ---------- 꾹 누르면 반듯하게 (선 · 동그라미) ----------
@@ -540,24 +527,24 @@ const Ink = {
     return o;
   },
   anchor(page, x, y) {
-    const lay = this.layNow(), sys = lay.systems.filter(q => q.page === page);
+    const lay = App.lay, sys = lay.systems.filter(q => q.page === page);
     if (!sys.length) return { m: null, ox: 0, oy: 0 };
     let best = sys.find(q => y >= q.top && y < q.bottom);
     if (!best) { let bd = Infinity; sys.forEach(q => { const d = Math.min(Math.abs(y - q.top), Math.abs(y - q.bottom)); if (d < bd) { bd = d; best = q; } }); }
     let mi = best.idxs[0], bd = Infinity;
     best.idxs.forEach(i => { const g = lay.meas[i]; if (!g) return; const d = x < g.x ? g.x - x : x > g.x + g.w ? x - g.x - g.w : 0; if (d < bd) { bd = d; mi = i; } });
     const g = lay.meas[mi];
-    return { m: this.score().measures[mi].id, ox: g.x, oy: g.staffTop };
+    return { m: S().measures[mi].id, ox: g.x, oy: g.staffTop };
   },
   /** 지우개: 닿은 획을 통째로 지워요 */
   eraseAt(ev) {
-    const c = this.cur, p = this.pt(c, ev), s = this.score();
+    const c = this.cur, p = this.pt(c, ev), s = S();
     const rad = (6 + this.cfg.eraser * 5) / c.z;
     c.live.innerHTML = `<circle cx="${f1(p.x)}" cy="${f1(p.y)}" r="${f1(rad)}" fill="rgba(120,120,120,.12)" stroke="#888" stroke-width="${f1(1 / c.z)}"/>`;
     if (!s.ink || !s.ink.length) return;
     const mp = this.idMap(s), kill = new Set();
     s.ink.forEach((st, k) => {
-      const pl = this.place(st, this.layNow(), mp); if (pl.page !== c.page) return;
+      const pl = this.place(st, App.lay, mp); if (pl.page !== c.page) return;
       const lim = rad + (st.w || 1) / 2, a = st.p;
       for (let i = 0; i + 2 < a.length; i += 3) {
         const x1 = a[i] + pl.ox, y1 = a[i + 1] + pl.oy;
@@ -569,10 +556,10 @@ const Ink = {
     // 묶음(손그림 오선 등)은 한 줄만 닿아도 통째로
     const gs = new Set(); kill.forEach(k => { if (s.ink[k].g) gs.add(s.ink[k].g); });
     if (gs.size) s.ink.forEach((st, k) => { if (st.g && gs.has(st.g)) kill.add(k); });
-    if (!c.pushed) { this.before(); c.pushed = true; }
+    if (!c.pushed) { History.push(App.s); c.pushed = true; }
     s.ink = s.ink.filter((_, k) => !kill.has(k));
     const live = c.live; live.remove();
-    c.g.innerHTML = this.inner(s, this.layNow(), c.page, c.fid);
+    c.g.innerHTML = this.inner(s, App.lay, c.page, c.fid);
     c.g.appendChild(live);
   },
   clearAll() {
