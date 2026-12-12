@@ -1,0 +1,713 @@
+'use strict';
+/* ===== BFlat Studio — 처음 화면 · 악보 넘겨 보기 =====
+ * 처음 화면(Home): [악보 만들기] → 원래 편집기("어떤 악보를 만들까요?") · [악보함] → 내 악보함 → 악보를 누르면 1쪽부터 넘겨 보기
+ * 넘겨 보기(Viewer):
+ *  - 화면 어디든 오른쪽 반 = 다음 쪽 · 왼쪽 반 = 이전 쪽 (옆으로 밀기도 돼요)
+ *  - 책장 넘기는 움직임: 접히는 선을 따라 종이가 말려 넘어가요 (transform 만 써서 태블릿에서도 부드럽게)
+ *  - 블루투스 악보 페달: 페달은 휴대폰·태블릿에 "키보드"로 연결돼요 → 페달이 보내는 키(PageUp/Down · 화살표 · Space/Enter …)로 넘겨요
+ *    다른 키를 보내는 페달은 "페달 연결 · 시험" 창에서 밟아서 지정 (이 기기에 기억)
+ *  - 필기: 편집 화면의 손그림(ink.js)과 같은 펜·저장 모양(s.ink) → 편집 화면에서도 그대로 보이고, 계정의 다른 기기로도 같이 가요
+ */
+
+/* ---------- 처음 화면 ---------- */
+const Home = {
+  on: false,
+  show() {
+    if (Viewer.on) Viewer.close(true);
+    stopPlay(); closeEditors(); closePop();
+    if (App.ink) Ink.toggle(false);
+    $('#modalRoot').innerHTML = ''; App.onModalClose = null;
+    this.on = true; document.body.classList.add('home-on');
+    this.draw(); $('#home').hidden = false;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  },
+  hide() { if (!this.on) return; this.on = false; document.body.classList.remove('home-on'); $('#home').hidden = true; },
+  /** 고치던 악보가 있으면 (지금 열려 있거나 · 지난번 자동 저장) */
+  resumable() { return App.blank ? App.saved : App.s; },
+  draw() {
+    const el = $('#home'), r = this.resumable(), rt = r ? (App.blank ? r.title : docTitle()) || LG('제목 없음', 'Untitled', '無題') : '';
+    el.innerHTML = `<button class="hm-set" data-act="settings" aria-label="${LG('설정', 'Settings', '設定')}">⚙</button>
+      <div class="hm-in">
+        <div class="hm-brand"><img src="assets/logo.svg" alt=""><b>BFlat Studio</b></div>
+        <div class="hm-cards">
+          <button class="hm-card hm-make" data-hm="make">${this.artMake()}<b>${LG('악보 만들기', 'Make a score', '楽譜を作る')}</b><span>${LG('새 악보를 쓰거나 고쳐요', 'Write or edit a score', '新しい楽譜を書く・直す')}</span></button>
+          <button class="hm-card hm-lib" data-hm="lib">${this.artLib()}<b>${LG('악보함', 'My scores', '楽譜箱')}</b><span>${LG('저장한 악보를 넘겨 보며 연주해요', 'Open a saved score and turn the pages', '保存した楽譜をめくって演奏')}</span></button>
+        </div>
+        ${r ? `<button class="hm-resume" data-hm="resume">↩ ${LG('고치던 악보 이어서', 'Continue editing', '編集の続き')} <i data-notr>${esc(rt)}</i></button>` : ''}
+      </div>`;
+  },
+  artMake() {
+    const ln = [0, 1, 2, 3, 4].map(i => `<line x1="14" x2="146" y1="${34 + i * 9}" y2="${34 + i * 9}"/>`).join('');
+    return `<svg viewBox="0 0 160 104" aria-hidden="true"><g stroke="#b9ab8c" stroke-width="1.3">${ln}</g>
+      <text x="16" y="69" font-size="46" font-family="${MUSIC_FONT}" fill="#33302a">𝄞</text>
+      <g fill="#33302a"><ellipse cx="62" cy="61" rx="6" ry="4.5" transform="rotate(-20 62 61)"/><rect x="66.4" y="32" width="1.7" height="29"/><ellipse cx="86" cy="52" rx="6" ry="4.5" transform="rotate(-20 86 52)"/><rect x="90.4" y="23" width="1.7" height="29"/></g>
+      <g transform="translate(106 66) rotate(38)"><rect x="-5.5" y="-58" width="11" height="44" fill="#2f6fed"/><rect x="-5.5" y="-66" width="11" height="9" rx="2.5" fill="#f2a5a5"/><rect x="-5.5" y="-58" width="11" height="4" fill="#c9ced8"/><rect x="-1.8" y="-54" width="3.6" height="40" fill="#fff" opacity=".25"/><polygon points="-5.5,-14 5.5,-14 0,2" fill="#f0d6ae"/><polygon points="-1.9,-3.6 1.9,-3.6 0,2" fill="#33302a"/></g></svg>`;
+  },
+  artLib() {
+    const st = (x, y, w) => [0, 1, 2, 3, 4].map(i => `<line x1="${x}" x2="${x + w}" y1="${y + i * 3}" y2="${y + i * 3}"/>`).join('');
+    return `<svg viewBox="0 0 160 104" aria-hidden="true"><path d="M80 22 C64 12 38 11 16 17 V88 C38 82 64 83 80 93 C96 83 122 82 144 88 V17 C122 11 96 12 80 22Z" fill="#fffdf6" stroke="#8a6d45" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M80 22 V93" stroke="#8a6d45" stroke-width="2"/><g stroke="#b9ab8c" stroke-width="1">${st(25, 28, 45)}${st(25, 48, 45)}${st(25, 68, 45)}${st(90, 28, 45)}${st(90, 48, 45)}</g>
+      <g fill="#33302a"><ellipse cx="35" cy="37" rx="2.8" ry="2.1"/><ellipse cx="48" cy="34" rx="2.8" ry="2.1"/><ellipse cx="61" cy="31" rx="2.8" ry="2.1"/><ellipse cx="38" cy="54" rx="2.8" ry="2.1"/><ellipse cx="55" cy="57" rx="2.8" ry="2.1"/><ellipse cx="100" cy="34" rx="2.8" ry="2.1"/><ellipse cx="114" cy="37" rx="2.8" ry="2.1"/><ellipse cx="126" cy="31" rx="2.8" ry="2.1"/></g>
+      <path d="M144 88 C134 76 122 70 106 71 C112 78 114 84 112 86 C124 83 135 84 144 88Z" fill="#efe3c4" stroke="#8a6d45" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+  },
+  click(e) {
+    const b = e.target.closest('[data-hm]'); if (!b) return;
+    if (b.dataset.hm === 'make') { this.hide(); scoreTypeDialog(App.blank); return; }
+    if (b.dataset.hm === 'lib') { App.libQuery = ''; libraryDialog(); return; }
+    if (b.dataset.hm === 'resume') {
+      if (App.blank && App.saved) { App.s = App.saved; App.saved = null; leaveBlank(); if (Native()) Native().set_title(App.s.title); buildSubbar(); }
+      this.hide(); render();
+    }
+  }
+};
+
+/* ---------- 블루투스 악보 페달 (키보드 신호) ---------- */
+const Pedal = {
+  NEXT: ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'MediaTrackNext'],
+  PREV: ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'MediaTrackPrevious'],
+  cfg: { next: [], prev: [], swap: false }, learn: null, last: { k: '', t: 0 },
+  load() { try { const c = JSON.parse(localStorage.getItem('bflat.pedal') || '{}'); this.cfg = { next: Array.isArray(c.next) ? c.next : [], prev: Array.isArray(c.prev) ? c.prev : [], swap: !!c.swap }; } catch (e) { } },
+  save() { try { localStorage.setItem('bflat.pedal', JSON.stringify(this.cfg)); } catch (e) { } },
+  /** 키 이름 (안드로이드가 이름을 모르는 키는 번호로) */
+  id(e) { return e.key && e.key !== 'Unidentified' && e.key !== 'Process' ? e.key : 'kc' + (e.keyCode || 0); },
+  label(k) { return k === ' ' ? 'Space' : k; },
+  /** 그 키가 다음(1) · 이전(-1) · 상관없음(0) — 직접 지정한 키가 먼저예요 */
+  dir(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return 0;
+    const k = this.id(e), c = this.cfg;
+    let d = c.next.includes(k) ? 1 : c.prev.includes(k) ? -1 : 0;
+    if (d) return d;                         // 밟아서 지정한 키는 "좌우 바꾸기"와 상관없이 지정한 대로
+    d = this.NEXT.includes(k) ? (k === ' ' && e.shiftKey ? -1 : 1) : this.PREV.includes(k) ? -1 : 0;
+    return c.swap ? -d : d;
+  },
+  /** 한 번 밟았는데 신호가 두 번 튀는 페달 · 꾹 밟아 반복되는 신호는 한 번만 */
+  bounce(e) {
+    const k = this.id(e), now = performance.now(), b = e.repeat || (this.last.k === k && now - this.last.t < 90);
+    if (!e.repeat) this.last = { k, t: now };
+    return b;
+  },
+  assign(side, k) {
+    const c = this.cfg; ['next', 'prev'].forEach(s => { c[s] = c[s].filter(x => x !== k); });
+    c[side] = [k]; this.save();
+  },
+  dialog() {
+    const c = this.cfg, row = (side, t) => `<div class="pd-foot" data-side="${side}"><i></i><b>${t}</b><span data-notr>${c[side].length ? esc(this.label(c[side][0])) : LG('기본 키', 'Default keys', '標準キー')}</span><button class="btn" data-learn="${side}">${LG('밟아서 지정', 'Assign', '踏んで指定')}</button></div>`;
+    modal(`<h2>${LG('블루투스 페달 연결 · 시험', 'Bluetooth pedal', 'Bluetoothペダル')}</h2>
+      <ol class="pd-steps"><li>${LG('페달을 켜고 휴대폰·태블릿의 <b>설정 → 블루투스</b>에서 연결해요.', 'Turn the pedal on and pair it in your device’s <b>Settings → Bluetooth</b>.', 'ペダルの電源を入れ、端末の<b>設定 → Bluetooth</b>で接続します。')}</li>
+      <li>${LG('이 창에서 페달을 밟아 보세요. 불이 들어오면 바로 쓸 수 있어요.', 'Press the pedal here. If a light turns on, it is ready.', 'ここでペダルを踏んでください。ランプがつけば使えます。')}</li>
+      <li>${LG('불이 안 들어오거나 반대면 <b>밟아서 지정</b>을 누르고 그 페달을 밟아요.', 'If nothing lights up, or it is reversed, press <b>Assign</b> and then the pedal.', 'つかない・逆のときは<b>踏んで指定</b>を押してからそのペダルを踏みます。')}</li></ol>
+      <div class="pd-feet">${row('prev', LG('◀ 이전 쪽', '◀ Previous', '◀ 前のページ'))}${row('next', LG('다음 쪽 ▶', 'Next ▶', '次のページ ▶'))}</div>
+      <p class="pd-msg muted small" id="pdMsg">${LG('페달을 기다리는 중…', 'Waiting for the pedal…', 'ペダルを待っています…')}</p>
+      <label class="chk"><input type="checkbox" id="pdSwap"${c.swap ? ' checked' : ''}> ${LG('왼쪽 · 오른쪽 바꾸기', 'Swap left and right', '左右を入れ替える')}</label>
+      <div class="modal-btns"><button class="btn" id="pdReset">${LG('처음 설정으로', 'Reset', '初期設定に戻す')}</button><span class="grow"></span><button class="btn primary" data-close>${LG('닫기', 'Close', '閉じる')}</button></div>`, md => {
+      $$('[data-learn]', md).forEach(b => b.addEventListener('click', () => { this.learn = b.dataset.learn; b.blur(); $$('.pd-foot', md).forEach(f => f.classList.toggle('wait', f.dataset.side === this.learn)); $('#pdMsg', md).textContent = LG('지금 그 페달을 밟으세요…', 'Press that pedal now…', '今そのペダルを踏んでください…'); }));
+      $('#pdSwap', md).addEventListener('change', e => { c.swap = e.target.checked; this.save(); e.target.blur(); });
+      $('#pdReset', md).addEventListener('click', () => { this.cfg = { next: [], prev: [], swap: false }; this.save(); this.dialog(); });
+    }, 'pedal-modal');
+    this.learn = null;
+    if (document.activeElement) document.activeElement.blur();
+  },
+  /** 페달 창이 열려 있을 때 밟으면: 지정 또는 불 켜기 */
+  test(e, md) {
+    const k = this.id(e);
+    if (['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(k)) return false;
+    if (k === 'Escape' && !this.learn) return false;
+    e.preventDefault(); e.stopPropagation();
+    if (this.bounce(e)) return true;
+    if (this.learn) {
+      const side = this.learn; this.assign(side, k); this.dialog();
+      md = $('#modalRoot .pedal-modal');
+      $('#pdMsg', md).textContent = LG(`지정했어요 — ${this.label(k)} · 한 번 더 밟아서 확인해 보세요`, `Assigned — ${this.label(k)} · press again to check`, `指定しました — ${this.label(k)} · もう一度踏んで確認`);
+      return true;
+    }
+    const d = this.dir(e), f = d ? $(`.pd-foot[data-side="${d > 0 ? 'next' : 'prev'}"]`, md) : null;
+    $$('.pd-foot', md).forEach(x => x.classList.remove('hit'));
+    if (f) { void f.offsetWidth; f.classList.add('hit'); }
+    $('#pdMsg', md).textContent = f ? LG(`신호가 왔어요 — ${this.label(k)}`, `Signal received — ${this.label(k)}`, `信号を受信 — ${this.label(k)}`)
+      : LG(`모르는 키예요 (${this.label(k)}) · "밟아서 지정"을 눌러 정해 주세요`, `Unknown key (${this.label(k)}) · use “Assign”`, `不明なキー (${this.label(k)}) ·「踏んで指定」で決めてください`);
+    return true;
+  }
+};
+
+/* ---------- 악보 넘겨 보기 ---------- */
+const VW_LOPT = { noMr: false, lyrAll: false, slyrAll: 0 };
+const VW_FX = { book: 620, slide: 300, none: 0 };
+const Viewer = {
+  on: false, songs: [], pages: [], built: 0, cur: 0, id: null, name: '', live: false, from: '',
+  sheets: new Map(), view: { z: 1, x: 0, y: 0 }, ptrs: new Map(), gest: null, flip: null, dirty: new Set(), undoS: [], redoS: [], ink: false, fx: 'book', _seq: 0,
+
+  init() {
+    Pedal.load();
+    try { const f = localStorage.getItem('bflat.vwFx'); if (VW_FX[f] !== undefined) this.fx = f; } catch (e) { }
+    $('#home').addEventListener('click', e => Home.click(e));
+    window.addEventListener('keydown', e => this.key(e), true);
+    window.addEventListener('keyup', e => { if (this.on && !$('#modalRoot .modal') && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName || '') && Pedal.dir(e)) e.preventDefault(); }, true);   // Space 를 뗄 때 단추가 눌리지 않게
+    let rt = 0; const rs = () => { if (!this.on) return; clearTimeout(rt); rt = setTimeout(() => this.resize(), 60); };
+    window.addEventListener('resize', rs); window.addEventListener('orientationchange', () => setTimeout(rs, 200));
+    document.addEventListener('visibilitychange', () => { if (!this.on) return; if (document.hidden) this.flush(); else this.awake(true); });
+    window.addEventListener('pagehide', () => { if (this.on) this.flush(); });
+    // 글꼴이 늦게 오면 글자 폭이 달라져요 → 쪽을 다시 나눠요
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { if (this.on) { clearTimeout(this._ft); this._ft = setTimeout(() => this.rebuild(), 80); } });
+  },
+
+  /* ---------- 열기 · 닫기 ---------- */
+  async openLib(it) {
+    // 편집 화면에 열려 있는 악보면 저장 안 한 고친 내용까지 그대로 보여요
+    if (App.libId === it.id && !App.blank) return this.open(docOut(), { id: it.id, name: it.name, live: true });
+    try { return await this.open(await Lib.load(it.id), { id: it.id, name: it.name }); }
+    catch (e) { console.error(e); toast(LG('열 수 없어요: ', 'Cannot open: ', '開けません: ') + e.message, 4000); }
+  },
+  openCurrent() {
+    if (App.blank) { toast(LG('먼저 악보를 만들거나 여세요', 'Create or open a score first', '先に楽譜を作るか開いてください')); return; }
+    return this.open(docOut(), { id: App.libId || null, name: docTitle(), live: true });
+  },
+  async open(doc, o) {
+    const seq = ++this._seq;
+    stopPlay(); closeEditors(); closePop();
+    if (App.ink) Ink.toggle(false);
+    const songs = isBookDoc(doc) ? doc.songs : [doc];
+    if (!o.live) songs.forEach(fixIds);
+    else songs.forEach(so => _bookPages.delete(so));
+    await this.fonts();
+    if (seq !== this._seq) return;           // 그 사이 다른 악보를 눌렀으면
+    Object.assign(this, { songs, pages: [], built: 0, cur: 0, id: o.id, name: o.name || '', live: !!o.live, from: Home.on ? 'lib' : 'edit', view: { z: 1, x: 0, y: 0 }, undoS: [], redoS: [], ink: false, flip: null, gest: null });
+    this.dirty = new Set(); this.ptrs.clear(); this.sheets.clear();
+    $('#toast').classList.remove('show');
+    this.on = true; document.body.classList.add('vw-on');
+    $('#modalRoot').innerHTML = ''; App.onModalClose = null; this.mark();
+    this.dom();
+    this.build(); this.resize(); this.buildRest(seq);
+    this.awake(true);
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    let seen = false; try { seen = !!localStorage.getItem('bflat.vwTip'); localStorage.setItem('bflat.vwTip', '1'); } catch (e) { }
+    if (!seen) { const t = $('#vwTip'); t.hidden = false; setTimeout(() => { t.classList.add('out'); setTimeout(() => { t.hidden = true; }, 500); }, 2600); }
+  },
+  fonts() {
+    if (!document.fonts) return Promise.resolve();
+    const f = scoreFontFamily(), g = _tw.gen;
+    return Promise.race([Promise.all([document.fonts.load(`16px ${f}`, '가'), document.fonts.load(`700 16px ${f}`, '가')]).then(() => new Promise(r => setTimeout(r, _tw.gen === g ? 0 : 30))), new Promise(r => setTimeout(r, 2500))]).catch(() => { });
+  },
+  close(quiet) {
+    if (!this.on) return;
+    this._seq++;
+    if (VInk.cur) VInk.finish();
+    VInk.closePop(); VInk.closePicker(); this.closeMenu(); this.endFlip();
+    this.flush(); this.awake(false);
+    const wrote = this.live && this.wrote; this.wrote = false;
+    this.on = false; this.ink = false; document.body.classList.remove('vw-on');
+    const el = $('#viewer'); el.hidden = true; el.innerHTML = ''; this.sheets.clear(); this.pages = [];
+    $('#modalRoot').innerHTML = '';
+    if (wrote && !App.blank) render();       // 고치던 악보에 쓴 필기가 편집 화면에도 바로 보이게
+    if (!quiet && this.from === 'lib') libraryDialog(true);
+  },
+  /** 뒤로: 열린 상자 → 필기 → 보기 순서로 닫아요 */
+  back() {
+    if ($('#inkPick')) return VInk.closePicker();
+    if ($('#inkPop')) return VInk.closePop();
+    if ($('#vwMenu')) return this.closeMenu();
+    if (this.ink && !VInk.mini) return VInk.fold();
+    if (this.ink) return this.setInk(false);
+    this.close();
+  },
+  /** 안드로이드 뒤로 가기는 #modalRoot 에 뭔가 있으면 closeModal()을 불러요 → 보기 중에는 빈 표시를 넣어 둬요 (앱이 꺼지지 않게) */
+  mark() { if (this.on && !$('#modalRoot').innerHTML) $('#modalRoot').innerHTML = '<i class="vw-mark" hidden></i>'; },
+  /** 보는 동안 화면이 꺼지지 않게 */
+  async awake(on) {
+    try { if (window.AndroidBridge && AndroidBridge.keepAwake) AndroidBridge.keepAwake(!!on); } catch (e) { }
+    try {
+      if (on && navigator.wakeLock) { const w = await navigator.wakeLock.request('screen'); if (this.on) { if (this._wl) this._wl.release().catch(() => { }); this._wl = w; } else w.release(); }
+      else if (!on && this._wl) { this._wl.release(); this._wl = null; }
+    } catch (e) { }
+  },
+
+  /* ---------- 쪽 만들기 (악보집은 보이는 곡 먼저, 나머지는 뒤에서 차례로) ---------- */
+  ready() { return this.built >= this.songs.length; },
+  build() {
+    if (this.ready()) return false;
+    const k = this.built++, so = this.songs[k];
+    try { const ps = bookSongPages(so, VW_LOPT); ps.forEach(p => this.pages.push({ k, so, lay: ps._lay, p })); }
+    catch (e) { console.error('쪽을 만들지 못했어요', so && so.title, e); }
+    return true;
+  },
+  buildRest(seq) {
+    if (!this.on || seq !== this._seq) return;
+    if (this.flip) { setTimeout(() => this.buildRest(seq), 60); return; }       // 넘기는 중에는 쉬어요 (끊기지 않게)
+    const more = this.build(); if (!this.flip) this.label();
+    if (more && !this.ready()) setTimeout(() => this.buildRest(seq), 12); else this.warm();
+  },
+  rebuild() {
+    if (!this.on) return;
+    if (VInk.cur) return void setTimeout(() => this.rebuild(), 300);           // 쓰는 중이면 다 쓴 뒤에
+    this.endFlip();
+    const at = this.pages[this.cur], k = at ? at.k : 0, n = at ? at.p.index : 0;
+    this.pages = []; this.built = 0; this.sheets.forEach(s => s.el.remove()); this.sheets.clear();
+    while (this.built <= k && this.build());
+    const i = this.pages.findIndex(x => x.k === k && x.p.index === n);
+    this.cur = i >= 0 ? i : Math.max(0, this.pages.length - 1);
+    this.resize(); this.buildRest(this._seq);
+  },
+  page() { return this.pages[this.cur]; },
+
+  /* ---------- 화면 ---------- */
+  dom() {
+    const el = $('#viewer'); el.hidden = false; el.classList.remove('inking');
+    el.innerHTML = `<div id="vwStage"><div class="vw-zoom"><div class="vw-book">
+        <div class="vw-clip"><i class="vw-shade"></i></div>
+        <div class="vw-flap" hidden><div class="vw-flap-in"><i class="vw-curl"></i></div></div>
+      </div></div></div>
+      <div id="vwTop"><button class="vw-b" data-vw="back" aria-label="${LG('뒤로', 'Back', '戻る')}">←</button><span class="vw-title" data-notr></span>
+        <button class="vw-b vw-pen" data-vw="ink">✎ <span>${LG('필기', 'Write', '書き込み')}</span></button><button class="vw-b" data-vw="menu" aria-label="${LG('더 보기', 'More', 'その他')}">⋯</button></div>
+      <div id="vwNum" data-notr><button data-vw="prev" aria-label="${LG('이전 쪽', 'Previous page', '前のページ')}">◀</button><span></span><button data-vw="next" aria-label="${LG('다음 쪽', 'Next page', '次のページ')}">▶</button></div>
+      <div id="vwTip" hidden><div><b>◀</b>${LG('왼쪽 터치<br>이전 쪽', 'Tap left<br>Previous', '左をタップ<br>前のページ')}</div><div><b>▶</b>${LG('오른쪽 터치<br>다음 쪽', 'Tap right<br>Next', '右をタップ<br>次のページ')}</div></div>
+      <div id="vwInk" hidden></div>`;
+    const st = $('#vwStage');
+    st.addEventListener('pointerdown', e => this.down(e));
+    st.addEventListener('pointermove', e => this.move(e));
+    st.addEventListener('pointerup', e => this.up(e));
+    st.addEventListener('pointercancel', e => this.up(e, true));
+    st.addEventListener('contextmenu', e => e.preventDefault());
+    st.addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey) this.zoomAt(this.view.z * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY); else if (this.view.z > 1) { this.view.y -= e.deltaY; this.view.x -= e.deltaX; this.applyView(); } }, { passive: false });
+    // iOS: 화면 전체가 확대되거나 끌려가지 않게
+    st.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    $('#vwTop').addEventListener('click', e => {
+      const b = e.target.closest('[data-vw]'); if (!b) return; b.blur();
+      if (b.dataset.vw === 'back') { VInk.closePop(); this.closeMenu(); this.close(); }
+      if (b.dataset.vw === 'ink') this.setInk(!this.ink);
+      if (b.dataset.vw === 'menu') { if ($('#vwMenu')) this.closeMenu(); else this.menu(); }
+    });
+    $('#vwNum').addEventListener('click', e => { const b = e.target.closest('[data-vw]'); if (b) { b.blur(); this.go(b.dataset.vw === 'next' ? 1 : -1); } });   // 필기 중에는 여기로 쪽을 넘겨요
+    VInk.wire($('#vwInk'));
+  },
+  /** 화면 크기에 맞춰 한 쪽이 다 보이게 */
+  resize() {
+    if (!this.on || !this.pages.length) return;
+    this.endFlip();
+    const st = $('#vwStage'), sw = st.clientWidth, sh = st.clientHeight, p = this.pages[0].p, ar = p.h / (p.pw || L.PW);
+    const W = Math.floor(Math.min(sw, sh / ar)), H = Math.floor(W * ar), TOP = 50;
+    // 위 단추 자리만큼 남으면 악보를 조금 내려서 단추에 안 가려지게
+    const free = sh - H, y = free >= TOP ? Math.max(TOP, free / 2) : free / 2;
+    this.box = { W, H, x: Math.round((sw - W) / 2), y: Math.round(Math.min(y, free)), D: Math.ceil(Math.hypot(W, H) * 2), sw, sh };
+    const bk = $('.vw-book'); bk.style.cssText = `left:${this.box.x}px;top:${this.box.y}px;width:${W}px;height:${H}px;--vw:${W}px;--vh:${H}px`;
+    this.sheets.forEach(s => this.rest(s));
+    this.settle(); this.applyView();
+    if (this.ink) VInk.placeBox();
+  },
+  sheet(i) {
+    let s = this.sheets.get(i); if (s) return s;
+    const { so, lay, p, k } = this.pages[i], pw = p.pw || L.PW, el = document.createElement('div');
+    el.className = 'vw-sheet';
+    el.innerHTML = `<div class="vw-half"><div class="vw-page"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(pw)} ${f1(p.h)}" width="100%" height="100%">${p.parts.join('')}${Ink.svg(so, lay, p.index, 'v' + k)}</svg></div></div>`;
+    s = { i, k, el, half: el.firstChild, inn: el.firstChild.firstChild };
+    this.rest(s); this.sheets.set(i, s); $('.vw-book').insertBefore(el, $('.vw-clip'));
+    return s;
+  },
+  /** 접히지 않은 평평한 상태 */
+  rest(s) {
+    const { W, H } = this.box;
+    s.el.style.transform = ''; s.half.style.cssText = `width:${W}px;height:${H}px`; s.inn.style.cssText = `width:${W}px;height:${H}px`;
+  },
+  /** 지금 쪽을 맨 위에 · 앞뒤 쪽은 미리 만들어 아래에 깔아 둬요 · 먼 쪽은 버려요 */
+  settle() {
+    const c = this.cur;
+    this.sheet(c);
+    this.sheets.forEach((s, i) => { if (Math.abs(i - c) > 1) { s.el.remove(); this.sheets.delete(i); } else s.el.style.zIndex = i === c ? 3 : 0; });
+    this.label(); this.warm();
+  },
+  warm() {
+    clearTimeout(this._wt);
+    this._wt = setTimeout(() => {
+      if (!this.on || this.flip) return;
+      [this.cur + 1, this.cur - 1].forEach(i => { if (this.pages[i] && !this.sheets.has(i)) this.sheet(i).el.style.zIndex = 0; });
+    }, 30);
+  },
+  label() {
+    const at = this.page(); if (!at) return;
+    $('#vwNum span').textContent = `${this.cur + 1} / ${this.pages.length}${this.ready() ? '' : '…'}`;
+    $('.vw-title').textContent = this.songs.length > 1 ? `${at.k + 1}. ${at.so.title || ''}` : at.so.title || this.name;
+    const r = $('#vwGo'); if (r) { r.max = this.pages.length; r.value = this.cur + 1; $('#vwGoN').textContent = `${this.cur + 1} / ${this.pages.length}`; }
+  },
+
+  /* ---------- 넘기기 ---------- */
+  next() { return this.go(1); },
+  prev() { return this.go(-1); },
+  go(d) {
+    if (!this.on) return false;
+    const to = this.cur + d;
+    while (d > 0 && to >= this.pages.length && this.build());
+    if (to < 0 || to >= this.pages.length) {
+      toast(d > 0 ? LG('마지막 쪽이에요', 'Last page', '最後のページです') : LG('첫 쪽이에요', 'First page', '最初のページです'), 1100);
+      return false;
+    }
+    this.show(to); return true;
+  },
+  /** i 쪽으로 (넘기는 중이면 그 넘김은 바로 끝내고 이어서 — 빨리 여러 번 눌러도 빠뜨리지 않아요) */
+  show(i) {
+    if (VInk.cur) VInk.finish();
+    const quick = !!this.flip; this.endFlip();
+    const from = this.cur, fwd = i > from; if (i === from) return;
+    if (this.view.z > 1) { this.view.y = 1e6; this.applyView(); }      // 확대해서 보는 중이면 새 쪽은 위에서부터
+    const a = this.sheet(from), b = this.sheet(i);
+    this.cur = i; this.label();
+    const ms = VW_FX[this.fx] * (quick ? 0.6 : 1);
+    if (!ms || document.hidden) return this.settle();
+    const top = fwd ? a : b, low = fwd ? b : a;
+    this.sheets.forEach(s => { s.el.style.zIndex = s === top ? 3 : s === low ? 1 : 0; });
+    const F = this.flip = { top, low, fwd, t0: 0, ms, book: this.fx === 'book' };
+    this.prep(F); this.pose(F, fwd ? 0 : 1);
+    const step = t => {
+      if (this.flip !== F) return;
+      if (!F.t0) F.t0 = t;
+      const u = Math.min(1, (t - F.t0) / ms), q = this.ease(u);
+      this.pose(F, fwd ? q : 1 - q);
+      if (u < 1) F.raf = requestAnimationFrame(step); else this.endFlip();
+    };
+    F.raf = requestAnimationFrame(step);
+    F.tm = setTimeout(() => { if (this.flip === F) this.endFlip(); }, ms + 500);   // 화면이 멈춰 있어도 끝은 나게
+  },
+  /** 손끝으로 들어 올려 → 넘어가고 → 가볍게 내려앉는 빠르기 */
+  ease(u) { return 0.5 - 0.5 * Math.cos(Math.PI * Math.pow(u, 0.85)); },
+  prep(F) {
+    const { D } = this.box;
+    $('#viewer').classList.add('flipping');
+    if (!F.book) return;
+    F.flap = $('.vw-flap'); F.flapIn = $('.vw-flap-in'); F.curl = $('.vw-curl'); F.shade = $('.vw-shade');
+    F.flap.hidden = false; F.flap.style.width = F.flap.style.height = D + 'px';
+    F.curl.style.height = F.shade.style.height = D + 'px';
+  },
+  /**
+   * 넘김의 한 순간 (q: 0 = 안 넘김 · 1 = 다 넘김)
+   * 접히는 선은 아래 모서리에서 시작해 왼쪽(책등)으로 가면서 점점 똑바로 서요.
+   *  - 선 왼쪽 = 아직 안 넘어간 종이 (선까지만 잘라서)  - 선 오른쪽 = 선에 대고 뒤집힌 종이 뒷면  - 그 아래 = 다음 쪽 + 그림자
+   */
+  pose(F, q) {
+    const { W, H, D } = this.box;
+    if (!F.book) {   // 밀기
+      F.top.el.style.transform = `translateX(${-q * 102}%)`; F.low.el.style.transform = `translateX(${(1 - q) * 24}%)`; return;
+    }
+    const th = 0.36 * Math.pow(1 - q, 1.3), x = W * (1 - q), lift = W - x;
+    const P = `translate(${x}px,${H}px) rotate(${th}rad)`, iP = `rotate(${-th}rad) translate(${-x}px,${-H}px)`;
+    // 남은 종이: 악보는 움직이지 않고 접힌 선까지만 보이게 잘라요 (넘기는 동안에도 오선이 또렷하게)
+    const tx = x + H * Math.tan(th);          // 접힌 선이 위 끝과 만나는 곳
+    F.top.half.style.clipPath = tx <= W ? `polygon(0 0,${f1(tx)}px 0,${f1(x)}px ${H}px,0 ${H}px)` : `polygon(0 0,${W}px 0,${W}px ${f1(H - (W - x) / Math.tan(th))}px,${f1(x)}px ${H}px,0 ${H}px)`;
+    F.flap.style.transform = `${P} scale(-1,1) translate(0,${-D / 2}px)`;
+    F.flapIn.style.transform = `translate(0,${D / 2}px) ${iP}`;
+    F.flap.style.opacity = q > 0.84 ? Math.max(0, (1 - q) / 0.16) : 1;
+    const cw = Math.max(8, Math.min(lift, W * 0.5)), sw = Math.max(4, Math.min(W * 0.16, lift * 0.6));
+    F.curl.style.transform = `${P} translate(0,${-D / 2}px) scaleX(${cw / 100})`;
+    F.shade.style.transform = `${P} translate(0,${-D / 2}px) scaleX(${sw / 100})`;
+    F.shade.style.opacity = Math.min(1, (1 - q) * 4);
+  },
+  endFlip() {
+    const F = this.flip; if (!F) return;
+    this.flip = null; cancelAnimationFrame(F.raf); clearTimeout(F.tm);
+    $('#viewer').classList.remove('flipping');
+    $('.vw-flap').hidden = true;
+    [F.top, F.low].forEach(s => this.rest(s));
+    this.settle();
+  },
+
+  /* ---------- 손가락 · 펜 · 마우스 ---------- */
+  down(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    this.closeMenu();
+    const touch = e.pointerType === 'touch';
+    if (touch && e.isPrimary) this.ptrs.forEach((p, id) => { if (p.touch) this.ptrs.delete(id); });   // 뗌 신호를 놓친 손가락이 남아 있으면 정리
+    if (touch && this.ink && (VInk.penDown || Date.now() - VInk.penUp < 500)) return;                // 펜으로 쓰는 중 손바닥 닿음 = 무시
+    if (this.ink) VInk.fold();                                                                        // 펼친 채로 악보에 쓰기 시작하면 접혀요
+    if (!this.ptrs.size) this.gest = null;
+    this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, touch });
+    try { $('#vwStage').setPointerCapture(e.pointerId); } catch (_) { }
+    if (this.ptrs.size === 2) {                                   // 두 손가락 = 확대·축소 + 옮기기
+      if (VInk.cur) VInk.cancel();
+      const { c, d } = this.two();
+      this.gest = { k: 'pinch', c, d, v: Object.assign({}, this.view) }; return;
+    }
+    if (this.ptrs.size > 2) return;
+    if (this.ink) { this.endFlip(); const s = this.sheets.get(this.cur), r = s.inn.getBoundingClientRect(), at = this.page(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) VInk.begin(e, s.inn, at.p.index, r.width / (at.p.pw || L.PW)); this.gest = { k: 'ink' }; return; }
+    this.gest = { k: 'tap', id: e.pointerId, x: e.clientX, y: e.clientY, v: Object.assign({}, this.view), moved: false };
+  },
+  two() { const a = [...this.ptrs.values()].slice(0, 2); return { c: { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }, d: Math.max(1, Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y)) }; },
+  move(e) {
+    const p = this.ptrs.get(e.pointerId), g = this.gest; if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (!g) return;
+    if (g.k === 'ink') return VInk.strokeMove(e);
+    if (g.k === 'pinch') {
+      if (this.ptrs.size < 2) return;
+      this.endFlip();
+      const { c, d } = this.two(), z = this.clampZ(g.v.z * d / g.d), r = $('#vwStage').getBoundingClientRect();
+      const fx = (g.c.x - r.left - g.v.x) / g.v.z, fy = (g.c.y - r.top - g.v.y) / g.v.z;
+      this.view = { z, x: c.x - r.left - fx * z, y: c.y - r.top - fy * z }; this.applyView(); return;
+    }
+    if (g.k === 'tap') {
+      if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 12) g.moved = true;
+      if (g.moved && g.v.z > 1) { this.view.x = g.v.x + e.clientX - g.x; this.view.y = g.v.y + e.clientY - g.y; this.applyView(); }
+    }
+  },
+  up(e, cancelled) {
+    if (!this.ptrs.has(e.pointerId)) return;
+    this.ptrs.delete(e.pointerId);
+    const g = this.gest;
+    if (g && g.k === 'ink') { VInk.strokeUp(e, cancelled); if (!this.ptrs.size) this.gest = null; return; }
+    if (this.ptrs.size) return;               // 두 손가락 중 하나만 뗐으면 아직 (남은 손가락으로 넘어가지 않게)
+    this.gest = null;
+    if (!g || cancelled || g.k !== 'tap') { if (g && g.k === 'pinch' && this.view.z < 1.04) this.zoomReset(); return; }
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (g.moved) { if (g.v.z <= 1 && Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.3) this.go(dx < 0 ? 1 : -1); return; }
+    const r = $('#vwStage').getBoundingClientRect();
+    this.go(e.clientX >= r.left + r.width / 2 ? 1 : -1);          // 화면 한가운데 기준 · 어디를 눌러도
+  },
+  clampZ(z) { return Math.max(1, Math.min(5, z)); },
+  applyView() {
+    const v = this.view, b = this.box, z = v.z;
+    const lim = (o, size, off, stage) => { const s = size * z; if (s <= stage) return (stage - s) / 2 - off * z; return Math.max(stage - s - off * z, Math.min(-off * z, o)); };
+    if (z <= 1) { v.z = 1; v.x = v.y = 0; } else { v.x = lim(v.x, b.W, b.x, b.sw); v.y = lim(v.y, b.H, b.y, b.sh); }
+    $('.vw-zoom').style.transform = v.z === 1 ? '' : `translate(${v.x}px,${v.y}px) scale(${v.z})`;
+    $('#viewer').classList.toggle('zoomed', v.z > 1);
+    const l = $('#vwZ'); if (l) l.textContent = Math.round(v.z * 100) + '%';
+  },
+  zoomAt(z, cx, cy) {
+    const r = $('#vwStage').getBoundingClientRect(), v = this.view; z = this.clampZ(z);
+    const x = (cx === undefined ? r.width / 2 : cx - r.left), y = (cy === undefined ? r.height / 2 : cy - r.top);
+    this.view = { z, x: x - (x - v.x) / v.z * z, y: y - (y - v.y) / v.z * z }; this.applyView();
+  },
+  zoomReset() { this.view = { z: 1, x: 0, y: 0 }; this.applyView(); },
+
+  /* ---------- 키보드 · 페달 ---------- */
+  key(e) {
+    if (!this.on) return;
+    const md = $('#modalRoot .modal');
+    if (md) { if (md.classList.contains('pedal-modal')) Pedal.test(e, md); return; }
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '') && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+    e.stopPropagation();
+    const ctrl = e.ctrlKey || e.metaKey, lk = (e.key || '').toLowerCase();
+    if (ctrl) {
+      if (lk === 'z' || lk === 'y') { e.preventDefault(); return lk === 'y' || e.shiftKey ? this.redo() : this.undo(); }
+      if (lk === '=' || lk === '+') { e.preventDefault(); return this.zoomAt(this.view.z * 1.2); }
+      if (lk === '-') { e.preventDefault(); return this.zoomAt(this.view.z / 1.2); }
+      if (['s', 'p', 'o'].includes(lk)) e.preventDefault();
+      return;
+    }
+    const d = Pedal.dir(e);
+    if (d) { e.preventDefault(); if (!Pedal.bounce(e)) this.go(d); return; }     // 필기 중에도 페달로는 넘어가요
+    if (e.key === 'Escape') { e.preventDefault(); return this.back(); }
+    if (e.key === 'Home') { e.preventDefault(); return this.show(0); }
+    if (e.key === 'End') { e.preventDefault(); while (this.build()); return this.show(this.pages.length - 1); }
+  },
+
+  /* ---------- ⋯ 메뉴 ---------- */
+  closeMenu() { const m = $('#vwMenu'); if (m) m.remove(); },
+  menu() {
+    VInk.closePop(); if (this.ink) VInk.fold();
+    const m = document.createElement('div'); m.id = 'vwMenu';
+    const fx = [['book', LG('책 넘김', 'Book', '本めくり')], ['slide', LG('밀기', 'Slide', 'スライド')], ['none', LG('바로', 'Instant', 'すぐ')]];
+    m.innerHTML = `<div class="vm-row"><span>${LG('쪽', 'Page', 'ページ')}</span><input type="range" id="vwGo" min="1" max="${this.pages.length}" value="${this.cur + 1}"><output id="vwGoN" data-notr>${this.cur + 1} / ${this.pages.length}</output></div>
+      ${this.songs.length > 1 ? `<div class="vm-songs">${this.songs.map((s, k) => `<button data-song="${k}" class="${this.page().k === k ? 'on' : ''}" data-notr>${k + 1}. ${esc(s.title || LG('제목 없음', 'Untitled', '無題'))}</button>`).join('')}</div>` : ''}
+      <div class="vm-row"><span>${LG('넘김', 'Turn', 'めくり')}</span><div class="vm-seg">${fx.map(([k, t]) => `<button data-fx="${k}" class="${this.fx === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+      <div class="vm-row"><span>${LG('확대', 'Zoom', '拡大')}</span><div class="vm-seg"><button data-z="-">−</button><button data-z="1" id="vwZ">${Math.round(this.view.z * 100)}%</button><button data-z="+">＋</button></div></div>
+      <button class="vm-item" data-vm="pedal">${LG('블루투스 페달 연결 · 시험', 'Bluetooth pedal', 'Bluetoothペダル')}</button>
+      <button class="vm-item" data-vm="edit">${LG('이 악보 고치기 (편집 화면)', 'Edit this score', 'この楽譜を編集')}</button>`;
+    $('#viewer').appendChild(m);
+    $('#vwGo', m).addEventListener('input', e => { const i = +e.target.value - 1; this.endFlip(); if (VInk.cur) VInk.finish(); this.cur = i; this.settle(); });
+    m.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return; b.blur();
+      if (b.dataset.song) { const k = +b.dataset.song; while (this.built <= k && this.build()); const i = this.pages.findIndex(x => x.k === k); this.closeMenu(); if (i >= 0) this.show(i); return; }
+      if (b.dataset.fx) { this.fx = b.dataset.fx; try { localStorage.setItem('bflat.vwFx', this.fx); } catch (_) { } $$('[data-fx]', m).forEach(x => x.classList.toggle('on', x === b)); return; }
+      if (b.dataset.z) return b.dataset.z === '1' ? this.zoomReset() : this.zoomAt(this.view.z * (b.dataset.z === '+' ? 1.25 : 0.8));
+      if (b.dataset.vm === 'pedal') { this.closeMenu(); return Pedal.dialog(); }
+      if (b.dataset.vm === 'edit') return this.edit();
+    });
+  },
+  async edit() {
+    const id = this.id, live = this.live, name = this.name;
+    await this.flush(); this.close(true);
+    if (live) { Home.hide(); render(); return; }
+    try {
+      const s = docIn(await Lib.load(id));
+      if (!App.blank) History.push(App.s);
+      App.s = s; App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.nativePath = null; App.libId = id;
+      leavePdfOnly(); Home.hide(); if (App.blank) leaveBlank();
+      if (Native()) Native().set_title(docTitle() || name);
+      buildSubbar(); changed();
+    } catch (e) { console.error(e); toast(LG('열 수 없어요: ', 'Cannot open: ', '開けません: ') + e.message, 4000); if (App.blank) Home.show(); }
+  },
+
+  /* ---------- 필기 ---------- */
+  setInk(on) {
+    if (VInk.cur) VInk.finish();
+    this.ink = !!on; this.closeMenu();
+    if (on && !Ink.cfg.show) { Ink.cfg.show = true; Ink.save(); VInk.paint(); }
+    if (!on) { VInk.closePop(); VInk.closePicker(); this.flush(); }
+    $('#viewer').classList.toggle('inking', this.ink);
+    $('.vw-pen').classList.toggle('on', this.ink);
+    $('.vw-pen span').textContent = this.ink ? LG('필기 끝', 'Done', '終了') : LG('필기', 'Write', '書き込み');
+    VInk.mini = true; VInk.buildBar();
+  },
+  step(from, to) {
+    const x = from.pop(); if (!x) return;
+    if (VInk.cur) VInk.cancel();
+    const so = this.songs[x.k]; to.push({ k: x.k, ink: (so.ink || []).slice() });
+    so.ink = x.ink; VInk.paint(); this.touch(x.k); VInk.buildBar();
+  },
+  undo() { this.step(this.undoS, this.redoS); },
+  redo() { this.step(this.redoS, this.undoS); },
+  /** 필기가 바뀜 → 잠깐 뒤 저장 */
+  touch(k) {
+    this.dirty.add(k); this.wrote = true;
+    if (this.live) changed(true);
+    clearTimeout(this._st); this._st = setTimeout(() => this.flush(), 1200);
+  },
+  /** 내 악보함의 그 악보에 필기만 바꿔 넣어요 (음표·가사는 저장된 그대로 — 그 사이 다른 기기에서 고친 것도 안 잃게) */
+  flush() {
+    clearTimeout(this._st);
+    const ks = [...this.dirty], id = this.id, songs = this.songs;
+    if (!ks.length || !id) return this._saving || Promise.resolve();
+    this.dirty.clear();
+    const inks = ks.map(k => ({ k, title: songs[k].title, ink: (songs[k].ink || []).slice() }));
+    const job = async () => {
+      try {
+        const raw = await Lib.load(id), arr = isBookDoc(raw) ? raw.songs : [raw];
+        inks.forEach(x => { const t = arr.length === songs.length ? arr[x.k] : arr.find(s => s.title === x.title); if (t) t.ink = x.ink; });
+        const r = await Lib.save(raw, id);
+        if (!r || r.error) throw new Error(r && r.error === 'full' ? LG('내 악보함이 꽉 찼어요', 'My scores is full', 'マイ楽譜がいっぱいです') : LG('저장 오류', 'save error', '保存エラー'));
+      } catch (e) {
+        console.error(e); if (this.songs === songs) ks.forEach(k => this.dirty.add(k));      // 다음 저장 때 다시
+        toast(LG('필기를 저장하지 못했어요: ', 'Could not save handwriting: ', '書き込みを保存できませんでした: ') + e.message, 4000);
+      }
+    };
+    return this._saving = (this._saving || Promise.resolve()).then(job);
+  }
+};
+
+/* ---------- 필기 (ink.js 의 펜·획·지우개를 그대로 쓰고, 쓰는 곳과 막대만 바꿔요) ---------- */
+const VInk = Object.assign(Object.create(Ink), {
+  cur: null, pan: null, penDown: false, penUp: 0, raf: 0, mini: true,
+  score() { return Viewer.page().so; },
+  layNow() { return Viewer.page().lay; },
+  before() { const k = Viewer.page().k; Viewer.undoS.push({ k, ink: (this.score().ink || []).slice() }); if (Viewer.undoS.length > 200) Viewer.undoS.shift(); Viewer.redoS = []; if (Viewer.live && this.score() === App.s) History.push(App.s); },
+  after() { Viewer.touch(Viewer.page().k); this.buildBar(); },
+  clearAll() {
+    const s = this.score(); if (!s.ink || !s.ink.length) { toast(LG('지울 손글씨가 없어요', 'No handwriting to clear', '消す手書きがありません')); return; }
+    this.before(); s.ink = []; this.paint(); this.after();
+    toast(LG('이 곡 손글씨를 모두 지웠어요 · ↶ 로 살릴 수 있어요', 'Cleared · ↶ brings it back', 'この曲の手書きを消しました · ↶ で復元'));
+  },
+  paint() { Viewer.sheets.forEach(s => { const at = Viewer.pages[s.i], g = $('g.ink', s.el); if (g) g.innerHTML = this.inner(at.so, at.lay, at.p.index, g.dataset.ifid); }); },
+
+  /* ----- 필기 동그라미: 평소에는 작은 동그라미 하나 · 톡 = 펼치기 · 끌기 = 옮기기 (가까운 옆 가장자리에 붙고 자리를 기억해요) ----- */
+  pos: null, drag: null,
+  loadPos() { let p = null; try { p = JSON.parse(localStorage.getItem('bflat.vwInk') || 'null'); } catch (e) { } this.pos = p && (p.s === 'l' || p.s === 'r') && p.t >= 0 && p.t <= 1 ? { s: p.s, t: +p.t } : { s: 'r', t: null }; },
+  savePos() { try { localStorage.setItem('bflat.vwInk', JSON.stringify(this.pos)); } catch (e) { } },
+  fold() { if (!this.mini) { this.mini = true; this.buildBar(); } },
+  /** 동그라미 안 그림 = 그 펜으로 실제로 그은 선 (악보와 같은 획 그리기 · 지금 색) */
+  mark(k, w) {
+    if (k === 'eraser') return `<span class="vi-er">${this.eraserIcon()}</span>`;
+    const pn = this.cfg.pens[k], sv = (g, vb) => `<svg class="vi-mark" width="${w}" height="${Math.round(w * .77)}" viewBox="${vb || '0 0 52 40'}" aria-hidden="true">${g}</svg>`;
+    if (k === 'staff') return sv(`<g fill="none" stroke="${esc(pn.color)}" stroke-width="1.5" stroke-linecap="round">${[8, 14, 20, 26, 32].map((y, i) => `<path d="M5 ${y} Q26 ${y + 1.4 - i * .5} 47 ${y + .5}"/>`).join('')}</g>`);
+    const pts = [], B = (a, b, c, d, u) => a * (1 - u) ** 3 + 3 * b * u * (1 - u) ** 2 + 3 * c * u * u * (1 - u) + d * u ** 3;
+    if (k === 'high') pts.push(6, 20, 55, 26, 20, 55, 46, 20, 55);
+    else for (let i = 0; i <= 24; i++) {
+      const s = i <= 12 ? [8, 16, 25, 25, 27, 8, 9, 20] : [25, 25, 36, 44, 20, 31, 31, 12], u = i <= 12 ? i / 12 : (i - 12) / 12;
+      pts.push(B(s[0], s[1], s[2], s[3], u), B(s[4], s[5], s[6], s[7], u), k === 'brush' ? 35 + 60 * Math.sin(i / 24 * Math.PI) : 55);
+    }
+    const st = { t: k, c: esc(pn.color), w: { pen: 2.4, fountain: 5, pencil: 4.8, high: 15, brush: 9, marker: 8 }[k], a: Math.max(.5, pn.alpha / 100), p: pts }, id = 'vim_' + k + w;
+    return sv((k === 'pencil' ? this.grainDefs(id) : '') + this.strokeSvg(st, 0, 0, id));
+  },
+  buildBar() {
+    const bar = $('#vwInk'); if (!bar) return;
+    bar.hidden = !Viewer.ink; $('#viewer').classList.toggle('vi-opened', Viewer.ink && !this.mini);
+    if (!Viewer.ink) { bar.innerHTML = ''; return; }
+    // 동그라미는 한 번만 만들고 안의 그림만 바꿔요 (끄는 중에 없어지면 손가락을 놓쳐요)
+    if (!$('.vi-ball', bar)) bar.innerHTML = '<div class="vi-fan"></div><div class="vi-card"></div><button class="vi-ball"></button>';
+    const cf = this.cfg, tool = cf.tool, er = tool === 'eraser', pn = er ? null : this.pen(), T = (a, b, c) => esc(LG(a, b, c)), ball = $('.vi-ball', bar);
+    ball.classList.toggle('x', !this.mini);
+    ball.setAttribute('aria-label', this.mini ? LG('필기 도구 펼치기 · 끌면 옮겨져요', 'Open pen tools · drag to move', 'ペンを開く · ドラッグで移動') : LG('접기', 'Close', '閉じる'));
+    const ic = d => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    ball.innerHTML = this.mini ? this.mark(tool, 48) : ic('<path d="M6 6l12 12M18 6L6 18"/>');
+    const fan = $('.vi-fan', bar), card = $('.vi-card', bar);
+    fan.hidden = card.hidden = this.mini;
+    if (this.mini) { fan.innerHTML = card.innerHTML = ''; return this.placeBox(); }
+    const near = pn ? INK_QUICK_SIZES.reduce((a, b) => Math.abs(b - pn.size) < Math.abs(a - pn.size) ? b : a) : 0;
+    fan.innerHTML = INK_PENS.map(p => p[0]).concat('eraser').map(k => `<button class="vi-pen${tool === k ? ' on' : ''}" data-ink-tool="${k}" aria-label="${esc(this.penName(k))}">${this.mark(k, 40)}<span class="vi-nm">${esc(this.penName(k))}</span></button>`).join('');
+    card.innerHTML = `<div class="vi-row">${cf.recent.map(c => `<button class="vi-dot${pn && pn.color.toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-ink-color="${esc(c)}" style="--c:${esc(c)}" aria-label="${esc(c)}"><i></i></button>`).join('')}
+        <button class="vi-b" data-ink="pick" aria-label="${T('색 추가 (팔레트)', 'Add a color', '色を追加')}">${this.paletteIcon()}</button>
+        <button class="vi-b${tool === 'staff' ? ' on' : ''}" data-ink-tool="staff" aria-label="${esc(this.penName('staff'))}">${this.staffIcon()}</button></div>
+      <div class="vi-row">${er ? [1, 2, 3].map(z => `<button class="vi-size${cf.eraser === z ? ' on' : ''}" data-ink-esize="${z}" aria-label="${T('지우개 크기', 'Eraser size', '消しゴムの大きさ')} ${z}"><i style="width:${4 + z * 4}px;height:${4 + z * 4}px;border:1.6px solid currentColor"></i></button>`).join('')
+        : INK_QUICK_SIZES.map(z => `<button class="vi-size${near === z ? ' on' : ''}" data-ink-size="${z}" aria-label="${T('굵기', 'Thickness', '太さ')} ${z}"><i class="vi-fill" style="width:${2 + z * 1.75}px;height:${2 + z * 1.75}px;background:${esc(pn.color)}"></i></button>`).join('')}
+        <button class="vi-b" data-vi="undo"${Viewer.undoS.length ? '' : ' disabled'} aria-label="${T('되돌리기', 'Undo', '元に戻す')}">${ic('<path d="M8 5L4 9l4 4"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11H9"/>')}</button>
+        <button class="vi-b" data-vi="redo"${Viewer.redoS.length ? '' : ' disabled'} aria-label="${T('다시', 'Redo', 'やり直し')}">${ic('<path d="M16 5l4 4-4 4"/><path d="M20 9H10a5.5 5.5 0 0 0 0 11h5"/>')}</button>
+        <button class="vi-b vi-gear" data-ink="more" aria-label="${T('펜 설정 (굵기 · 진하기 · 색)', 'Pen settings', 'ペン設定')}">⚙</button></div>`;
+    this.placeBox();
+  },
+  toggle(on) { Viewer.setInk(on); },
+  wire(bar) {
+    this.loadPos(); this.mini = true; this.drag = null;
+    bar.addEventListener('pointerdown', e => {
+      const b = e.target.closest('.vi-ball'); if (!b || this.drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      const r = b.getBoundingClientRect(); this.drag = { id: e.pointerId, dx: e.clientX - r.left - r.width / 2, dy: e.clientY - r.top - r.height / 2, x0: e.clientX, y0: e.clientY, moved: false };
+      try { b.setPointerCapture(e.pointerId); } catch (_) { }
+    });
+    bar.addEventListener('pointermove', e => {
+      const d = this.drag; if (!d || e.pointerId !== d.id) return;
+      if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 8) return;
+      const R = bar.getBoundingClientRect(); d.x = e.clientX - d.dx - R.left; d.y = e.clientY - d.dy - R.top;
+      if (!d.moved) { d.moved = true; this.closePop(); bar.classList.add('drag'); this.fold(); }
+      this.placeBox();
+    });
+    const flip = () => { this.closePop(); this.mini = !this.mini; this.buildBar(); };
+    const end = e => {
+      const d = this.drag; if (!d || e.pointerId !== d.id) return;
+      this.drag = null; bar.classList.remove('drag');
+      // 손을 떼는 순간 바로 펼쳐요 (빨리 끌어 놓은 직후에는 브라우저가 클릭을 안 보내 줘요) · 뒤따라오는 클릭은 무시
+      if (!d.moved) { if (e.type === 'pointerup') { bar._tap = Date.now(); flip(); } return; }
+      bar._drag = Date.now();
+      this.pos = { s: d.x < bar.clientWidth / 2 ? 'l' : 'r', t: Math.max(0, Math.min(1, d.y / bar.clientHeight)) }; this.savePos(); this.placeBox();
+    };
+    bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+    bar.addEventListener('click', e => {
+      if (Date.now() - (bar._drag || 0) < 250 || Date.now() - (bar._tap || 0) < 150) return;              // 끌어서 옮긴 것은 누른 게 아니에요
+      const b = e.target.closest('button'); if (!b || b.disabled) return; b.blur();
+      if (b.classList.contains('vi-ball')) return flip();      // 키보드·읽어 주기 도구
+      if (b.dataset.vi) return b.dataset.vi === 'undo' ? Viewer.undo() : Viewer.redo();
+      if (b.dataset.inkTool) { this.cfg.tool = b.dataset.inkTool; this.save(); this.closePop(); return this.fold(); }      // 고르면 저절로 접혀요
+      if (b.dataset.ink === 'more') { this.fold(); return this.openPop(); }
+      this.barClick(e);
+    });
+  },
+  /** 동그라미·펼친 도구 자리: 아래쪽에 있으면 위로, 위쪽이면 아래로 · 왼쪽이면 오른쪽으로 펼쳐요 · 휴대폰 가로처럼 낮은 화면은 옆으로 한 줄 */
+  placeBox() {
+    const bar = $('#vwInk'); if (!bar || bar.hidden) return;
+    const ball = $('.vi-ball', bar); if (!ball) return;
+    const W = bar.clientWidth, H = bar.clientHeight, R = 33, TOP = 50, cl = (v, a, b) => Math.max(a, Math.min(b, v));
+    const put = (x, y) => { ball.style.left = Math.round(x - R) + 'px'; ball.style.top = Math.round(y - R) + 'px'; };
+    const d = this.drag; if (d && d.moved) return put(cl(d.x, R, W - R), cl(d.y, TOP + R, H - R));
+    const left = this.pos.s === 'l', x = left ? R + 9 : W - R - 9, dir = left ? 1 : -1;
+    let y = cl(this.pos.t === null ? H - 62 : this.pos.t * H, TOP + R + 4, H - R - 6);
+    if (this.mini) return put(x, y);
+    const up = y >= H / 2, row = H < 491, pens = $$('.vi-pen', bar), card = $('.vi-card', bar), n = pens.length - 1, F = 64;
+    bar.classList.toggle('left', left); bar.classList.toggle('row', row); bar.classList.toggle('up', up); bar.classList.toggle('two', W < 560);
+    y = row ? cl(y, TOP + 46, H - 42) : up ? cl(y, TOP + 27 + F + n * 48, H - 62) : cl(y, 112, H - 33 - F - n * 48);
+    put(x, y);
+    const gap = Math.min(60, ((row ? W - 42 : up ? y - TOP : H - 6 - y) - 27 - F - (row ? 6 : 0)) / n), s = Math.min(54, gap - 3);
+    pens.forEach((b, i) => {
+      const o = F + i * gap, px = row ? x + dir * o : x, py = row ? y : y + (up ? -o : o);
+      b.style.cssText = `left:${f1(px - s / 2)}px;top:${f1(py - s / 2)}px;width:${f1(s)}px;height:${f1(s)}px`;
+    });
+    card.style.maxWidth = (row ? W - 12 : W - 2 * R - 9 - 14 - 6) + 'px';
+    const w = card.offsetWidth, h = card.offsetHeight, k = Math.min(h / 2, 48);
+    const cx = row ? (left ? 9 : W - w - 9) : left ? x + R + 14 : x - R - 14 - w, nh = row ? Math.max(...$$('.vi-nm', bar).map(q => q.offsetHeight)) + 39 : 0, cy = row ? (up ? y - nh - h : y + nh) : up ? y - k : y + k - h;
+    card.style.left = Math.round(cl(cx, 6, W - w - 6)) + 'px'; card.style.top = Math.round(cl(cy, TOP, H - h - 6)) + 'px';
+  },
+  openPop() {
+    // ink.js 의 설정 창을 그대로 · 자리만 동그라미 위(자리가 없으면 아래)에
+    Ink.openPop.call(this);
+    const p = $('#inkPop'), r = $('#vwInk .vi-ball').getBoundingClientRect(), up = r.top > innerHeight - r.bottom;
+    p.style.right = 'auto';
+    if (Math.max(r.top, innerHeight - r.bottom) < 320) {              // 휴대폰 가로: 위아래 자리가 없으면 상자 옆에
+      const l = r.left - p.offsetWidth - 6;
+      p.style.top = '6px'; p.style.maxHeight = innerHeight - 12 + 'px'; p.style.left = (l >= 6 ? l : Math.max(6, Math.min(innerWidth - p.offsetWidth - 6, r.right + 6))) + 'px'; return;
+    }
+    p.style.maxHeight = Math.max(180, (up ? r.top : innerHeight - r.bottom) - 14) + 'px';
+    p.style.left = Math.max(6, Math.min(innerWidth - p.offsetWidth - 6, r.left + (r.width - p.offsetWidth) / 2)) + 'px';
+    if (up) { p.style.top = 'auto'; p.style.bottom = (innerHeight - r.top + 6) + 'px'; } else p.style.top = (r.bottom + 6) + 'px';
+  }
+});
