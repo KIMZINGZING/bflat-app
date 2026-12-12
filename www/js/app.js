@@ -3816,13 +3816,18 @@ function modal(html, onReady, cls, locked) {
   return md;
 }
 function closeModal() {
-  $('#modalRoot').innerHTML = '';
+  const root = $('#modalRoot');
+  // 악보 보기 화면: 그 위에 뜬 창이 없으면 "뒤로" = 필기 끝내기 / 보기 닫기 (안드로이드 뒤로 가기도 이 길로 와요)
+  if (Viewer.on && !root.querySelector('.modal')) return Viewer.back();
+  const wasType = App.blank && !!root.querySelector('.type-modal');
+  root.innerHTML = '';
+  Viewer.mark();
   if (App.onModalClose) { const f = App.onModalClose; App.onModalClose = null; f(); }
-  // 첫 화면(백지)에서 사용법 등을 닫으면 다시 새 악보 창으로
-  setTimeout(() => { if (App.blank && !App.pdfOnly && !$('#modalRoot').innerHTML) scoreTypeDialog(true); }, 0);
+  // 백지에서 사용법 등을 닫으면 다시 새 악보 창으로 · 새 악보 창 자체를 닫으면(뒤로 가기) 처음 화면으로
+  setTimeout(() => { if (App.blank && !App.pdfOnly && !Home.on && !Viewer.on && !$('#modalRoot').innerHTML) { if (wasType) Home.show(); else scoreTypeDialog(true); } }, 0);
 }
 /** 첫 화면(백지)에서 벗어나기 */
-function leaveBlank() { App.blank = false; document.body.classList.remove('blank'); }
+function leaveBlank() { Home.hide(); App.blank = false; document.body.classList.remove('blank'); }
 function askText(title, hint, value, cb) {
   modal(`<h2>${esc(title)}</h2><p class="muted">${esc(hint)}</p><input class="inp wide" id="askInp" value="${esc(value || '')}"><div class="modal-btns"><button class="btn" data-close>취소</button><button class="btn primary" data-ok>확인</button></div>`, md => {
     md.querySelector('[data-ok]').addEventListener('click', () => { const v = md.querySelector('#askInp').value; closeModal(); cb(v); });
@@ -3911,7 +3916,7 @@ const TYPE_LIST = [['single', '오선', '한 줄 악보 · 멜로디·리드시�
 function scoreTypeDialog(startup, edit) {
   const cur = edit ? (S().preset === 'hymn' ? 'hymn' : curType(S())) : null;
   const btns = startup
-    ? `<button class="btn" id="tOpen">열기…</button><button class="btn" id="tLib">내 악보함</button><button class="btn" id="tPhoto">${LG('사진 → PDF', 'Photo → PDF', '写真 → PDF')}</button>${App.saved ? '<button class="btn" id="tCont">이전 작업 이어서</button>' : ''}<span class="grow"></span>`
+    ? `<button class="btn" id="tHome">← ${LG('처음 화면', 'Home', '最初の画面')}</button><button class="btn" id="tOpen">열기…</button><button class="btn" id="tLib">내 악보함</button><button class="btn" id="tPhoto">${LG('사진 → PDF', 'Photo → PDF', '写真 → PDF')}</button>${App.saved ? '<button class="btn" id="tCont">이전 작업 이어서</button>' : ''}<span class="grow"></span>`
     : `<span class="grow"></span>${edit ? `<button class="btn primary" id="tKeep">이 종류 그대로 →</button>` : ''}<button class="btn" data-close>취소</button>`;
   modal(`<h2>${edit ? '곡 정보 · 악보 종류' : '어떤 악보를 만들까요?'}</h2>${edit && !startup ? bookTargetHtml('') : ''}
   ${edit ? '<p class="muted small">지금 종류(파란 테두리)를 그대로 고르거나, 다른 종류로 바꿀 수 있어요. 써 둔 음표는 맞는 줄로 옮겨져요.</p>' : ''}
@@ -3923,6 +3928,7 @@ function scoreTypeDialog(startup, edit) {
     $$('[data-type]', md).forEach(b => b.addEventListener('click', () => go(b.dataset.type, edit)));
     const keep = $('#tKeep', md); if (keep) keep.addEventListener('click', () => cur === 'ensemble' ? ensembleDialog(false, true) : cur === 'hymn' ? hymnDialog(false, true) : newScoreDialog(false, cur, true));
     if (startup) {
+      $('#tHome', md).addEventListener('click', () => Home.show());
       $('#tOpen', md).addEventListener('click', () => openDialog());
       $('#tLib', md).addEventListener('click', () => libraryDialog());   // 닫으면 다시 이 창으로 (closeModal)
       $('#tPhoto', md).addEventListener('click', () => photoPdfDialog());
@@ -4372,6 +4378,7 @@ function timeChangeDialog(mi) {
 function applyLang() {
   I18N.set(App.settings.lang || 'ko');
   if (!App.blank) { buildSubbar(); render(); } else updateStatus();
+  if (Home.on) Home.draw();
 }
 /* ---------- 화면 (다크 모드 · 종이 · 투명도) ---------- */
 const PAPER_RGB = { white: [255, 255, 255], cream: [250, 245, 229], dark: [52, 55, 61] };
@@ -4823,8 +4830,10 @@ async function libFillComposers(items) {
   }
   if (dirty) try { localStorage.setItem('bflat.libComp', JSON.stringify(memo)); } catch (e) { }
 }
-/** fromSync = 다른 기기와 맞춘 뒤 다시 그리기 (또 맞추지 않아요) */
+/** fromSync = 다른 기기와 맞춘 뒤 다시 그리기 (또 맞추지 않아요)
+ *  처음 화면 → 악보함으로 열면(view) 악보를 누를 때 고치기 대신 넘겨 보기(Viewer) · 편집 화면의 파일 → 내 악보함은 예전처럼 고치기 */
 async function libraryDialog(fromSync) {
+  const view = Home.on;
   let data;
   try { data = await Lib.list(); } catch (e) { console.error(e); toast(LG('내 악보함을 열 수 없어요', 'Cannot open My scores', 'マイ楽譜を開けません')); return; }
   await libFillComposers(data.items);
@@ -4833,7 +4842,7 @@ async function libraryDialog(fromSync) {
   const items = data.items.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
   const other = it => typeof Cloud !== 'undefined' && it.owner && Cloud.uid() && it.owner !== Cloud.uid();
   let q = App.libQuery || '';
-  const rowHtml = it => `<div class="lc-row${it.id === App.libId ? ' cur' : ''}" data-id="${esc(it.id)}" title="${LG('눌러서 열기', 'Click to open', 'クリックで開く')}">
+  const rowHtml = it => `<div class="lc-row${it.id === App.libId ? ' cur' : ''}" data-id="${esc(it.id)}" title="${view ? LG('눌러서 악보 보기', 'Click to view', 'クリックで表示') : LG('눌러서 열기', 'Click to open', 'クリックで開く')}">
       <b data-notr>${esc(it.name)}</b>
       ${it.composer ? `<span class="who" data-notr>${esc(it.composer)}</span>` : ''}
       <span class="n" data-notr>${LG(`${it.measures}마디`, `${it.measures} m.`, `${it.measures}小節`)}</span>
@@ -4842,6 +4851,7 @@ async function libraryDialog(fromSync) {
       ${other(it) ? `<span class="lc-note">${LG('다른 계정에서 저장 (연동 안 함)', 'saved by another account (not synced)', '別のアカウントで保存')}</span>` : ''}</div>`;
   const listHtml = () => {
     const vis = items.filter(it => libMatch(it, q));
+    if (!items.length && view) return `<p class="muted lc-empty">${LG('아직 저장한 악보가 없어요. 처음 화면의 "악보 만들기"로 악보를 만들고 파일 → 내 악보함에 저장을 눌러 주세요.', 'No saved scores yet. Make one from the home screen, then use File → Save to My scores.', 'まだ保存した楽譜がありません。最初の画面の「楽譜を作る」で作り、ファイル → マイ楽譜に保存してください。')}</p>`;
     if (!items.length) return `<p class="muted lc-empty">${LG('아직 저장한 악보가 없어요. 악보를 만든 다음 "지금 악보 저장"을 눌러요.', 'No saved scores yet. Make a score and press "Save current score".', 'まだ保存した楽譜がありません。')}</p>`;
     if (!vis.length) return `<p class="muted lc-empty">${LG(`"${esc(q)}"에 맞는 악보가 없어요`, `No scores match "${esc(q)}"`, `「${esc(q)}」に合う楽譜はありません`)}</p>`;
     return LIB_INDEX.map(g => {
@@ -4851,7 +4861,7 @@ async function libraryDialog(fromSync) {
   };
   modal(`<h2>${LG('내 악보함', 'My scores', 'マイ楽譜')}</h2>
   <div class="lc-top"><label class="lc-search">🔍<input id="lQ" placeholder="${LG('곡목 · 작곡가 검색 (초성도 돼요: ㄴㄱ)', 'Search title · composer', '曲名・作曲者で検索')}" value="${esc(q)}" spellcheck="false"></label>
-    ${App.blank ? '' : `<button class="btn primary" id="lSave" title="${App.libId ? LG('지금 연 악보 자리에 덮어써요', 'Overwrites the open score', '開いている楽譜に上書き') : ''}">${App.libId ? LG('지금 악보 저장 (덮어쓰기)', 'Save (overwrite)', '保存 (上書き)') : LG('지금 악보 저장', 'Save current score', '現在の楽譜を保存')}</button>${App.libId ? `<button class="btn" id="lSaveNew">${LG('새로 하나 더', 'Save as new', '新規保存')}</button>` : ''}`}</div>
+    ${App.blank || view ? '' : `<button class="btn primary" id="lSave" title="${App.libId ? LG('지금 연 악보 자리에 덮어써요', 'Overwrites the open score', '開いている楽譜に上書き') : ''}">${App.libId ? LG('지금 악보 저장 (덮어쓰기)', 'Save (overwrite)', '保存 (上書き)') : LG('지금 악보 저장', 'Save current score', '現在の楽譜を保存')}</button>${App.libId ? `<button class="btn" id="lSaveNew">${LG('새로 하나 더', 'Save as new', '新規保存')}</button>` : ''}`}</div>
   ${typeof Cloud !== 'undefined' ? `<div class="lib-cloud small muted">${Cloud.statusHtml()}</div>` : ''}
   <div class="lc-wrap"><div class="lc-idx" id="lIdx"></div><div class="lc-list" id="lList"></div></div>
   <div class="lc-foot"><div class="lib-bar"><i style="width:${pct.toFixed(1)}%"></i></div><span class="muted small" data-notr>${fmtSize(data.used)} / ${fmtSize(data.limit)}</span><span class="grow"></span>
@@ -4891,6 +4901,7 @@ async function libraryDialog(fromSync) {
     const open = async it => {
       try {
         const s = docIn(await Lib.load(it.id));
+        Home.hide();
         stopPlay(); if (!App.blank) History.push(App.s);
         App.s = s; App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.nativePath = null; App.libId = it.id;
         leavePdfOnly(); if (App.blank) leaveBlank(); closeModal();
@@ -4904,7 +4915,7 @@ async function libraryDialog(fromSync) {
     const menu = (btn, it) => {
       closeMenu();
       const m = document.createElement('div'); m.className = 'lc-menu';
-      m.innerHTML = `<button data-a="open">📂 ${LG('열기', 'Open', '開く')}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="dup">⧉ ${LG('복사하기', 'Duplicate', '複製')}</button><button data-a="ord">↕ ${libIsBook(it) ? LG('악보 순서 바꾸기', 'Reorder songs', '曲の順番') : LG('다른 악보와 합치기', 'Merge with others', '他の楽譜と結合')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
+      m.innerHTML = `<button data-a="view">📖 ${LG('악보 보기 (넘겨 보기)', 'View (turn pages)', '楽譜を見る (めくる)')}</button><button data-a="open">${view ? `🎼 ${LG('악보 고치기', 'Edit score', '楽譜を編集')}` : `📂 ${LG('열기', 'Open', '開く')}`}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="dup">⧉ ${LG('복사하기', 'Duplicate', '複製')}</button><button data-a="ord">↕ ${libIsBook(it) ? LG('악보 순서 바꾸기', 'Reorder songs', '曲の順番') : LG('다른 악보와 합치기', 'Merge with others', '他の楽譜と結合')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
       md.appendChild(m);
       const r = btn.getBoundingClientRect(), mr = md.getBoundingClientRect();
       m.style.top = (r.bottom - mr.top + md.scrollTop + 2) + 'px'; m.style.right = (mr.right - r.right) + 'px';
@@ -4912,6 +4923,7 @@ async function libraryDialog(fromSync) {
       m.addEventListener('click', async e => {
         const a = e.target.closest('[data-a]'); if (!a) return;
         closeMenu();
+        if (a.dataset.a === 'view') return Viewer.openLib(it);
         if (a.dataset.a === 'open') return open(it);
         if (a.dataset.a === 'ord') return libReorder(it);
         if (a.dataset.a === 'ren') return askText(LG('악보 이름', 'Score name', '楽譜の名前'), '', it.name, async v => { v = v.trim(); if (!v) return; await Lib.rename(it.id, v); libraryDialog(); });
@@ -4941,7 +4953,7 @@ async function libraryDialog(fromSync) {
       const row = e.target.closest('.lc-row'); if (!row) return;
       const it = items.find(x => x.id === row.dataset.id); if (!it) return;
       if (e.target.closest('[data-more]')) { e.stopPropagation(); return menu(e.target.closest('[data-more]'), it); }
-      open(it);
+      if (view) Viewer.openLib(it); else open(it);
     });
     draw();
     // 지금 연 악보가 보이게
@@ -6812,6 +6824,7 @@ async function openFile(file, nativePath) {
     App.nativePath = (nativePath && /\.bflat$/i.test(nativePath)) ? nativePath : null;
     leavePdfOnly();
     if (App.blank) { leaveBlank(); closeModal(); }
+    Home.hide();
     if (Native()) Native().set_title(docTitle() || file.name);
     buildSubbar(); changed();
     toast(`열었어요 — ${file.name}`);
@@ -6923,7 +6936,7 @@ function mergeDialog(initial, edit) {
       catch (err) { console.error(err); toast(err.message, 5200); return; }
       stopPlay(); if (!App.blank) History.push(App.s);
       App.s = s; App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.nativePath = null; App.libId = null;
-      leavePdfOnly(); if (App.blank) leaveBlank(); closeModal();
+      leavePdfOnly(); Home.hide(); if (App.blank) leaveBlank(); closeModal();
       if (Native()) Native().set_title(title);
       buildSubbar(); changed();
       toast(LG(`합쳤어요 — ${pieces.length}곡 · 곡마다 새 페이지에서 시작해요 · 다른 곡 페이지를 누르면 그 곡을 고쳐요 · 파일 → 내 악보함에 저장으로 보관해요`, `Merged — ${pieces.length} songs · each starts on a new page · click a song's page to edit it · save it with File → Save to My scores`, `結合しました — ${pieces.length}曲 · 曲ごとに新しいページから · ページをクリックでその曲を編集`), 6000);
@@ -7183,7 +7196,7 @@ function setZoom(z) { App.zoom = Math.max(.4, Math.min(2.5, Math.round(z * 10) /
 
 /* ---------- 상단 메뉴 (파일 · 도구 · 도움말) ---------- */
 const TOP_MENUS = {
-  menuFile: [['new', '새 악보…', ''], ['open', '열기…', 'Ctrl+O'], ['save', '저장', 'Ctrl+S'], '-', ['library', '내 악보함…', ''], ['libSave', '내 악보함에 저장', ''], '-', ['export', '내보내기…', ''], ['print', '인쇄 · PDF', 'Ctrl+P']],
+  menuFile: [['home', '처음 화면으로', ''], '-', ['new', '새 악보…', ''], ['open', '열기…', 'Ctrl+O'], ['save', '저장', 'Ctrl+S'], '-', ['library', '내 악보함…', ''], ['libSave', '내 악보함에 저장', ''], ['view', '악보 넘겨 보기', ''], '-', ['export', '내보내기…', ''], ['print', '인쇄 · PDF', 'Ctrl+P']],
   menuTools: [['info', '곡 정보 · 악보 종류', ''], ['transpose', '조옮김', ''], ['solfa', '계이름', ''], '-', ['pdf', '악보 인식 (PDF · 사진 · 한글)…', ''], ['photoPdf', '사진 → PDF 만들기…', ''], ['pdfShow', '원본 악보 보기 (PDF · 사진)', ''], ['merge', '악보 합치기 · 순서 바꾸기…', ''], ['midiIn', 'MIDI 넣기', '']],
   menuHelp: [['help', '사용법', ''], ['shortcuts', '단축키', '']],
 };
@@ -7833,6 +7846,8 @@ function onAction(act, btn, e) {
     case 'help': return helpDialog();
     case 'menuFile': case 'menuTools': case 'menuHelp': return topMenu(act, btn);
     case 'library': return libraryDialog();
+    case 'home': return Home.show();
+    case 'view': return Viewer.openCurrent();
     case 'libSave': return libSave(false);
     case 'toggleWrite': App.write = !App.write; render(); return;
     case 'inkToggle': return Ink.toggle();
@@ -8047,8 +8062,9 @@ function init() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) window.__bflatFlush(); });
   buildSubbar();
   render();
-  // 첫 화면: (처음이면 회원 가입·로그인 → ) 백지 + 새 악보 창 (지난 작업은 "이전 작업 이어서"로)
-  if (typeof Auth !== 'undefined') Auth.gate(() => scoreTypeDialog(true)); else scoreTypeDialog(true);
+  // 첫 화면: (처음이면 회원 가입·로그인 → ) 처음 화면 [악보 만들기 | 악보함] → 악보 만들기 = 백지 + 새 악보 창 (지난 작업은 "이전 작업 이어서"로)
+  Viewer.init();
+  if (typeof Auth !== 'undefined') Auth.gate(() => Home.show()); else Home.show();
   if (typeof Cloud !== 'undefined') Cloud.start();      // 내 악보함 계정 연동 (로그인돼 있을 때만)
   // 글꼴이 늦게 로드되면 다시 그리기
   if (document.fonts) document.fonts.ready.then(() => render());
