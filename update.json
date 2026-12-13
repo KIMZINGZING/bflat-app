@@ -1,6 +1,6 @@
 {
- "version": "d483bbe726ca",
- "built": "2026-12-13 21:45",
+ "version": "36c93e5a33e5",
+ "built": "2026-12-14 01:40",
  "files": {
   "assets/apple-touch-icon.png": {
    "sha256": "e9aca0c2fe30a5f6300661decbd1d578c00c7c0cead84b40374e696224d6712f",
@@ -27,8 +27,8 @@
    "size": 1379
   },
   "css/style.css": {
-   "sha256": "810a04fefae41ccca0555e6c9060c950922eb9ebf945db3413804fa410ba2939",
-   "size": 86976
+   "sha256": "4aaceb2aa8229dab8e8477df68792491e8111943e59b5381d1df2447b8f7392b",
+   "size": 91822
   },
   "fonts/Griun_Yeeun-Rg.ttf": {
    "sha256": "866cfc5bfb52eacf4e39059524d719775895856eb94f170bcc4f4c89b2ae1aaa",
@@ -63,8 +63,8 @@
    "size": 7723
   },
   "js/app.js": {
-   "sha256": "4652ae26581f1b4a97eba4bc1929b637f8d75f87d334cc8151ab22e9db6e19af",
-   "size": 665779
+   "sha256": "c3cd1ade24ee2471a8d62dfb007f3036acd40ab83dce204958a5aead99e43fb5",
+   "size": 666091
   },
   "js/audio.js": {
    "sha256": "79fa7c31af7c58d4b4b6a895c934710d7cf40737e8750b6a7a1ed770fba5c436",
@@ -79,8 +79,8 @@
    "size": 48682
   },
   "js/cloud.js": {
-   "sha256": "ba1efb27d78bc8d4e4691e7d7687b1a46c5da512390ff98e405926e947040736",
-   "size": 15258
+   "sha256": "e0a9a148461b16ff31adef07d70b20746203a6422ac9ba2cab0e385b7083665d",
+   "size": 15320
   },
   "js/docimport.js": {
    "sha256": "e3b05197194ce911bf4f530bfdde636606fae0ae343804f15722ed7d2ad098b5",
@@ -103,8 +103,8 @@
    "size": 40101
   },
   "js/render.js": {
-   "sha256": "d53a15d9634b3829bf8e0c37b8a298c9f33db385b4480302bea48f70b5696fd1",
-   "size": 171122
+   "sha256": "a493f78efd138eaeebacc95162b826c031a781ca6b2a12f23cd3f94b0e539fc5",
+   "size": 171913
   },
   "js/vendor/pdf.min.js": {
    "sha256": "5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946",
@@ -115,8 +115,8 @@
    "size": 1087212
   },
   "js/viewer.js": {
-   "sha256": "673b0e2ffc54acb78c8ef00df5af06e4e81dff533f329b5529e4fa91e8a0b175",
-   "size": 53306
+   "sha256": "5e7c75c6b4f8bc403d052a362c4d60e8330585930546e1132698146da0a68eb1",
+   "size": 56891
   },
   "manifest.webmanifest": {
    "sha256": "bca300cee40fefcedbd32e606009aecc3c3f92c8ebdd5b21871330a43539b1cc",
@@ -128,10 +128,10 @@
   }
  },
  "apk": {
-  "versionCode": 3,
-  "versionName": "1.2",
+  "versionCode": 6,
+  "versionName": "1.5",
   "path": "BFlatStudio.apk",
-  "sha256": "fb4f61a4d6e63a70deb151dd5d1d9b2c54665889a77d88d2b2832d73b4fc64fc",
-  "size": 1919133
+  "sha256": "e42747d89434afc3134b72ec5c7863f8ec9afcdb58e3de4482386d39f9ca8598",
+  "size": 6191965
  }
 }
