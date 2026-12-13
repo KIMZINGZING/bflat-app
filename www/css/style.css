@@ -945,6 +945,10 @@ body.paper-dark #home .hm-th svg.sc { filter: invert(1) hue-rotate(180deg); }
 .vw-page { position: absolute; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; background: linear-gradient(var(--paper, #fff), var(--paper, #fff)), var(--bg); }
 .vw-page svg { display: block; }
 body.paper-dark .vw-page svg { filter: invert(1) hue-rotate(180deg); }
+/* PDF 넘겨 보기: 종이의 흰 바탕이 악보 종이 색(미색 · 흰색 · 어두운 종이)을 따라가요 */
+.vw-pdfpg canvas { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+body.paper-dark .vw-pdfpg canvas { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+#home .hm-acts { display: flex; align-items: baseline; gap: 4px; }
 #viewer:not(.zoomed) .vw-page, #viewer.flipping .vw-page, #viewer.flipping .vw-flap, #viewer.flipping .vw-flap-in { will-change: transform; }
 /* 넘어가는 종이: 아래 쪽에 지는 그림자(shade) · 뒤집힌 뒷면(flap) · 말린 곳의 밝고 어두움(curl) */
 .vw-clip { position: absolute; inset: 0; overflow: hidden; z-index: 2; pointer-events: none; visibility: hidden; }
