@@ -39,7 +39,7 @@ const Home = {
         </div>
       </div>
       <div class="hm-shelf">
-        <div class="hm-sh"><span class="hm-h">${LG('악보함', 'My scores', '楽譜箱')}</span><button class="hm-all" data-hm="lib">${LG('모두 보기', 'See all', 'すべて見る')} ›</button></div>
+        <div class="hm-sh"><span class="hm-h">${LG('악보함', 'My scores', '楽譜箱')}</span><span class="hm-acts"><button class="hm-all" data-hm="pdfview" title="${LG('PDF 파일을 골라 넘기면서 보기', 'Pick a PDF file and turn its pages', 'PDFファイルを選んでめくって見る')}">${LG('PDF 열기', 'Open PDF', 'PDFを開く')}</button><button class="hm-all" data-hm="lib">${LG('모두 보기', 'See all', 'すべて見る')} ›</button></span></div>
         <div class="hm-grid" id="hmGrid"></div>
       </div></div>`;
     this.shelf();
@@ -96,6 +96,7 @@ const Home = {
     if (b.dataset.hm === 'make') { this.hide(); scoreTypeDialog(App.blank); return; }
     if (b.dataset.hm === 'lib') { App.libQuery = ''; libraryDialog(); return; }
     if (b.dataset.hm === 'pdf') { pdfDialog(); return; }
+    if (b.dataset.hm === 'pdfview') { pdfViewDialog('home'); return; }
     if (b.dataset.hm === 'sc') { const it = this._items[+b.dataset.i]; if (it) Viewer.openLib(it).then(() => { if (Viewer.on) Viewer.from = 'home'; }); return; }
     if (b.dataset.hm === 'resume') {
       if (App.blank && App.saved) { App.s = App.saved; App.saved = null; leaveBlank(); if (Native()) Native().set_title(App.s.title); buildSubbar(); }
@@ -176,7 +177,7 @@ const Pedal = {
 const VW_LOPT = { noMr: false, lyrAll: false, slyrAll: 0 };
 const VW_FX = { book: 620, slide: 300, none: 0 };
 const Viewer = {
-  on: false, songs: [], pages: [], built: 0, cur: 0, id: null, name: '', live: false, from: '',
+  on: false, songs: [], pages: [], built: 0, cur: 0, id: null, name: '', live: false, from: '', pdf: null,
   sheets: new Map(), view: { z: 1, x: 0, y: 0 }, ptrs: new Map(), gest: null, flip: null, dirty: new Set(), undoS: [], redoS: [], ink: false, fx: 'book', _seq: 0,
 
   init() {
@@ -204,10 +205,82 @@ const Viewer = {
     if (App.blank) { toast(LG('먼저 악보를 만들거나 여세요', 'Create or open a score first', '先に楽譜を作るか開いてください')); return; }
     return this.open(docOut(), { id: App.libId || null, name: docTitle(), live: true });
   },
+  /**
+   * PDF 파일을 그대로 넘겨 보기 (내 악보함에 없어도 · 파일 앱 · 카톡 "다른 앱으로 열기" · 윈도우 "연결 프로그램")
+   *  쪽은 pdf.js 로 그때그때 그려요 (지금 쪽 · 앞뒤 쪽만) · 필기는 안 돼요 (PDF는 고치지 않아요)
+   *  o.from: 'home' · 'lib' · 'edit' (닫으면 돌아갈 곳)
+   */
+  async openPdf(file, o = {}) {
+    if (!file) return;
+    if (!/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') { toast(LG('PDF 파일만 넘겨 볼 수 있어요', 'Only PDF files can be viewed here', 'PDFファイルだけ表示できます'), 3200); return; }
+    if (!window.pdfjsLib) { toast(LG('PDF를 열 수 없어요 (pdf.js)', 'Cannot open PDF (pdf.js)', 'PDFを開けません (pdf.js)'), 3600); return; }
+    const seq = ++this._seq;
+    toast(LG('PDF를 여는 중…', 'Opening the PDF…', 'PDFを開いています…'), 15000);
+    let doc, v1;
+    try {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'js/vendor/pdf.worker.min.js';
+      doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      v1 = (await doc.getPage(1)).getViewport({ scale: 1 });
+    } catch (e) {
+      console.error(e); if (doc) doc.destroy();
+      if (seq === this._seq) toast(LG('PDF를 열 수 없어요. 파일이 손상됐거나 암호가 걸린 PDF일 수 있어요.', 'Cannot open the PDF. It may be damaged or password-protected.', 'PDFを開けません。破損しているかパスワード付きの可能性があります。'), 5000);
+      return;
+    }
+    if (seq !== this._seq) { doc.destroy(); return; }       // 그 사이 다른 걸 열었으면
+    const from = o.from || (Home.on ? 'lib' : 'edit');
+    if (this.on) this.close(true);
+    this._seq = seq;
+    stopPlay(); closeEditors(); closePop();
+    if (App.ink) Ink.toggle(false);
+    const name = (file.name || 'PDF').replace(/\.pdf$/i, ''), so = { title: name };
+    this.pdf = { doc, file };
+    const pages = Array.from({ length: doc.numPages }, (_, i) => ({ k: 0, so, n: i + 1, p: { index: i, pw: v1.width, h: v1.height } }));
+    Object.assign(this, { songs: [so], pages, built: 1, cur: 0, id: null, name, live: false, from, view: { z: 1, x: 0, y: 0 }, undoS: [], redoS: [], ink: false, flip: null, gest: null });
+    this.dirty = new Set(); this.ptrs.clear(); this.sheets.clear();
+    $('#toast').classList.remove('show');
+    this.on = true; document.body.classList.add('vw-on');
+    $('#modalRoot').innerHTML = ''; App.onModalClose = null; this.mark();
+    this.dom(); this.resize();
+    this.awake(true);
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    let seen = false; try { seen = !!localStorage.getItem('bflat.vwTip'); localStorage.setItem('bflat.vwTip', '1'); } catch (e) { }
+    if (!seen) { const t = $('#vwTip'); t.hidden = false; setTimeout(() => { t.classList.add('out'); setTimeout(() => { t.hidden = true; }, 500); }, 2600); }
+  },
+  pdfEnd() { const P = this.pdf; this.pdf = null; if (P) try { P.doc.destroy(); } catch (e) { } },
+  /** PDF 한 쪽 그리기: 다 그린 다음 바꿔 끼워요 (깜빡이지 않게) · px = 그림 가로 픽셀 (휴대폰 메모리를 생각해 1,600만 화소까지) */
+  async pdfDraw(s, px) {
+    const P = this.pdf; if (!P || !this.box) return;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    px = Math.round(px || Math.min(2400, this.box.W * dpr));
+    const at = this.pages[s.i], ar = at.p.h / at.p.pw;
+    px = Math.max(200, Math.min(px, 3600, Math.sqrt(16e6 / ar)));
+    if (s.px && s.px >= px * 0.9) return;
+    s.px = px;
+    try {
+      const page = await P.doc.getPage(at.n);
+      if (this.pdf !== P || !s.el.isConnected) { s.px = 0; return; }
+      const v = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: px / v.width });
+      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      if (this.pdf !== P || !s.el.isConnected || s.px !== px) return;
+      const old = $('canvas', s.inn); if (old) old.replaceWith(cv); else s.inn.appendChild(cv);
+    } catch (e) { console.error('PDF 쪽을 그리지 못했어요', at.n, e); if (s.px === px) s.px = 0; }
+  },
+  /** 확대해서 보면 지금 쪽을 더 또렷하게 다시 그려요 */
+  pdfSharp() {
+    if (!this.pdf) return;
+    clearTimeout(this._ps);
+    this._ps = setTimeout(() => {
+      const s = this.sheets.get(this.cur); if (!s || this.flip) return;
+      this.pdfDraw(s, this.box.W * Math.min(3, window.devicePixelRatio || 1) * Math.max(1, this.view.z));
+    }, 250);
+  },
   async open(doc, o) {
     const seq = ++this._seq;
     stopPlay(); closeEditors(); closePop();
     if (App.ink) Ink.toggle(false);
+    this.pdfEnd();
     const songs = isBookDoc(doc) ? doc.songs : [doc];
     if (!o.live) songs.forEach(fixIds);
     else songs.forEach(so => _bookPages.delete(so));
@@ -239,6 +312,7 @@ const Viewer = {
     const wrote = this.live && this.wrote; this.wrote = false;
     this.on = false; this.ink = false; document.body.classList.remove('vw-on');
     const el = $('#viewer'); el.hidden = true; el.innerHTML = ''; this.sheets.clear(); this.pages = [];
+    this.pdfEnd(); clearTimeout(this._ps);
     $('#modalRoot').innerHTML = '';
     if (wrote && !App.blank) render();       // 고치던 악보에 쓴 필기가 편집 화면에도 바로 보이게
     if (!quiet && this.from === 'lib') libraryDialog(true);
@@ -279,7 +353,7 @@ const Viewer = {
     if (more && !this.ready()) setTimeout(() => this.buildRest(seq), 12); else this.warm();
   },
   rebuild() {
-    if (!this.on) return;
+    if (!this.on || this.pdf) return;
     if (VInk.cur) return void setTimeout(() => this.rebuild(), 300);           // 쓰는 중이면 다 쓴 뒤에
     this.endFlip();
     const at = this.pages[this.cur], k = at ? at.k : 0, n = at ? at.p.index : 0;
@@ -299,7 +373,7 @@ const Viewer = {
         <div class="vw-flap" hidden><div class="vw-flap-in"><i class="vw-curl"></i></div></div>
       </div></div></div>
       <div id="vwTop"><button class="vw-b" data-vw="back" aria-label="${LG('뒤로', 'Back', '戻る')}">←</button><span class="vw-title" data-notr></span>
-        <button class="vw-b vw-pen" data-vw="ink">✎ <span>${LG('필기', 'Write', '書き込み')}</span></button><button class="vw-b" data-vw="menu" aria-label="${LG('더 보기', 'More', 'その他')}">⋯</button></div>
+        ${this.pdf ? '' : `<button class="vw-b vw-pen" data-vw="ink">✎ <span>${LG('필기', 'Write', '書き込み')}</span></button>`}<button class="vw-b" data-vw="menu" aria-label="${LG('더 보기', 'More', 'その他')}">⋯</button></div>
       <div id="vwNum" data-notr><button data-vw="prev" aria-label="${LG('이전 쪽', 'Previous page', '前のページ')}">◀</button><span></span><button data-vw="next" aria-label="${LG('다음 쪽', 'Next page', '次のページ')}">▶</button></div>
       <div id="vwTip" hidden><div><b>◀</b>${LG('왼쪽 터치<br>이전 쪽', 'Tap left<br>Previous', '左をタップ<br>前のページ')}</div><div><b>▶</b>${LG('오른쪽 터치<br>다음 쪽', 'Tap right<br>Next', '右をタップ<br>次のページ')}</div></div>
       <div id="vwInk" hidden></div>`;
@@ -331,7 +405,7 @@ const Viewer = {
     const free = sh - H, y = free >= TOP ? Math.max(TOP, free / 2) : free / 2;
     this.box = { W, H, x: Math.round((sw - W) / 2), y: Math.round(Math.min(y, free)), D: Math.ceil(Math.hypot(W, H) * 2), sw, sh };
     const bk = $('.vw-book'); bk.style.cssText = `left:${this.box.x}px;top:${this.box.y}px;width:${W}px;height:${H}px;--vw:${W}px;--vh:${H}px`;
-    this.sheets.forEach(s => this.rest(s));
+    this.sheets.forEach(s => { this.rest(s); if (this.pdf) this.pdfDraw(s); });     // PDF: 화면이 커졌으면 더 또렷하게
     this.settle(); this.applyView();
     if (this.ink) VInk.placeBox();
   },
@@ -339,6 +413,13 @@ const Viewer = {
     let s = this.sheets.get(i); if (s) return s;
     const { so, lay, p, k } = this.pages[i], pw = p.pw || L.PW, el = document.createElement('div');
     el.className = 'vw-sheet';
+    if (this.pdf) {
+      el.innerHTML = '<div class="vw-half"><div class="vw-page vw-pdfpg"></div></div>';
+      s = { i, k, el, half: el.firstChild, inn: el.firstChild.firstChild, px: 0 };
+      this.rest(s); this.sheets.set(i, s); $('.vw-book').insertBefore(el, $('.vw-clip'));
+      this.pdfDraw(s);
+      return s;
+    }
     el.innerHTML = `<div class="vw-half"><div class="vw-page"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(pw)} ${f1(p.h)}" width="100%" height="100%">${p.parts.join('')}${Ink.svg(so, lay, p.index, 'v' + k)}</svg></div></div>`;
     s = { i, k, el, half: el.firstChild, inn: el.firstChild.firstChild };
     this.rest(s); this.sheets.set(i, s); $('.vw-book').insertBefore(el, $('.vw-clip'));
@@ -508,6 +589,7 @@ const Viewer = {
     $('.vw-zoom').style.transform = v.z === 1 ? '' : `translate(${v.x}px,${v.y}px) scale(${v.z})`;
     $('#viewer').classList.toggle('zoomed', v.z > 1);
     const l = $('#vwZ'); if (l) l.textContent = Math.round(v.z * 100) + '%';
+    if (this.pdf && v.z > 1) this.pdfSharp();
   },
   zoomAt(z, cx, cy) {
     const r = $('#vwStage').getBoundingClientRect(), v = this.view; z = this.clampZ(z);
@@ -549,7 +631,8 @@ const Viewer = {
       <div class="vm-row"><span>${LG('넘김', 'Turn', 'めくり')}</span><div class="vm-seg">${fx.map(([k, t]) => `<button data-fx="${k}" class="${this.fx === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
       <div class="vm-row"><span>${LG('확대', 'Zoom', '拡大')}</span><div class="vm-seg"><button data-z="-">−</button><button data-z="1" id="vwZ">${Math.round(this.view.z * 100)}%</button><button data-z="+">＋</button></div></div>
       <button class="vm-item" data-vm="pedal">${LG('블루투스 페달 연결 · 시험', 'Bluetooth pedal', 'Bluetoothペダル')}</button>
-      <button class="vm-item" data-vm="edit">${LG('이 악보 고치기 (편집 화면)', 'Edit this score', 'この楽譜を編集')}</button>`;
+      ${this.pdf ? `<button class="vm-item" data-vm="pdfsrc">${LG('원본 창에서 열기 (계이름 넣기 · 자동 인식)', 'Open beside the editor (solfège · recognition)', '原本ウィンドウで開く (階名 · 自動認識)')}</button>`
+        : `<button class="vm-item" data-vm="edit">${LG('이 악보 고치기 (편집 화면)', 'Edit this score', 'この楽譜を編集')}</button>`}`;
     $('#viewer').appendChild(m);
     $('#vwGo', m).addEventListener('input', e => { const i = +e.target.value - 1; this.endFlip(); if (VInk.cur) VInk.finish(); this.cur = i; this.settle(); });
     m.addEventListener('click', e => {
@@ -559,6 +642,7 @@ const Viewer = {
       if (b.dataset.z) return b.dataset.z === '1' ? this.zoomReset() : this.zoomAt(this.view.z * (b.dataset.z === '+' ? 1.25 : 0.8));
       if (b.dataset.vm === 'pedal') { this.closeMenu(); return Pedal.dialog(); }
       if (b.dataset.vm === 'edit') return this.edit();
+      if (b.dataset.vm === 'pdfsrc') { const f = this.pdf && this.pdf.file; this.close(true); if (f) showPdf(f); }
     });
   },
   async edit() {
@@ -577,6 +661,7 @@ const Viewer = {
 
   /* ---------- 필기 ---------- */
   setInk(on) {
+    if (this.pdf) return;                    // PDF 넘겨 보기에는 필기가 없어요
     if (VInk.cur) VInk.finish();
     this.ink = !!on; this.closeMenu();
     if (on && !Ink.cfg.show) { Ink.cfg.show = true; Ink.save(); VInk.paint(); }
@@ -620,6 +705,53 @@ const Viewer = {
     };
     return this._saving = (this._saving || Promise.resolve()).then(job);
   }
+};
+
+/* ---------- PDF 파일 골라서 넘겨 보기 ---------- */
+async function pdfViewDialog(from) {
+  const api = Native();
+  if (api) { const res = await api.open_file('pdfout'); if (res) Viewer.openPdf(b64ToFile(res), { from }); return; }
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.pdf,application/pdf';
+  inp.addEventListener('change', async () => { const f = inp.files[0]; if (f) Viewer.openPdf(await withProperName(f), { from }); });
+  inp.click();
+}
+
+/* ---------- 밖에서 연 파일: 윈도우 "연결 프로그램" · 휴대폰 파일 앱 · 카톡 "다른 앱으로 열기"/공유 ----------
+ * PDF = 바로 넘겨 보기 · 악보 파일(.bflat · MusicXML …) = 편집 화면
+ * 로그인 화면이 끝나기 전에 오면 기다렸다가 열어요 */
+const OpenQ = { ready: false, q: [] };
+async function openExternal(file, path) {
+  if (!OpenQ.ready) { OpenQ.q.push([file, path]); return; }
+  try { file = await withProperName(file); } catch (e) { }
+  if (/\.pdf$/i.test(file.name || '')) {
+    if (!Viewer.on && App.blank && !Home.on && !App.pdfOnly) Home.show();
+    return Viewer.openPdf(file, { from: Viewer.on ? Viewer.from : Home.on ? 'home' : 'edit' });
+  }
+  if (Viewer.on) Viewer.close(true);
+  return openFile(file, path);
+}
+/** PC 프로그램: 켤 때 받은 파일 · 이미 켜져 있을 때 또 연 파일 (main.py take_open) */
+async function pullNativeOpen() {
+  const api = Native(); if (!OpenQ.ready || !api || !api.take_open) return;
+  let r = null; try { r = await api.take_open(); } catch (e) { console.error(e); }
+  if (!r) return;
+  if (r.error) { toast(LG('파일을 열 수 없어요: ', 'Cannot open the file: ', 'ファイルを開けません: ') + (r.name || '') + ' (' + r.error + ')', 5000); return; }
+  await openExternal(b64ToFile(r), r.path);
+  pullNativeOpen();
+}
+function openReady() {
+  OpenQ.ready = true;
+  OpenQ.q.splice(0).forEach(([f, p]) => openExternal(f, p));
+  pullNativeOpen();
+}
+window.__bflatOpenPending = () => pullNativeOpen();
+/** 안드로이드 앱: 받은 파일을 앱 안 주소로 넘겨 줘요 (https://bflat.app/__open/…) */
+window.__bflatOpenUrl = async (url, name) => {
+  try {
+    const b = await (await fetch(url, { cache: 'no-store' })).blob();
+    if (!b.size) throw new Error('empty');
+    openExternal(new File([b], name || 'score.pdf', { type: b.type || '' }));
+  } catch (e) { console.error(e); toast(LG('받은 파일을 열 수 없어요', 'Cannot open the received file', '受け取ったファイルを開けません'), 4000); }
 };
 
 /* ---------- 필기 (ink.js 의 펜·획·지우개를 그대로 쓰고, 쓰는 곳과 막대만 바꿔요) ---------- */
