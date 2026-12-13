@@ -1,6 +1,6 @@
 {
  "version": "df06dc09ef4e",
- "built": "2026-12-14 02:01",
+ "built": "2026-12-14 02:02",
  "files": {
   "assets/apple-touch-icon.png": {
    "sha256": "e9aca0c2fe30a5f6300661decbd1d578c00c7c0cead84b40374e696224d6712f",
@@ -128,10 +128,10 @@
   }
  },
  "apk": {
-  "versionCode": 6,
-  "versionName": "1.5",
+  "versionCode": 7,
+  "versionName": "1.6",
   "path": "BFlatStudio.apk",
-  "sha256": "e42747d89434afc3134b72ec5c7863f8ec9afcdb58e3de4482386d39f9ca8598",
-  "size": 6191965
+  "sha256": "f9a042c961868b8f9aff6862ffe581e21b2c7fbbcd349cdfcdb3e9dca502cabc",
+  "size": 6200157
  }
 }
