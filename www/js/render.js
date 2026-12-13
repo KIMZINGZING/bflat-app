@@ -1533,7 +1533,28 @@ function svgClef(clef, x, staffTop) {
       `<circle cx="56" cy="46" r="5"/><circle cx="85" cy="41" r="2.6"/><circle cx="85" cy="51" r="2.6"/></g>`;
   }
   // 높은음자리표: 소용돌이가 아래에서 둘째 줄(G)
-  return `<g transform="translate(${f1(x - 13 * s)},${f1(staffTop - 36 * s)}) scale(${s})"><text x="13" y="79" font-family="${MUSIC_FONT}" font-size="64" fill="#111">𝄞</text></g>`;
+  // 기기마다 𝄞 글꼴이 달라(PC Segoe · 폰 Noto 등) 크기가 들쭉날쭉해요 → 실제 잉크 크기를 재서
+  // 오선 높이(40) × 1.75 로 고정하고, 소용돌이가 G선(y66)에 오도록 맞춰요
+  const k = trebleInk(), sc = TREBLE_H / (k.a + k.d);
+  const top = 66 - TREBLE_G * TREBLE_H, cx = 31;             // 잉크 위끝 · 가로 가운데 (로고 좌표)
+  const tx = cx - (k.l + k.r) * sc / 2 + k.l * sc;           // actualBoundingBoxLeft: x 왼쪽으로 나간 만큼(+)
+  return `<g transform="translate(${f1(x - 13 * s)},${f1(staffTop - 36 * s)}) scale(${s})"><text class="clefG" x="${f1(tx)}" y="${f1(top + k.a * sc)}" font-family="${MUSIC_FONT}" font-size="${f1(64 * sc)}" fill="#111">𝄞</text></g>`;
+}
+const TREBLE_H = 40 * 1.75;          // 높은음자리표 잉크 높이 = 오선 높이 × 1.75
+const TREBLE_G = 39 / 67;            // 잉크 위끝 → G선 비율 (Segoe UI Symbol 기준 소용돌이 위치)
+let _trebleInk = null;
+/** 𝄞 의 실제 잉크 크기 (font-size 64 기준) — 캔버스로 한 번 재서 기억해요. 못 재면 Segoe 값 */
+function trebleInk() {
+  if (_trebleInk) return _trebleInk;
+  let k = { a: 52, d: 15, l: -2, r: 34 };
+  try {
+    const c = document.createElement('canvas').getContext('2d');
+    c.font = '64px ' + MUSIC_FONT;
+    const m = c.measureText('𝄞');
+    const a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
+    if (a + d > 20 && isFinite(a + d)) k = { a, d, l: m.actualBoundingBoxLeft || 0, r: m.actualBoundingBoxRight || 0 };
+  } catch (e) { }
+  return (_trebleInk = k);
 }
 function svgKey(key, clef, x, staffTop, col) {
   let o = '';
