@@ -4867,6 +4867,7 @@ async function libraryDialog(fromSync) {
   ${typeof Cloud !== 'undefined' ? `<div class="lib-cloud small muted">${Cloud.statusHtml()}</div>` : ''}
   <div class="lc-wrap"><div class="lc-idx" id="lIdx"></div><div class="lc-list" id="lList"></div></div>
   <div class="lc-foot"><div class="lib-bar"><i style="width:${pct.toFixed(1)}%"></i></div><span class="muted small" data-notr>${fmtSize(data.used)} / ${fmtSize(data.limit)}</span><span class="grow"></span>
+    <button class="btn" id="lPdf" title="${LG('내 악보함에 없는 PDF 파일도 골라서 넘기면서 봐요', 'Pick any PDF file and turn its pages', 'マイ楽譜にないPDFファイルも選んでめくって見る')}">📄 ${LG('PDF 파일 열기', 'Open PDF file', 'PDFファイルを開く')}</button>
     <button class="btn" id="lMerge" title="${LG('여러 악보를 이어 붙여 하나로 · 순서 바꾸기', 'Join several scores into one · reorder', '複数の楽譜をつなげる')}">${LG('악보 합치기', 'Merge', '結合')}</button>
     <button class="btn" id="lTrash">🗑 ${LG('휴지통', 'Trash', 'ゴミ箱')}${trashN ? ` (${trashN})` : ''}</button>
     <button class="btn primary" data-close>${LG('닫기', 'Close', '閉じる')}</button></div>`, md => {
@@ -4900,6 +4901,7 @@ async function libraryDialog(fromSync) {
     if (s2) s2.addEventListener('click', async () => { await libSave(true); libraryDialog(); });
     $('#lTrash', md).addEventListener('click', () => trashDialog());
     $('#lMerge', md).addEventListener('click', () => mergeDialog());
+    $('#lPdf', md).addEventListener('click', () => pdfViewDialog('lib'));     // 닫으면 다시 내 악보함으로
     const open = async it => {
       try {
         const s = docIn(await Lib.load(it.id));
@@ -7832,6 +7834,7 @@ function onAction(act, btn, e) {
     case 'solfa': return solfaDialog();
     case 'pdfClose': return closePdf();
     case 'pdfHide': return hidePdf();
+    case 'pdfFlip': if (!Pdf.file) return; return Viewer.openPdf(/\.pdf$/i.test(Pdf.file.name || '') ? Pdf.file : new File([Pdf.file], (Pdf.srcName || 'PDF') + '.pdf', { type: 'application/pdf' }), { from: 'edit' });
     case 'merge': return mergeDialog();
     case 'pdfShow': if (!Pdf.file) return toast(LG('열어 둔 원본(PDF·사진)이 없어요 · 도구 → 악보 인식으로 열어요', 'No original (PDF/photo) is open · use Tools → Score recognition', '開いている原本がありません · ツール → 楽譜認識で開いてください')); return showPdfPanel();
     case 'pdfOmr': return pdfRecognize();
@@ -8046,7 +8049,7 @@ function init() {
     const f = e.target.files[0]; e.target.value = '';
     if (f) placeMidiFromFile(f);
   });
-  window.addEventListener('pywebviewready', () => { document.body.classList.add('desktop'); applyTheme(); if (S().title) Native().set_title(S().title); });
+  window.addEventListener('pywebviewready', () => { document.body.classList.add('desktop'); applyTheme(); if (S().title) Native().set_title(S().title); pullNativeOpen(); });
   // 파일 끌어 놓기
   $('#scroller').addEventListener('dragover', e => { e.preventDefault(); const p = pagePoint(e); const h = p ? hit(p) : null; showDropHint(h && h.g ? h : null); });
   $('#scroller').addEventListener('dragleave', () => hideOverlays());
@@ -8067,7 +8070,8 @@ function init() {
   render();
   // 첫 화면: (처음이면 회원 가입·로그인 → ) 처음 화면 [악보 만들기 | 악보함] → 악보 만들기 = 백지 + 새 악보 창 (지난 작업은 "이전 작업 이어서"로)
   Viewer.init();
-  if (typeof Auth !== 'undefined') Auth.gate(() => Home.show()); else Home.show();
+  // 밖에서 연 파일(윈도우 연결 프로그램 · 휴대폰 파일 앱 · 공유)은 처음 화면이 뜬 다음에 열어요
+  if (typeof Auth !== 'undefined') Auth.gate(() => { Home.show(); openReady(); }); else { Home.show(); openReady(); }
   if (typeof Cloud !== 'undefined') Cloud.start();      // 내 악보함 계정 연동 (로그인돼 있을 때만)
   // 글꼴이 늦게 로드되면 다시 그리기
   if (document.fonts) document.fonts.ready.then(() => render());
