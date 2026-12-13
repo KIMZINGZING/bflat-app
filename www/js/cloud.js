@@ -178,6 +178,7 @@ const Cloud = {
   changed(st, openNames) {
     const box = document.querySelector('.lib-modal');
     if (box && typeof libraryDialog === 'function') libraryDialog(true);
+    if (typeof Home !== 'undefined' && Home.on) Home.shelf();
     const parts = [];
     if (st.down) parts.push(LG(`${st.down}개 받음`, `${st.down} received`, `${st.down}件受信`));
     if (st.del) parts.push(LG(`${st.del}개 지움`, `${st.del} deleted`, `${st.del}件削除`));
