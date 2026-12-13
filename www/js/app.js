@@ -3822,6 +3822,7 @@ function closeModal() {
   const wasType = App.blank && !!root.querySelector('.type-modal');
   root.innerHTML = '';
   Viewer.mark();
+  if (Home.on) Home.shelf();               // 내 악보함에서 지우거나 이름을 바꿨으면 처음 화면에도
   if (App.onModalClose) { const f = App.onModalClose; App.onModalClose = null; f(); }
   // 백지에서 사용법 등을 닫으면 다시 새 악보 창으로 · 새 악보 창 자체를 닫으면(뒤로 가기) 처음 화면으로
   setTimeout(() => { if (App.blank && !App.pdfOnly && !Home.on && !Viewer.on && !$('#modalRoot').innerHTML) { if (wasType) Home.show(); else scoreTypeDialog(true); } }, 0);
@@ -4392,6 +4393,7 @@ function applyTheme(st) {
   const [r, g, b] = PAPER_RGB[paper];
   document.documentElement.style.setProperty('--paper', `rgba(${r},${g},${b},${a})`);
   document.body.classList.toggle('paper-dark', paper === 'dark');
+  document.body.dataset.paper = paper;      // 처음 화면 색 (화면 모드 × 악보 종이)
   // 창 투명도: 바탕화면 프로그램(파이썬 창)에서만
   const api = Native();
   if (api && api.set_opacity) api.set_opacity(Math.max(0.5, Math.min(1, +st.winAlpha || 1)));
@@ -5298,6 +5300,7 @@ function lowResText() {
     `⚠ 画像が小さすぎます (幅${w}px · 五線の間隔 約${sp}px)。このまま自動認識すると音符・拍・歌詞を多く間違えます。楽譜が画面いっぱいになるよう撮り直した写真(五線間隔9px以上)か元のPDFを使うとずっと良くなります。`);
 }
 function showPdf(file, quiet) {
+  if (Home.on) Home.hide();               // 처음 화면의 "사진 · PDF"로 연 원본
   if (Pdf.url) URL.revokeObjectURL(Pdf.url);
   Pdf.space = null; Pdf.srcW = 0; Pdf.photo = null; Pdf.omrFile = null;
   updatePhotoBtns();
