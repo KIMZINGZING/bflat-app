@@ -232,6 +232,8 @@ const I18N_DICT = {
   '놓은 마디·박부터 악보로 (16분음표 단위, 맨 위 음)': ['Into the score from that measure/beat (16th-note grid, top note)', 'ドロップした小節・拍から楽譜に (16分音符単位、最上音)'],
   '늘임표': ['Fermata', 'フェルマータ'],
   '다른 PDF': ['Other PDF', '別のPDF'],
+  '넘겨 보기': ['Page view', 'めくって見る'],
+  '화면 가득 한 쪽씩 넘기면서 보기 (페달 · 좌우 터치)': ['Full-screen, one page at a time (pedal · tap left/right)', '全画面で1ページずつめくる (ペダル · 左右タップ)'],
   '다른 PDF 열기': ['Open another PDF', '別のPDFを開く'],
   '다른 자리로 옮기기 (음표·코드·가사 그대로)': ['Move elsewhere (notes, chords, lyrics kept)', '別の位置へ移動 (音符・コード・歌詞そのまま)'],
   '다시 (Ctrl+Y)': ['Redo (Ctrl+Y)', 'やり直し (Ctrl+Y)'],
