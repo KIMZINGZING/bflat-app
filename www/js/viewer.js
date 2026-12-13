@@ -24,36 +24,79 @@ const Home = {
   hide() { if (!this.on) return; this.on = false; document.body.classList.remove('home-on'); $('#home').hidden = true; },
   /** 고치던 악보가 있으면 (지금 열려 있거나 · 지난번 자동 저장) */
   resumable() { return App.blank ? App.saved : App.s; },
+  /* 왼쪽(폰은 위) 악보 만들기: 새 종이 두 장 + 연필 · 사진 · PDF · 이어서 쓰기 / 오른쪽(폰은 아래) 악보함: 최근 악보 */
   draw() {
     const el = $('#home'), r = this.resumable(), rt = r ? (App.blank ? r.title : docTitle()) || LG('제목 없음', 'Untitled', '無題') : '';
-    el.innerHTML = `<button class="hm-set" data-act="settings" aria-label="${LG('설정', 'Settings', '設定')}">⚙</button>
-      <div class="hm-in">
-        <div class="hm-brand"><img src="assets/logo.svg" alt=""><b>BFlat Studio</b></div>
-        <div class="hm-cards">
-          <button class="hm-card hm-make" data-hm="make">${this.artMake()}<b>${LG('악보 만들기', 'Make a score', '楽譜を作る')}</b><span>${LG('새 악보를 쓰거나 고쳐요', 'Write or edit a score', '新しい楽譜を書く・直す')}</span></button>
-          <button class="hm-card hm-lib" data-hm="lib">${this.artLib()}<b>${LG('악보함', 'My scores', '楽譜箱')}</b><span>${LG('저장한 악보를 넘겨 보며 연주해요', 'Open a saved score and turn the pages', '保存した楽譜をめくって演奏')}</span></button>
+    const row = (k, ic, t, s, off) => `<button class="hm-row" data-hm="${k}"${off ? ' disabled' : ''}>${ic}<span class="tx"><b>${t}</b><i data-notr>${s}</i></span><span class="go" aria-hidden="true">›</span></button>`;
+    el.innerHTML = `<div class="hm2">
+      <div class="hm-top"><span class="hm-name" data-notr>BFlat Studio</span><button class="hm-set" data-act="settings" aria-label="${LG('설정', 'Settings', '設定')}">⚙</button></div>
+      <div class="hm-make">
+        <button class="hm-h hm-mk-t" data-hm="make">${LG('악보 만들기', 'Make a score', '楽譜を作る')}</button>
+        <button class="hm-art" data-hm="make" aria-label="${LG('새 악보 만들기', 'New score', '新しい楽譜')}">${this.artMake()}</button>
+        <div class="hm-list">
+          ${row('pdf', this.icCam(), LG('사진 · PDF', 'Photo · PDF', '写真 · PDF'), LG('있는 악보를 옮기기', 'Bring in a printed score', '手持ちの楽譜を取り込む'))}
+          ${row('resume', this.icDoc(), LG('이어서 쓰기', 'Continue', '続きを書く'), r ? esc(rt) : LG('고치던 악보가 없어요', 'Nothing to continue', '編集中の楽譜はありません'), !r)}
         </div>
-        ${r ? `<button class="hm-resume" data-hm="resume">↩ ${LG('고치던 악보 이어서', 'Continue editing', '編集の続き')} <i data-notr>${esc(rt)}</i></button>` : ''}
-      </div>`;
+      </div>
+      <div class="hm-shelf">
+        <div class="hm-sh"><span class="hm-h">${LG('악보함', 'My scores', '楽譜箱')}</span><button class="hm-all" data-hm="lib">${LG('모두 보기', 'See all', 'すべて見る')} ›</button></div>
+        <div class="hm-grid" id="hmGrid"></div>
+      </div></div>`;
+    this.shelf();
   },
+  /** 새 종이 두 장 (오선) + 선으로 그린 연필 · 색은 악보 종이 설정을 따라요 */
   artMake() {
-    const ln = [0, 1, 2, 3, 4].map(i => `<line x1="14" x2="146" y1="${34 + i * 9}" y2="${34 + i * 9}"/>`).join('');
-    return `<svg viewBox="0 0 160 104" aria-hidden="true"><g stroke="#b9ab8c" stroke-width="1.3">${ln}</g>
-      <text x="16" y="69" font-size="46" font-family="${MUSIC_FONT}" fill="#33302a">𝄞</text>
-      <g fill="#33302a"><ellipse cx="62" cy="61" rx="6" ry="4.5" transform="rotate(-20 62 61)"/><rect x="66.4" y="32" width="1.7" height="29"/><ellipse cx="86" cy="52" rx="6" ry="4.5" transform="rotate(-20 86 52)"/><rect x="90.4" y="23" width="1.7" height="29"/></g>
-      <g transform="translate(106 66) rotate(38)"><rect x="-5.5" y="-58" width="11" height="44" fill="#2f6fed"/><rect x="-5.5" y="-66" width="11" height="9" rx="2.5" fill="#f2a5a5"/><rect x="-5.5" y="-58" width="11" height="4" fill="#c9ced8"/><rect x="-1.8" y="-54" width="3.6" height="40" fill="#fff" opacity=".25"/><polygon points="-5.5,-14 5.5,-14 0,2" fill="#f0d6ae"/><polygon points="-1.9,-3.6 1.9,-3.6 0,2" fill="#33302a"/></g></svg>`;
+    const st = Array.from({ length: 10 }, (_, i) => [0, 1, 2, 3, 4].map(j => `<line x1="17" x2="199" y1="${26 + i * 28 + j * 3.4}" y2="${26 + i * 28 + j * 3.4}"/>`).join('')).join('');
+    const page = c => `<div class="hm-sheet ${c}"><svg viewBox="0 0 216 305" preserveAspectRatio="none" aria-hidden="true"><g stroke="var(--pl)" stroke-width=".9">${st}</g></svg></div>`;
+    const pen = `<svg class="hm-pen" viewBox="0 0 270 335" aria-hidden="true"><g transform="translate(192 312) rotate(40) scale(.9)"><path d="M-7.5 -22 V-108 Q-7.5 -112 -4 -112 H4 Q7.5 -112 7.5 -108 V-22 L0 1Z" fill="var(--paper, #fff)"/><path d="M-7.5 -22 V-108 Q-7.5 -112 -4 -112 H4 Q7.5 -112 7.5 -108 V-22 L0 1 Z M-7.5 -22 H7.5 M-7.5 -99 H7.5 M0 -30 V-91" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M-3 -8.5 L0 1 L3 -8.5Z" fill="var(--blue)" stroke="var(--blue)" stroke-width="1.5" stroke-linejoin="round"/></g></svg>`;
+    return page('s1') + page('s2') + pen;
   },
-  artLib() {
-    const st = (x, y, w) => [0, 1, 2, 3, 4].map(i => `<line x1="${x}" x2="${x + w}" y1="${y + i * 3}" y2="${y + i * 3}"/>`).join('');
-    return `<svg viewBox="0 0 160 104" aria-hidden="true"><path d="M80 22 C64 12 38 11 16 17 V88 C38 82 64 83 80 93 C96 83 122 82 144 88 V17 C122 11 96 12 80 22Z" fill="#fffdf6" stroke="#8a6d45" stroke-width="2.4" stroke-linejoin="round"/>
-      <path d="M80 22 V93" stroke="#8a6d45" stroke-width="2"/><g stroke="#b9ab8c" stroke-width="1">${st(25, 28, 45)}${st(25, 48, 45)}${st(25, 68, 45)}${st(90, 28, 45)}${st(90, 48, 45)}</g>
-      <g fill="#33302a"><ellipse cx="35" cy="37" rx="2.8" ry="2.1"/><ellipse cx="48" cy="34" rx="2.8" ry="2.1"/><ellipse cx="61" cy="31" rx="2.8" ry="2.1"/><ellipse cx="38" cy="54" rx="2.8" ry="2.1"/><ellipse cx="55" cy="57" rx="2.8" ry="2.1"/><ellipse cx="100" cy="34" rx="2.8" ry="2.1"/><ellipse cx="114" cy="37" rx="2.8" ry="2.1"/><ellipse cx="126" cy="31" rx="2.8" ry="2.1"/></g>
-      <path d="M144 88 C134 76 122 70 106 71 C112 78 114 84 112 86 C124 83 135 84 144 88Z" fill="#efe3c4" stroke="#8a6d45" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+  icCam() { return '<svg viewBox="0 0 98 98" aria-hidden="true"><path d="M8 30 C20 28 24 29 30 29 L36 18 C46 17 54 18 62 18 L68 29 C78 28 84 29 91 30 C92 48 91 62 91 76 C60 78 34 77 8 76 C7 60 8 46 8 30Z"/><circle cx="49" cy="51" r="16"/><path d="M42 57 V45 L57 42 V54 M42 57 a3.5 3 0 1 1 -1 -2 M57 54 a3.5 3 0 1 1 -1 -2"/></svg>'; },
+  icDoc() { return '<svg viewBox="0 0 98 98" aria-hidden="true"><path d="M16 8 C36 6 56 8 70 7 L86 24 C86 46 85 70 86 92 C60 94 36 91 15 92 C16 64 14 36 16 8Z M70 7 C70 14 69 20 70 25 L86 24"/><path stroke-width="1.2" d="M26 38H74M26 44H74M26 50H74M26 56H74M26 62H74"/><g transform="translate(38 57) scale(.6)"><path d="M-7 1 C-8 -6 5 -9 7 -2 C8 5 -5 8 -7 1Z" fill="currentColor"/><path d="M7 -2 C6.5 -14 7.5 -26 7 -36"/></g><path d="M54 80 H74 M67 73 L75 80 L67 87" stroke="var(--blue)" stroke-width="2.8"/></svg>'; },
+
+  /* ---------- 악보함: 최근에 고친 악보 6개 (폰은 4개) · 첫 쪽을 작게 ---------- */
+  _thumbs: new Map(), _items: [], _shelfSeq: 0,
+  async shelf() {
+    const g = $('#hmGrid'); if (!g) return;
+    const seq = ++this._shelfSeq;
+    let items = [];
+    try { items = ((await Lib.list()).items || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 6); } catch (e) { console.error(e); }
+    if (seq !== this._shelfSeq || !this.on) return;
+    this._items = items;
+    if (!items.length) { g.innerHTML = `<p class="hm-empty">${LG('아직 저장한 악보가 없어요. 악보를 만들고 파일 → 내 악보함에 저장하면 여기에 보여요.', 'No saved scores yet. Make a score and use File → Save to My scores; it will show up here.', 'まだ保存した楽譜がありません。楽譜を作ってファイル → マイ楽譜に保存すると、ここに表示されます。')}</p>`; return; }
+    const blank = '<svg viewBox="0 0 210 273" aria-hidden="true"><g stroke="var(--pl)" stroke-width=".7">' + Array.from({ length: 7 }, (_, i) => [0, 1, 2, 3, 4].map(j => `<line x1="16" x2="194" y1="${40 + i * 32 + j * 3}" y2="${40 + i * 32 + j * 3}"/>`).join('')).join('') + '</g></svg>';
+    g.innerHTML = items.map((it, i) => `<button class="hm-sc" data-hm="sc" data-i="${i}" title="${esc(it.name || '')}"><div class="hm-th">${this._thumbs.get(this.tkey(it)) || blank}</div><b data-notr>${esc(it.name || LG('제목 없음', 'Untitled', '無題'))}</b></button>`).join('');
+    // 첫 쪽 그림은 하나씩 천천히 (화면이 멈추지 않게) · 한 번 그린 건 기억
+    const need = items.map((it, i) => [it, i]).filter(([it]) => !this._thumbs.has(this.tkey(it)));
+    if (!need.length) return;
+    await Viewer.fonts();
+    for (const [it, i] of need) {
+      if (seq !== this._shelfSeq || !this.on) return;
+      await new Promise(r => setTimeout(r, 16));
+      const svg = await this.thumb(it);
+      if (seq !== this._shelfSeq || !this.on) return;
+      const th = g.querySelector(`.hm-sc[data-i="${i}"] .hm-th`); if (th && svg) th.innerHTML = svg;
+    }
+  },
+  tkey(it) { return `${it.id}|${it.updated}|${App.settings.scoreFont}`; },
+  async thumb(it) {
+    const k = this.tkey(it); if (this._thumbs.has(k)) return this._thumbs.get(k);
+    try {
+      const doc = await Lib.load(it.id), so = isBookDoc(doc) ? doc.songs[0] : doc;
+      fixIds(so);
+      const p = bookSongPages(so, VW_LOPT)[0]; if (!p) return '';
+      const pw = p.pw || L.PW, h = Math.min(p.h, pw * 1.3);
+      const svg = `<svg class="sc" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(pw)} ${f1(h)}" aria-hidden="true">${p.parts.join('')}</svg>`;
+      if (this._thumbs.size > 40) this._thumbs.clear();
+      this._thumbs.set(k, svg); return svg;
+    } catch (e) { console.error('악보 그림을 만들지 못했어요', it.name, e); return ''; }
   },
   click(e) {
-    const b = e.target.closest('[data-hm]'); if (!b) return;
+    const b = e.target.closest('[data-hm]'); if (!b || b.disabled) return;
     if (b.dataset.hm === 'make') { this.hide(); scoreTypeDialog(App.blank); return; }
     if (b.dataset.hm === 'lib') { App.libQuery = ''; libraryDialog(); return; }
+    if (b.dataset.hm === 'pdf') { pdfDialog(); return; }
+    if (b.dataset.hm === 'sc') { const it = this._items[+b.dataset.i]; if (it) Viewer.openLib(it).then(() => { if (Viewer.on) Viewer.from = 'home'; }); return; }
     if (b.dataset.hm === 'resume') {
       if (App.blank && App.saved) { App.s = App.saved; App.saved = null; leaveBlank(); if (Native()) Native().set_title(App.s.title); buildSubbar(); }
       this.hide(); render();
