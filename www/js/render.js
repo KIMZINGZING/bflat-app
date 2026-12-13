@@ -1522,9 +1522,8 @@ function svgClef(clef, x, staffTop) {
   const s = L.SP / 10;
   if (isCClef(clef)) {
     // 가온음자리표: 가운데가 그 줄(가온 다)에 오도록 · 오선 높이만큼
-    const cy = yOf(staffTop, 2 * (cLineOf(clef) - 1));
-    const fs = 4 * L.SP / 0.76;            // 글자 잉크 높이 = 글자 크기의 76%
-    return `<text x="${f1(x - fs * 0.04)}" y="${f1(cy + fs * 0.39)}" font-family="${MUSIC_FONT}" font-size="${f1(fs)}" fill="#111">𝄡</text>`;
+    const cy = yOf(staffTop, 2 * (cLineOf(clef) - 1)), k = L.SP / 250;
+    return `<path class="clefC" transform="translate(${f1(x + 5 * s)},${f1(cy)}) scale(${+k.toFixed(5)},${+(-k).toFixed(5)})" fill="#111" d="${CLEF_C_PATH}"/>`;
   }
   if (clef === 'bass') {
     // 낮은음자리표: 머리와 두 점이 아래에서 넷째 줄(F)
@@ -1533,29 +1532,15 @@ function svgClef(clef, x, staffTop) {
       `<circle cx="56" cy="46" r="5"/><circle cx="85" cy="41" r="2.6"/><circle cx="85" cy="51" r="2.6"/></g>`;
   }
   // 높은음자리표: 소용돌이가 아래에서 둘째 줄(G)
-  // 기기마다 𝄞 글꼴이 달라(PC Segoe · 폰 Noto 등) 크기가 들쭉날쭉해요 → 실제 잉크 크기를 재서
-  // 오선 높이(40) × 1.75 로 고정하고, 소용돌이가 G선(y66)에 오도록 맞춰요
-  const k = trebleInk(), sc = TREBLE_H / (k.a + k.d);
-  const top = 66 - TREBLE_G * TREBLE_H, cx = 31;             // 잉크 위끝 · 가로 가운데 (로고 좌표)
-  const tx = cx - (k.l + k.r) * sc / 2 + k.l * sc;           // actualBoundingBoxLeft: x 왼쪽으로 나간 만큼(+)
-  return `<g transform="translate(${f1(x - 13 * s)},${f1(staffTop - 36 * s)}) scale(${s})"><text class="clefG" x="${f1(tx)}" y="${f1(top + k.a * sc)}" font-family="${MUSIC_FONT}" font-size="${f1(64 * sc)}" fill="#111">𝄞</text></g>`;
+  // 글자(𝄞)로 그리면 기기마다 글꼴이 달라(PC Segoe · 폰 Noto Music 등) 크기가 들쭉날쭉해요
+  // → 모양을 경로로 넣어 어느 기기에서나 같게: 높이 = 오선 높이 × 1.756 (줄 간격 7칸), 원점 = G선
+  const k = L.SP / 250;                                       // 경로 단위: 줄 간격 = 250
+  return `<path class="clefG" transform="translate(${f1(x + 3 * s)},${f1(yOf(staffTop, 2))}) scale(${+k.toFixed(5)},${+(-k).toFixed(5)})" fill="#111" d="${CLEF_G_PATH}"/>`;
 }
-const TREBLE_H = 40 * 1.75;          // 높은음자리표 잉크 높이 = 오선 높이 × 1.75
-const TREBLE_G = 39 / 67;            // 잉크 위끝 → G선 비율 (Segoe UI Symbol 기준 소용돌이 위치)
-let _trebleInk = null;
-/** 𝄞 의 실제 잉크 크기 (font-size 64 기준) — 캔버스로 한 번 재서 기억해요. 못 재면 Segoe 값 */
-function trebleInk() {
-  if (_trebleInk) return _trebleInk;
-  let k = { a: 52, d: 15, l: -2, r: 34 };
-  try {
-    const c = document.createElement('canvas').getContext('2d');
-    c.font = '64px ' + MUSIC_FONT;
-    const m = c.measureText('𝄞');
-    const a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
-    if (a + d > 20 && isFinite(a + d)) k = { a, d, l: m.actualBoundingBoxLeft || 0, r: m.actualBoundingBoxRight || 0 };
-  } catch (e) { }
-  return (_trebleInk = k);
-}
+// 높은음·가온음자리표 모양: Bravura 글꼴 gClef(U+E050) · cClef(U+E05C)
+// Copyright © 2021 Steinberg Media Technologies GmbH — SIL Open Font License 1.1 (https://openfontlicense.org)
+const CLEF_G_PATH = 'M376 415C374 427 376 428 382 434C490 535 572 662 572 815C572 902 548 988 507 1048C492 1070 466 1098 455 1098C441 1098 410 1072 390 1050C316 968 292 843 292 739C292 681 299 616 306 575C308 563 309 561 297 551C153 432 0 289 0 87C0 -87 119 -252 364 -252C387 -252 413 -250 433 -246C444 -244 446 -243 448 -255C460 -322 475 -409 475 -456C475 -604 375 -622 316 -622C262 -622 236 -606 236 -593C236 -586 245 -583 268 -576C299 -567 335 -540 335 -482C335 -427 300 -380 239 -380C172 -380 132 -433 132 -495C132 -560 171 -658 322 -658C389 -658 519 -628 519 -458C519 -401 501 -306 490 -244C488 -232 489 -233 503 -227C604 -187 671 -102 671 11C671 139 577 252 430 252C404 252 404 252 401 270ZM470 943C503 943 530 916 530 861C530 750 435 660 356 591C349 585 345 586 343 599C339 625 337 659 337 691C337 847 409 943 470 943ZM361 262C364 243 364 244 346 238C258 208 201 129 201 44C201 -46 248 -110 316 -133C324 -136 336 -139 343 -139C351 -139 355 -134 355 -128C355 -121 347 -118 340 -115C298 -97 268 -54 268 -8C268 49 307 92 368 109C384 113 386 112 388 101L438 -197C440 -208 439 -208 424 -211C408 -214 388 -216 368 -216C193 -216 80 -119 80 20C80 79 90 158 173 252C233 319 279 356 326 394C336 402 338 401 340 390ZM430 103C428 115 429 118 441 117C522 110 589 42 589 -46C589 -109 551 -160 495 -188C483 -194 481 -194 479 -182Z';
+const CLEF_C_PATH = 'M230 482C230 496 223 503 209 503H208C194 503 187 496 187 482V-482C187 -496 194 -503 208 -503H209C223 -503 230 -496 230 -482V-44C230 -36 235 -37 239 -38C265 -45 307 -71 328 -184C331 -200 337 -209 347 -209C358 -209 363 -199 368 -182C381 -138 404 -89 475 -89C540 -89 558 -153 558 -284C558 -415 535 -474 452 -474C438 -474 367 -468 367 -447C367 -442 383 -436 394 -432C414 -425 434 -405 434 -367C434 -323 405 -298 366 -298C323 -298 289 -327 289 -380C289 -443 344 -506 463 -506C627 -506 699 -391 699 -287C699 -149 623 -53 490 -53C461 -53 442 -58 429 -62C419 -65 409 -67 400 -61C386 -52 364 -20 364 0C364 20 386 52 400 61C409 67 419 65 429 62C442 58 461 53 490 53C623 53 699 149 699 287C699 391 627 506 463 506C344 506 289 443 289 380C289 327 323 298 366 298C405 298 434 323 434 367C434 405 414 425 394 432C383 436 367 442 367 447C367 468 438 474 452 474C535 474 558 415 558 284C558 153 540 89 475 89C404 89 381 138 368 182C363 199 358 209 347 209C337 209 331 200 328 184C307 71 265 45 239 38C235 37 230 36 230 44ZM21 503C7 503 0 496 0 482V-482C0 -496 7 -503 21 -503H107C121 -503 128 -496 128 -482V482C128 496 121 503 107 503Z';
 function svgKey(key, clef, x, staffTop, col) {
   let o = '';
   const n = Math.abs(key);
