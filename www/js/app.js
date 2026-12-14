@@ -4623,7 +4623,16 @@ const Lib = {
     return this._db;
   },
   async idb(mode, fn) { const db = await this.db(); return new Promise((res, rej) => { const tx = db.transaction('items', mode); const st = tx.objectStore('items'); const r = fn(st); tx.oncomplete = () => res(r && 'result' in r ? r.result : undefined); tx.onerror = () => rej(tx.error); }); },
+  /** PC 프로그램은 화면이 뜬 조금 뒤에 연결돼요 → 그 전에 부르면 빈 웹 저장공간을 보게 돼요 (처음 화면 악보함이 비어 보이던 문제) · 한 번만 기다려요 */
+  _ready: null,
+  nativeReady() {
+    if (this.native()) return Promise.resolve();
+    if (!this._ready) this._ready = !(window.pywebview || (location.hostname === '127.0.0.1' && location.port === '5179')) ? Promise.resolve()
+      : new Promise(res => { const t = setTimeout(res, 5000); window.addEventListener('pywebviewready', () => { clearTimeout(t); res(); }, { once: true }); });
+    return this._ready;
+  },
   async list() {
+    await this.nativeReady();
     const api = this.native(); if (api) return await api.lib_list();
     const all = await this.idb('readonly', st => st.getAll());
     const items = (all || []).map(({ data, ...m }) => m).sort((a, b) => b.updated - a.updated);
@@ -4642,6 +4651,7 @@ const Lib = {
   async saveRaw(meta, gz, id) {
     meta = Object.assign({}, meta);
     if (meta.owner === undefined && typeof Cloud !== 'undefined') meta.owner = Cloud.uid() || '';
+    await this.nativeReady();
     const api = this.native(); if (api) return await api.lib_save(meta, bytesToB64(gz), id || null);
     const cur = await this.list();
     const old = id ? cur.items.find(it => it.id === id) : null;
@@ -4655,6 +4665,7 @@ const Lib = {
     const { data, ...m } = it; return m;
   },
   async loadRaw(id) {
+    await this.nativeReady();
     const api = this.native();
     if (api) { const b = await api.lib_load(id); return b ? b64ToBytes(b) : null; }
     const it = await this.idb('readonly', st => st.get(id)); return it ? it.data : null;
@@ -4668,6 +4679,7 @@ const Lib = {
       const meta = (await this.list()).items.find(it => it.id === id);
       if (gz && meta) await Trash.put(meta, gz);
     } catch (e) { console.error('휴지통에 넣지 못했어요', e); }
+    await this.nativeReady();
     const api = this.native();
     if (api) await api.lib_delete(id); else await this.idb('readwrite', st => st.delete(id));
     if (!sync && typeof Cloud !== 'undefined') { Cloud.markDeleted(id); Cloud.soon(); }
@@ -8049,7 +8061,7 @@ function init() {
     const f = e.target.files[0]; e.target.value = '';
     if (f) placeMidiFromFile(f);
   });
-  window.addEventListener('pywebviewready', () => { document.body.classList.add('desktop'); applyTheme(); if (S().title) Native().set_title(S().title); pullNativeOpen(); });
+  window.addEventListener('pywebviewready', () => { document.body.classList.add('desktop'); applyTheme(); if (S().title) Native().set_title(S().title); pullNativeOpen(); if (Home.on) Home.shelf(); });
   // 파일 끌어 놓기
   $('#scroller').addEventListener('dragover', e => { e.preventDefault(); const p = pagePoint(e); const h = p ? hit(p) : null; showDropHint(h && h.g ? h : null); });
   $('#scroller').addEventListener('dragleave', () => hideOverlays());
