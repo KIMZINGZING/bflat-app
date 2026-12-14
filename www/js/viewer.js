@@ -56,6 +56,17 @@ const Home = {
 
   /* ---------- 악보함: 최근에 고친 악보 6개 (폰은 4개) · 첫 쪽을 작게 ---------- */
   _thumbs: new Map(), _items: [], _shelfSeq: 0,
+  /** 넓은 화면 (컴퓨터 전체 화면): 화면 모양은 그대로 두고 통째로 키워요 — 옆이나 아래가 화면 끝에 닿을 때까지 (스크롤은 생기지 않게) */
+  zoom() {
+    const w = $('#home .hm2'); if (!w) return;
+    w.style.zoom = ''; w.style.minHeight = '';
+    if (innerWidth < 1200 || innerHeight <= 560) return;
+    const r = w.getBoundingClientRect(), pb = parseFloat(getComputedStyle(w).paddingBottom) || 0;
+    const h = Math.max(...[...w.children].map(k => k.getBoundingClientRect().bottom)) - r.top + pb;
+    const z = Math.min(innerWidth / r.width, innerHeight / h, 1.8);
+    if (z > 1.02) { w.style.zoom = z.toFixed(3); w.style.minHeight = 'auto'; }
+  },
+  rezoom() { if (!this.on) return; clearTimeout(this._zt); this._zt = setTimeout(() => { if (this.on) this.zoom(); }, 100); },
   async shelf() {
     const g = $('#hmGrid'); if (!g) return;
     const seq = ++this._shelfSeq;
@@ -63,9 +74,10 @@ const Home = {
     try { items = ((await Lib.list()).items || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 6); } catch (e) { console.error(e); }
     if (seq !== this._shelfSeq || !this.on) return;
     this._items = items;
-    if (!items.length) { g.innerHTML = `<p class="hm-empty">${LG('아직 저장한 악보가 없어요. 악보를 만들고 파일 → 내 악보함에 저장하면 여기에 보여요.', 'No saved scores yet. Make a score and use File → Save to My scores; it will show up here.', 'まだ保存した楽譜がありません。楽譜を作ってファイル → マイ楽譜に保存すると、ここに表示されます。')}</p>`; return; }
+    if (!items.length) { g.innerHTML = `<p class="hm-empty">${LG('아직 저장한 악보가 없어요. 악보를 만들고 파일 → 내 악보함에 저장하면 여기에 보여요.', 'No saved scores yet. Make a score and use File → Save to My scores; it will show up here.', 'まだ保存した楽譜がありません。楽譜を作ってファイル → マイ楽譜に保存すると、ここに表示されます。')}</p>`; this.zoom(); return; }
     const blank = '<svg viewBox="0 0 210 273" aria-hidden="true"><g stroke="var(--pl)" stroke-width=".7">' + Array.from({ length: 7 }, (_, i) => [0, 1, 2, 3, 4].map(j => `<line x1="16" x2="194" y1="${40 + i * 32 + j * 3}" y2="${40 + i * 32 + j * 3}"/>`).join('')).join('') + '</g></svg>';
     g.innerHTML = items.map((it, i) => `<button class="hm-sc" data-hm="sc" data-i="${i}" title="${esc(it.name || '')}"><div class="hm-th">${this._thumbs.get(this.tkey(it)) || blank}</div><b data-notr>${esc(it.name || LG('제목 없음', 'Untitled', '無題'))}</b></button>`).join('');
+    this.zoom();
     // 첫 쪽 그림은 하나씩 천천히 (화면이 멈추지 않게) · 한 번 그린 건 기억
     const need = items.map((it, i) => [it, i]).filter(([it]) => !this._thumbs.has(this.tkey(it)));
     if (!need.length) return;
@@ -188,6 +200,7 @@ const Viewer = {
     window.addEventListener('keyup', e => { if (this.on && !$('#modalRoot .modal') && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName || '') && Pedal.dir(e)) e.preventDefault(); }, true);   // Space 를 뗄 때 단추가 눌리지 않게
     let rt = 0; const rs = () => { if (!this.on) return; clearTimeout(rt); rt = setTimeout(() => this.resize(), 60); };
     window.addEventListener('resize', rs); window.addEventListener('orientationchange', () => setTimeout(rs, 200));
+    window.addEventListener('resize', () => Home.rezoom());
     document.addEventListener('visibilitychange', () => { if (!this.on) return; if (document.hidden) this.flush(); else this.awake(true); });
     window.addEventListener('pagehide', () => { if (this.on) this.flush(); });
     // 글꼴이 늦게 오면 글자 폭이 달라져요 → 쪽을 다시 나눠요
