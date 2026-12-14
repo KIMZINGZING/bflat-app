@@ -846,7 +846,7 @@ body.auth-open #touchPad { display: none; }
   background: var(--hb); color: var(--hi); }
 :root[data-theme="light"] #home { --hall: #111; --psh: 0 2px 10px rgba(30,41,59,.14); }
 :root[data-theme="light"] body[data-paper="cream"] #home { --hb: #e8e0cf; --hi: #2f2a22; --hm: #7d7364; --hl: #d9cfba; }
-:root[data-theme="light"] body[data-paper="dark"] #home { --hb: #d5d9e0; }
+:root[data-theme="light"] body[data-paper="dark"] #home { --hb: #d5d9e0; --hl: #bcc3ce; }   /* 밝은 줄 색(#d3d9e3)은 이 바탕과 거의 같아서 선이 안 보여요 */
 body[data-paper="cream"] #home { --pk: #2d2922; --pl: #c9bea2; }
 body[data-paper="dark"] #home { --pk: #eceef2; --pl: #6d727c; --pb: #5a5f69; }
 #home[hidden] { display: none; }
@@ -881,22 +881,36 @@ body[data-paper="dark"] #home { --pk: #eceef2; --pl: #6d727c; --pb: #5a5f69; }
 #home .hm-row b { display: block; font-weight: 400; font-size: 20px; line-height: 1.2; white-space: nowrap; }
 #home .hm-row i { display: block; font-style: normal; font-size: 13px; color: var(--hm); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #home .hm-row .go { flex: none; font-size: 26px; line-height: 1; color: var(--hm); }
-/* 악보함 */
+/* 악보 열기 (시안 A8 · 2-2): 윗줄 = 악보함 · PDF 파일 · 사진 파일 / 아랫줄 = 내가 만든 악보 → PDF로 열었던 악보 → 빈 오선지 (살짝 기울여)
+   칸 안의 크기는 칸 폭(cqi)에 맞춰요 → 시안(칸 폭 164px)과 같은 비율로 어느 화면에서나 · cqi 를 모르는 옛 웹뷰는 앞의 px 값 */
 #home .hm-shelf { grid-area: shelf; min-width: 0; }
 #home .hm-sh { display: flex; align-items: baseline; justify-content: space-between; }
-#home .hm-all { font-size: 19px; color: var(--hall) !important; padding: 6px 0 6px 12px !important; white-space: nowrap; }
-#home .hm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; margin-top: 22px; }
-#home .hm-sc { min-width: 0; transition: transform .16s; }
-#home .hm-sc:hover { transform: translateY(-3px); }
-#home .hm-th { position: relative; aspect-ratio: 1 / 1.3; background: var(--paper, #fff); border-radius: 4px; box-shadow: var(--psh), 0 0 0 1px var(--pb); overflow: hidden; }
+#home .hm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; margin-top: 22px; align-items: start; }
+#home .hm-op, #home .hm-bt { min-width: 0; container-type: inline-size; transition: transform .16s; }
+#home .hm-op:hover, #home .hm-bt:hover { transform: translateY(-3px); }
+#home .hm-op:active, #home .hm-bt:active { transform: scale(.98); }
+#home .hm-op { aspect-ratio: 164 / 262; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center !important; }
+#home .hm-op .ic { display: block; width: 70%; }
+#home .hm-op svg, #home .hm-pf .pi svg { display: block; width: 100%; height: auto; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; --fill: var(--hb); }
+#home .hm-op b { display: block; font-weight: 400; line-height: 1.2; white-space: nowrap; font-size: 21px; font-size: 13.4cqi; margin-top: 12px; margin-top: 7.3cqi; }
+#home .hm-op i { display: block; max-width: 100%; font-style: normal; color: var(--hm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-size: 7.6cqi; margin-top: 3px; margin-top: 1.8cqi; }
+#home .hm-op em { display: block; width: 30%; height: 2px; border-radius: 1px; background: var(--hl); margin-top: 12px; margin-top: 7.3cqi; }
+#home .hm-th { position: relative; aspect-ratio: 1 / 1.414; background: var(--paper, #fff); border-radius: 4px; box-shadow: var(--psh), 0 0 0 1px var(--pb); overflow: hidden; transform: rotate(var(--r, 0deg)); }
 #home .hm-th svg { display: block; width: 100%; height: auto; }
-body.paper-dark #home .hm-th svg.sc { filter: invert(1) hue-rotate(180deg); }
-#home .hm-sc b { display: block; font-weight: 400; font-size: 17px; margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#home .hm-empty { grid-column: 1 / -1; color: var(--hm); font-size: 16px; line-height: 1.6; padding: 30px 4px; word-break: keep-all; }
-/* 세로로 든 태블릿: 악보함은 두 줄 (악보 그림이 너무 작아지지 않게) */
+#home .hm-th img { display: block; width: 100%; mix-blend-mode: multiply; }
+body.paper-dark #home .hm-th svg.sc, body.paper-dark #home .hm-th img { filter: invert(1) hue-rotate(180deg); }
+body.paper-dark #home .hm-th img { mix-blend-mode: screen; }
+/* PDF로 열었던 악보: 접힌 귀퉁이 · 왼쪽 위 PDF 딱지 */
+#home .hm-th .dog { position: absolute; right: 0; top: 0; width: 14.6%; height: auto; aspect-ratio: 1; }
+#home .hm-th .chip { position: absolute; left: 4.3%; top: 3.5%; line-height: 1; border-radius: 4px; background: var(--pk); color: var(--paper, #fff); font-size: 12px; font-size: 7.3cqi; padding: 3px 6px; padding: 1.8cqi 3.7cqi; }
+#home .hm-bt b { display: flex; align-items: center; gap: 4px; gap: 2.4cqi; min-width: 0; font-weight: 400; line-height: 1.2; font-size: 17px; font-size: 10.4cqi; margin-top: 10px; margin-top: 6.1cqi; }
+#home .hm-bt .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#home .hm-pf b { font-size: 16px; font-size: 9.8cqi; }
+#home .hm-pf .pi { flex: none; display: flex; color: var(--hm); width: 19px; width: 11.6cqi; }
+#home .hm-pf .pi svg { stroke-width: 4; }
+#home .hm-bl b { color: var(--hm); }
 @media (min-width: 720px) and (max-width: 979px) {
   #home .hm2 { column-gap: 32px; padding-left: calc(32px + env(safe-area-inset-left)); padding-right: calc(32px + env(safe-area-inset-right)); }
-  #home .hm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* 키가 낮은 화면 (가로로 든 폰): 새 종이를 작게 해서 사진 · PDF 줄까지 한눈에 */
 @media (min-width: 720px) and (max-height: 560px) {
@@ -926,10 +940,15 @@ body.paper-dark #home .hm-th svg.sc { filter: invert(1) hue-rotate(180deg); }
   #home .hm-row .go { font-size: 21px; }
   #home .hm-shelf { margin-top: 30px; }
   #home .hm-h { font-size: 29px; }
-  #home .hm-all { font-size: 16px; }
+  /* 폰: 2 × 2 = 악보함 · PDF 파일 / 사진 파일 · 아랫줄 첫 장 (세 칸은 키를 줄여서 한 화면에) */
   #home .hm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; margin-top: 18px; }
-  #home .hm-sc:nth-child(n+5) { display: none; }
-  #home .hm-sc b { font-size: 15px; margin-top: 9px; }
+  #home .hm-op { aspect-ratio: 133 / 176; }
+  #home .hm-op b { font-size: 17px; font-size: 12.8cqi; margin-top: 8px; margin-top: 6cqi; }
+  #home .hm-op i { font-size: 10.5px; font-size: 7.9cqi; }
+  #home .hm-op em { margin-top: 8px; margin-top: 6cqi; }
+  #home .hm-bt ~ .hm-bt { display: none; }
+  #home .hm-bt b { font-size: 15px; font-size: 11.3cqi; }
+  #home .hm-pf b { font-size: 14px; font-size: 10.5cqi; }
 }
 
 /* ===== 악보 넘겨 보기 ===== */
