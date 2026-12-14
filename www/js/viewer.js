@@ -24,7 +24,9 @@ const Home = {
   hide() { if (!this.on) return; this.on = false; document.body.classList.remove('home-on'); $('#home').hidden = true; },
   /** 고치던 악보가 있으면 (지금 열려 있거나 · 지난번 자동 저장) */
   resumable() { return App.blank ? App.saved : App.s; },
-  /* 왼쪽(폰은 위) 악보 만들기: 새 종이 두 장 + 연필 · 사진 · PDF · 이어서 쓰기 / 오른쪽(폰은 아래) 악보함: 최근 악보 */
+  /* 왼쪽(폰은 위) 악보 만들기: 새 종이 두 장 + 연필 · 사진 · PDF · 이어서 쓰기
+     오른쪽(폰은 아래) 악보 열기 (시안 A8 · 2-2): 윗줄 = 악보함 · PDF 파일 · 사진 파일 (칸 없이 큰 그림 · 이름 · 짧은 줄)
+       아랫줄 = 내가 만든 악보 → 없으면 PDF로 열었던 악보 → 그래도 없으면 빈 오선지 (살짝 기울여 놓기 · 폰은 1장) */
   draw() {
     const el = $('#home'), r = this.resumable(), rt = r ? (App.blank ? r.title : docTitle()) || LG('제목 없음', 'Untitled', '無題') : '';
     const row = (k, ic, t, s, off) => `<button class="hm-row" data-hm="${k}"${off ? ' disabled' : ''}>${ic}<span class="tx"><b>${t}</b><i data-notr>${s}</i></span><span class="go" aria-hidden="true">›</span></button>`;
@@ -39,11 +41,32 @@ const Home = {
         </div>
       </div>
       <div class="hm-shelf">
-        <div class="hm-sh"><span class="hm-h">${LG('악보함', 'My scores', '楽譜箱')}</span><span class="hm-acts"><button class="hm-all" data-hm="pdfview" title="${LG('PDF 파일을 골라 넘기면서 보기', 'Pick a PDF file and turn its pages', 'PDFファイルを選んでめくって見る')}">${LG('PDF 열기', 'Open PDF', 'PDFを開く')}</button><button class="hm-all" data-hm="lib">${LG('모두 보기', 'See all', 'すべて見る')} ›</button></span></div>
-        <div class="hm-grid" id="hmGrid"></div>
+        <div class="hm-sh"><span class="hm-h">${LG('악보 열기', 'Open a score', '楽譜を開く')}</span></div>
+        <div class="hm-grid" id="hmGrid">${this.tiles()}</div>
       </div></div>`;
     this.shelf();
   },
+  tiles() {
+    const t = (k, ic, n, s, id) => `<button class="hm-op" data-hm="${k}"><span class="ic">${ic}</span><b>${n}</b><i data-notr${id ? ` id="${id}"` : ''}>${s}</i><em aria-hidden="true"></em></button>`;
+    return t('lib', this.icBox(), LG('악보함', 'My scores', '楽譜箱'), LG('저장한 악보', 'Saved scores', '保存した楽譜'), 'hmLibN')
+      + t('pdfview', this.icPdf(), LG('PDF 파일', 'PDF file', 'PDFファイル'), LG('내 파일에서 고르기', 'Pick from my files', 'ファイルから選ぶ'))
+      + t('photo', this.icPhoto(), LG('사진 파일', 'Photo file', '写真ファイル'), LG('사진첩에서 고르기', 'Pick from my photos', '写真から選ぶ'));
+  },
+  /** 악보함 그림: 상자에 꽂힌 종이 두 장 = 오선 5줄 · 왼쪽 = 솔(아래 둘째 줄) 8분음표 기둥 위 · 오른쪽 = 시(가운데 줄) 8분음표 기둥 아래
+   *  종이 기울기대로 돌린 묶음 안에 곧은 오선을 그어서 음표 머리가 줄에 정확히 걸려요 · 꼬리는 늘 기둥 오른쪽 */
+  icBox() {
+    const G = 5.5, staff = `<g stroke-width="1.1">${[-2, -1, 0, 1, 2].map(i => `<path d="M-19 ${i * G}H19"/>`).join('')}</g>`;
+    const hd = (x, y) => `<path transform="translate(${x} ${y}) scale(.5)" d="M-7 1 C-8 -6 5 -9 7 -2 C8 5 -5 8 -7 1Z" fill="currentColor" stroke-width="2"/>`;
+    const up = (x, y) => hd(x, y) + `<path d="M${x + 3.5} ${y - 1} V${y - 18.5} C${x + 5} ${y - 14} ${x + 9.5} ${y - 13} ${x + 8.5} ${y - 7}"/>`;
+    const dn = (x, y) => hd(x, y) + `<path d="M${x - 3.5} ${y + .5} V${y + 18} C${x - 2} ${y + 13.5} ${x + 2.5} ${y + 12.5} ${x + 1.5} ${y + 6.5}"/>`;
+    return `<svg viewBox="0 0 98 98" aria-hidden="true"><g transform="translate(49 62) scale(.56)" stroke-width="3.93"><g fill="var(--fill,none)"><path d="M-42 -14 L-50 -66 C-30 -70 -14 -72 4 -73 L10 -14Z"/><path d="M-8 -14 L2 -78 C20 -76 38 -72 52 -69 L44 -14Z"/></g>`
+      + `<g transform="translate(-22 -50) rotate(-7.4)" stroke-width="1.6">${staff}${up(-2, G)}</g><g transform="translate(24 -55) rotate(9)" stroke-width="1.6">${staff}${dn(1, 0)}</g>`
+      + `<path fill="var(--fill,none)" d="M-66 -24 C-30 -27 30 -22 66 -25 C64 0 60 24 58 46 C30 49 -30 45 -58 47 C-61 24 -65 0 -66 -24Z"/><path d="M-22 4 C-8 2 8 5 22 3 C23 10 22 15 21 20 C8 22 -8 19 -21 21 C-22 15 -23 10 -22 4Z M-66 -24 L-74 -38 M66 -25 L75 -39"/></g></svg>`;
+  },
+  icPdf() { return '<svg viewBox="0 0 98 98" aria-hidden="true"><path fill="var(--fill,none)" d="M18 8 C36 6 54 8 66 7 L84 25 C84 46 83 70 84 91 C60 93 38 90 17 91 C18 64 16 36 18 8Z"/><path d="M66 7 C66 14 65 20 66 26 L84 25"/><path stroke-width="1.2" d="M28 24H58M28 29H58M28 34H58M28 39H58M28 44H58"/><path d="M25 57 C40 56 60 57 75 57 C75 65 76 72 75 80 C60 81 40 80 25 80 C24 72 25 65 25 57Z"/><text x="50" y="76" text-anchor="middle" font-size="20" fill="currentColor" stroke="none">PDF</text></svg>'; },
+  icPhoto() { return '<svg viewBox="0 0 98 98" aria-hidden="true"><path fill="var(--fill,none)" d="M8 20 C30 18 66 19 90 20 C91 42 90 62 90 82 C64 84 34 83 8 82 C7 62 8 42 8 20Z"/><circle cx="68" cy="38" r="7.5"/><path d="M14 76 L35 50 C38 47 40 47 43 50 L56 64 L64 56 C66 54 68 54 70 56 L85 72"/></svg>'; },
+  /** 빈 오선지 한 장 (A4 비율) */
+  blankSheet() { return '<svg viewBox="0 0 164 232" aria-hidden="true"><g stroke="var(--pl)" stroke-width=".8">' + Array.from({ length: 10 }, (_, i) => [0, 1, 2, 3, 4].map(j => `<line x1="13" x2="151" y1="${20 + i * 21.5 + j * 2.6}" y2="${20 + i * 21.5 + j * 2.6}"/>`).join('')).join('') + '</g></svg>'; },
   /** 새 종이 두 장 (오선) + 선으로 그린 연필 · 색은 악보 종이 설정을 따라요 */
   artMake() {
     const st = Array.from({ length: 10 }, (_, i) => [0, 1, 2, 3, 4].map(j => `<line x1="17" x2="199" y1="${26 + i * 28 + j * 3.4}" y2="${26 + i * 28 + j * 3.4}"/>`).join('')).join('');
@@ -67,16 +90,23 @@ const Home = {
     if (z > 1.02) { w.style.zoom = z.toFixed(3); w.style.minHeight = 'auto'; }
   },
   rezoom() { if (!this.on) return; clearTimeout(this._zt); this._zt = setTimeout(() => { if (this.on) this.zoom(); }, 100); },
+  _pdfs: [],
   async shelf() {
     const g = $('#hmGrid'); if (!g) return;
     const seq = ++this._shelfSeq;
-    let items = [];
-    try { items = ((await Lib.list()).items || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 6); } catch (e) { console.error(e); }
+    let all = [], pdfs = [];
+    try { all = ((await Lib.list()).items || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)); } catch (e) { console.error(e); }
+    try { pdfs = await PdfRecent.list(); } catch (e) { console.error(e); }
     if (seq !== this._shelfSeq || !this.on) return;
-    this._items = items;
-    if (!items.length) { g.innerHTML = `<p class="hm-empty">${LG('아직 저장한 악보가 없어요. 악보를 만들고 파일 → 내 악보함에 저장하면 여기에 보여요.', 'No saved scores yet. Make a score and use File → Save to My scores; it will show up here.', 'まだ保存した楽譜がありません。楽譜を作ってファイル → マイ楽譜に保存すると、ここに表示されます。')}</p>`; this.zoom(); return; }
-    const blank = '<svg viewBox="0 0 210 273" aria-hidden="true"><g stroke="var(--pl)" stroke-width=".7">' + Array.from({ length: 7 }, (_, i) => [0, 1, 2, 3, 4].map(j => `<line x1="16" x2="194" y1="${40 + i * 32 + j * 3}" y2="${40 + i * 32 + j * 3}"/>`).join('')).join('') + '</g></svg>';
-    g.innerHTML = items.map((it, i) => `<button class="hm-sc" data-hm="sc" data-i="${i}" title="${esc(it.name || '')}"><div class="hm-th">${this._thumbs.get(this.tkey(it)) || blank}</div><b data-notr>${esc(it.name || LG('제목 없음', 'Untitled', '無題'))}</b></button>`).join('');
+    const cnt = $('#hmLibN'); if (cnt) cnt.textContent = LG(`저장한 악보 ${all.length}곡`, `${all.length} saved`, `保存した楽譜 ${all.length}曲`);
+    const items = this._items = all.slice(0, 3);
+    this._pdfs = pdfs.slice(0, 3 - items.length);
+    const R = [-2, 1.5, -1], blank = this.blankSheet(), name = t => `<b><span class="nm" data-notr>${esc(t)}</span></b>`;
+    let h = items.map((it, i) => `<button class="hm-bt hm-sc" data-hm="sc" data-i="${i}" style="--r:${R[i]}deg" title="${esc(it.name || '')}"><div class="hm-th">${this._thumbs.get(this.tkey(it)) || blank}</div>${name(it.name || LG('제목 없음', 'Untitled', '無題'))}</button>`).join('');
+    h += this._pdfs.map((p, j) => `<button class="hm-bt hm-pf" data-hm="rpdf" data-i="${j}" style="--r:${R[items.length + j]}deg" title="${esc(p.name)}.pdf"><div class="hm-th">${p.thumb ? `<img src="${p.thumb}" alt="">` : blank}<svg class="dog" viewBox="0 0 24 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H24V24Z" fill="var(--hb)"/><path d="M0 0L24 24H0Z" fill="var(--pl)"/></svg><span class="chip">PDF</span></div><b><span class="pi">${this.icPdf()}</span><span class="nm" data-notr>${esc(p.name)}.pdf</span></b></button>`).join('');
+    for (let k = items.length + this._pdfs.length; k < 3; k++) h += `<button class="hm-bt hm-bl" data-hm="blank" style="--r:${R[k]}deg" aria-label="${LG('새 악보 만들기', 'New score', '新しい楽譜')}"><div class="hm-th">${blank}</div><b><span class="nm">${LG('빈 오선지', 'Blank staff paper', '白紙の五線紙')}</span></b></button>`;
+    g.querySelectorAll('.hm-bt').forEach(e => e.remove());
+    g.insertAdjacentHTML('beforeend', h);
     this.zoom();
     // 첫 쪽 그림은 하나씩 천천히 (화면이 멈추지 않게) · 한 번 그린 건 기억
     const need = items.map((it, i) => [it, i]).filter(([it]) => !this._thumbs.has(this.tkey(it)));
@@ -97,7 +127,7 @@ const Home = {
       const doc = await Lib.load(it.id), so = isBookDoc(doc) ? doc.songs[0] : doc;
       fixIds(so);
       const p = bookSongPages(so, VW_LOPT)[0]; if (!p) return '';
-      const pw = p.pw || L.PW, h = Math.min(p.h, pw * 1.3);
+      const pw = p.pw || L.PW, h = Math.min(p.h, pw * 1.414);
       const svg = `<svg class="sc" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(pw)} ${f1(h)}" aria-hidden="true">${p.parts.join('')}</svg>`;
       if (this._thumbs.size > 40) this._thumbs.clear();
       this._thumbs.set(k, svg); return svg;
@@ -105,10 +135,12 @@ const Home = {
   },
   click(e) {
     const b = e.target.closest('[data-hm]'); if (!b || b.disabled) return;
-    if (b.dataset.hm === 'make') { this.hide(); scoreTypeDialog(App.blank); return; }
+    if (b.dataset.hm === 'make' || b.dataset.hm === 'blank') { this.hide(); scoreTypeDialog(App.blank); return; }
     if (b.dataset.hm === 'lib') { App.libQuery = ''; libraryDialog(); return; }
     if (b.dataset.hm === 'pdf') { pdfDialog(); return; }
     if (b.dataset.hm === 'pdfview') { pdfViewDialog('home'); return; }
+    if (b.dataset.hm === 'photo') { photoViewDialog('home'); return; }
+    if (b.dataset.hm === 'rpdf') { PdfRecent.open(this._pdfs[+b.dataset.i]); return; }
     if (b.dataset.hm === 'sc') { const it = this._items[+b.dataset.i]; if (it) Viewer.openLib(it).then(() => { if (Viewer.on) Viewer.from = 'home'; }); return; }
     if (b.dataset.hm === 'resume') {
       if (App.blank && App.saved) { App.s = App.saved; App.saved = null; leaveBlank(); if (Native()) Native().set_title(App.s.title); buildSubbar(); }
@@ -255,6 +287,7 @@ const Viewer = {
     $('#modalRoot').innerHTML = ''; App.onModalClose = null; this.mark();
     this.dom(); this.resize();
     this.awake(true);
+    PdfRecent.add(file).catch(e => console.error('최근 PDF를 기억하지 못했어요', e));      // 처음 화면 아랫줄
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     let seen = false; try { seen = !!localStorage.getItem('bflat.vwTip'); localStorage.setItem('bflat.vwTip', '1'); } catch (e) { }
     if (!seen) { const t = $('#vwTip'); t.hidden = false; setTimeout(() => { t.classList.add('out'); setTimeout(() => { t.hidden = true; }, 500); }, 2600); }
@@ -719,6 +752,57 @@ const Viewer = {
     return this._saving = (this._saving || Promise.resolve()).then(job);
   }
 };
+
+/* ---------- 최근에 넘겨 본 PDF (처음 화면 아랫줄) ----------
+ * 이 기기에만 (웹 저장공간 bflat-pdfs) · 파일 그대로 + 첫 쪽 작은 그림 · 최근 6개까지 */
+const PdfRecent = {
+  MAX: 6, _db: null,
+  db() {
+    return this._db || (this._db = new Promise((res, rej) => { const r = indexedDB.open('bflat-pdfs', 1); r.onupgradeneeded = () => r.result.createObjectStore('items', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  },
+  async tx(mode, fn) { const db = await this.db(); return new Promise((res, rej) => { const t = db.transaction('items', mode), r = fn(t.objectStore('items')); t.oncomplete = () => res(r && 'result' in r ? r.result : undefined); t.onerror = () => rej(t.error); }); },
+  async list() { return ((await this.tx('readonly', st => st.getAll())) || []).sort((a, b) => b.t - a.t); },
+  /** 넘겨 보기로 연 PDF 기억 · 첫 쪽 그림은 따로 연 문서로 (넘겨 보기를 바로 닫아도 끊기지 않게) */
+  async add(file) {
+    if (!file || !file.size || file.size > 80e6) return;
+    const name = (file.name || 'PDF').replace(/\.pdf$/i, ''), id = name + '|' + file.size;
+    const old = await this.tx('readonly', st => st.get(id));
+    let thumb = old && old.thumb || '', doc = null;
+    if (!thumb) try {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'js/vendor/pdf.worker.min.js';
+      doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      const pg = await doc.getPage(1), v = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 360 / v.width });
+      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      await pg.render({ canvasContext: ctx, viewport: vp, intent: 'print' }).promise;   // print = 화면 새로 그리기(rAF)를 기다리지 않아요 → 창이 가려져 있어도 그려져요
+      thumb = cv.toDataURL('image/jpeg', .82);
+    } catch (e) { console.error('PDF 첫 쪽 그림을 만들지 못했어요', e); }
+    finally { if (doc) try { doc.destroy(); } catch (e) { } }
+    const blob = old && old.blob || new Blob([await file.arrayBuffer()], { type: 'application/pdf' });
+    await this.tx('readwrite', st => st.put({ id, name, size: file.size, t: Date.now(), thumb, blob }));
+    const all = await this.list();
+    if (all.length > this.MAX) await this.tx('readwrite', st => all.slice(this.MAX).forEach(x => st.delete(x.id)));
+    if (Home.on && !Viewer.on) Home.shelf();
+  },
+  open(p) { if (p && p.blob) Viewer.openPdf(new File([p.blob], p.name + '.pdf', { type: 'application/pdf' }), { from: 'home' }); }
+};
+
+/* ---------- 사진 파일 골라서 넘겨 보기: 사진(여러 장 가능) → 한 장에 한 쪽인 PDF → 넘겨 보기 ---------- */
+async function photoViewDialog(from) {
+  const go = async files => {
+    files = await Promise.all(files.map(withProperName));
+    toast(LG('사진을 여는 중…', 'Opening the photos…', '写真を開いています…'), 15000);
+    let r; try { r = await scoreSourceToPdf(files, PhotoPdf.get().clean); } catch (e) { console.error(e); r = { error: 'image' }; }
+    if (r.error) { toast(SRC_ERR()[r.error] || LG('열 수 없어요', 'Cannot open', '開けません'), 5200); return; }
+    const name = srcLabel(files).replace(/\.(png|jpe?g|bmp|gif|webp|tiff?|heic|heif|avif)$/i, '');
+    Viewer.openPdf(new File([r.file], name + '.pdf', { type: 'application/pdf' }), { from });
+  };
+  const api = Native();
+  if (api && api.open_files) { const res = await api.open_files('photo'); if (res && res.length) go(res.map(b64ToFile)); return; }
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+  inp.addEventListener('change', () => { if (inp.files.length) go([...inp.files]); });
+  inp.click();
+}
 
 /* ---------- PDF 파일 골라서 넘겨 보기 ---------- */
 async function pdfViewDialog(from) {
