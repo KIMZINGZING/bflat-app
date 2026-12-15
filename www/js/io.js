@@ -34,7 +34,7 @@ async function downloadBlob(blob, name, kind) {
 function safeName(s) { return (s.title || '악보').replace(/[\\/:*?"<>|]/g, '_'); }
 
 /* ---------- MusicXML 내보내기 ---------- */
-const XML_TYPE = { w: 'whole', h: 'half', q: 'quarter', e: 'eighth', s: '16th' };
+const XML_TYPE = { w: 'whole', h: 'half', q: 'quarter', e: 'eighth', s: '16th', t: '32nd' };
 const KIND_MAP = [
   [/^(maj7|M7|Δ7?)$/, 'major-seventh'], [/^(m7b5|m7♭5|ø)$/, 'half-diminished'], [/^(dim7|°7)$/, 'diminished-seventh'],
   [/^(m7|min7|-7)$/, 'minor-seventh'], [/^(m|min|-)$/, 'minor'], [/^(dim|°)$/, 'diminished'], [/^(aug|\+)$/, 'augmented'],
@@ -333,7 +333,7 @@ function importMusicXML(text) {
   }
 
   let key = 0, num = 4, den = 4, firstAttr = true, maxVerse = 1, gotTempo = false;
-  const typeMap = { whole: 'w', half: 'h', quarter: 'q', eighth: 'e', '16th': 's', '32nd': 's' };
+  const typeMap = { whole: 'w', half: 'h', quarter: 'q', eighth: 'e', '16th': 's', '32nd': 't' };
   const tieOpen = new Map(), slurOpen = new Map();
   const KR = /[가-힣]/;
 
@@ -367,7 +367,7 @@ function importMusicXML(text) {
     //  그냥 넘기면 뒤 음표가 마디 앞으로 당겨져서 박자가 밀려요 (왕벌의 비행 45마디: 4분쉼표 + 8분음표 둘 → 8분음표 둘만)
     st.pos = st.pos || {};
     const at0 = st.pos[si] || 0, gap = Math.round(tNow || 0) - at0;
-    if (st.fwd && gap >= 12) restsFor(at0, gap).forEach(d => { const r = newNote(d.dur, null, true); r.dots = d.dots; r.edited = true; SN(m, si).push(r); });
+    if (st.fwd && (gap >= 12 || gap === 6)) restsFor(at0, gap).forEach(d => { const r = newNote(d.dur, null, true); r.dots = d.dots; r.edited = true; SN(m, si).push(r); });
     st.pos[si] = Math.max(at0, Math.round(tNow || 0)) + durT;
     const n = newNote('q');
     n.edited = true;
