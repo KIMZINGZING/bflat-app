@@ -446,6 +446,20 @@ body.touch .lyr-dot { width: 26px; height: 26px; }
 .lf-it input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--blue); }
 .lf-it b { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lf-it .small { max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 폴더 안의 폴더: 목록 맨 위 줄 · 지금 자리까지의 길 */
+.lf-sub { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: 0 0 6px; padding: 6px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 15px; text-align: left; cursor: pointer; }
+.lf-sub > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-sub i { font-style: normal; font-size: 13px; color: var(--muted); }
+.lf-sub em { font-style: normal; font-size: 18px; color: var(--muted); }
+.lf-sub:hover { background: var(--hover); }
+.lf-sub.new { min-height: 38px; border-style: dashed; color: var(--muted); font-size: 14px; }
+.lf-sub.over, .lf-cr.over { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue); }
+.lf-none { text-align: center; padding: 14px 8px; word-break: keep-all; }
+.lf-path { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; font-size: 16px; }
+.lf-path > span { color: var(--muted); flex: none; }
+.lf-cr { flex: 0 1 auto; min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
+.lf-cr:hover { background: var(--hover); }
+body.touch .lf-cr { min-height: 34px; }
 /* PDF함 · 사진함 (js/boxes.js): 목록 아래 "불러오기" 상자 */
 .bx-note { margin: 0 0 6px; }
 .bx-in { display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 12px; padding: 12px 18px; border: 2px dashed var(--blue); border-radius: 14px; background: var(--blue-l); color: var(--ink); text-align: left; cursor: pointer; flex: none; }
@@ -486,7 +500,8 @@ body.touch .lc-idx span { height: 24px; }
   .lc-row .fd { max-width: 34%; }
   .lf-chip { max-width: 168px; }
   .lf-row { max-height: 100px; }
-  .lf-bar b, .lf-bar .grow { display: none; }      /* 이름은 바로 위 파란 폴더에 있어요 */
+  .lf-path, .lf-bar .grow { display: none; }      /* 이름은 바로 위 파란 폴더에 있어요 · 안쪽 폴더면 길을 한 줄로 */
+  .lf-path.deep { display: flex; flex: 1 1 100%; }
   .lf-bar { gap: 5px; }
   .lf-bar .btn { flex: 1 1 auto; padding-left: 6px; padding-right: 6px; font-size: 13px; }
   .lc-row .n { width: auto; margin-left: auto; }
@@ -494,6 +509,7 @@ body.touch .lc-idx span { height: 24px; }
   .lc-list { max-height: 58vh; }
   .lc-foot .lib-bar { flex-basis: 90px; }
 }
+@media (max-width: 380px) { .lf-bar { gap: 3px; } .lf-bar .btn { font-size: 12px; padding-left: 2px; padding-right: 2px; } }
 /* 낮은 화면 (폰 가로 · 작은 폰): 목록이 눌려서 안 보이지 않게 창 전체를 넘겨 봐요 · 폴더는 한 줄로 옆으로 */
 @media (max-height: 700px) {
   .lc-modal { overflow-y: auto; }
