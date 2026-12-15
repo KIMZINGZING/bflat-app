@@ -83,7 +83,7 @@ const Home = {
   zoom() {
     const w = $('#home .hm2'); if (!w) return;
     w.style.zoom = ''; w.style.minHeight = '';
-    if (innerWidth < 1200 || innerHeight <= 560) return;
+    if (innerWidth < 1200 || innerHeight <= 560 || isTouchUI()) return;   // 휴대폰 · 태블릿은 style.css 가 화면에 맞춰요 (--u)
     const r = w.getBoundingClientRect(), pb = parseFloat(getComputedStyle(w).paddingBottom) || 0;
     const h = Math.max(...[...w.children].map(k => k.getBoundingClientRect().bottom)) - r.top + pb;
     const z = Math.min(innerWidth / r.width, innerHeight / h, 1.8);
