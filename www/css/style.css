@@ -446,6 +446,31 @@ body.touch .lyr-dot { width: 26px; height: 26px; }
 .lf-it input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--blue); }
 .lf-it b { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lf-it .small { max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* PDF함 · 사진함 (js/boxes.js): 목록 아래 "불러오기" 상자 */
+.bx-note { margin: 0 0 6px; }
+.bx-in { display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 12px; padding: 12px 18px; border: 2px dashed var(--blue); border-radius: 14px; background: var(--blue-l); color: var(--ink); text-align: left; cursor: pointer; flex: none; }
+.bx-in:hover { filter: brightness(1.04); }
+.bx-in .ic { flex: none; width: 44px; }
+.bx-in svg { display: block; width: 100%; height: auto; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; --fill: var(--card); }
+.bx-in .tx { flex: 1; min-width: 0; }
+.bx-in b { display: block; font-size: 17.5px; line-height: 1.3; }
+.bx-in i { display: block; font-style: normal; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.bx-in .pl { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 22px; display: flex; align-items: center; justify-content: center; }
+.bx-in.busy { cursor: default; opacity: .75; }
+.bx-in.busy .pl { animation: bxp 1s ease-in-out infinite alternate; }
+@keyframes bxp { to { opacity: .3; } }
+.lc-row.new { animation: bxn 2.6s ease-out; }
+@keyframes bxn { 0%, 45% { background: var(--blue-l); box-shadow: inset 0 0 0 2px var(--blue); } }
+.bx-note, .bx-in i, .box-modal .lc-empty { word-break: keep-all; }
+@media (max-width: 560px) { .box-modal .lc-foot .grow { flex-basis: 0; } .box-modal .lc-foot .btn { flex: 1 1 28%; padding-left: 6px; padding-right: 6px; } .bx-in { padding: 10px 14px; gap: 12px; } .bx-in .ic { width: 38px; } }
+/* 낮은 화면: 창을 넘겨 봐도 "불러오기" 상자는 늘 창 맨 아래에 */
+@media (max-height: 700px) { .box-modal .bx-in { position: sticky; bottom: 0; z-index: 3; padding: 7px 14px; box-shadow: 0 -8px 14px var(--card), 0 26px 0 var(--card); } .box-modal .lc-foot { position: relative; z-index: 4; } .bx-in .ic { width: 30px; } .bx-in b { font-size: 16px; } .bx-in .pl { width: 32px; height: 32px; } }
+@media (max-height: 480px) { .box-modal .bx-in i, .box-modal .bx-note { display: none; } .bx-in .ic { width: 24px; } }
+.bx-opt span { white-space: normal; }
+.bx-opt b { display: block; }
+.bx-opt i { display: block; margin-top: 2px; }
+.bx-th { flex: none; width: 44px; height: 56px; border-radius: 4px; overflow: hidden; background: #fff; border: 1px solid var(--line2); }
+.bx-th canvas { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 body.touch .lf-chip { min-height: 38px; }
 body.touch .lc-row { padding: 10px 6px; }
 body.touch .lc-idx span { height: 24px; }
