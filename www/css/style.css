@@ -1073,6 +1073,9 @@ body.paper-dark .vw-pdfpg canvas { filter: invert(1) hue-rotate(180deg); mix-ble
 /* 넘어가는 종이: 아래 쪽에 지는 그림자(shade) · 뒤집힌 뒷면(flap) · 말린 곳의 밝고 어두움(curl) */
 .vw-clip { position: absolute; inset: 0; overflow: hidden; z-index: 2; pointer-events: none; visibility: hidden; }
 #viewer.flipping .vw-clip { visibility: visible; }
+/* 밀기: 두 쪽이 악보 자리 안에서만 지나가요 (PC처럼 옆이 넓어도 밖으로 안 나가게) */
+#viewer.film .vw-book { overflow: hidden; }
+#viewer.film .vw-clip { visibility: hidden; }
 .vw-shade, .vw-curl { position: absolute; left: 0; top: 0; width: 100px; transform-origin: 0 0; }
 .vw-shade { background: linear-gradient(90deg, rgba(20,14,4,.46), rgba(20,14,4,.2) 32%, rgba(20,14,4,.06) 70%, transparent); }
 .vw-flap { position: absolute; left: 0; top: 0; z-index: 4; overflow: hidden; transform-origin: 0 0; pointer-events: none; }
