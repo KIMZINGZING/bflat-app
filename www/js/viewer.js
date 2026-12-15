@@ -253,14 +253,15 @@ const Pedal = {
 
 /* ---------- 악보 넘겨 보기 ---------- */
 const VW_LOPT = { noMr: false, lyrAll: false, slyrAll: 0 };
-const VW_FX = { book: 620, slide: 300, none: 0 };
+const VW_FX = { slide: 280, book: 620, none: 0 };        // 밀기(기본) = 필름처럼 두 쪽이 나란히 · 연주 중에 덜 거슬리게
 const Viewer = {
   on: false, songs: [], pages: [], built: 0, cur: 0, id: null, name: '', live: false, from: '', pdf: null,
-  sheets: new Map(), view: { z: 1, x: 0, y: 0 }, ptrs: new Map(), gest: null, flip: null, dirty: new Set(), undoS: [], redoS: [], ink: false, fx: 'book', _seq: 0,
+  sheets: new Map(), view: { z: 1, x: 0, y: 0 }, ptrs: new Map(), gest: null, flip: null, dirty: new Set(), undoS: [], redoS: [], ink: false, fx: 'slide', _seq: 0,
 
   init() {
     Pedal.load();
-    try { const f = localStorage.getItem('bflat.vwFx'); if (VW_FX[f] !== undefined) this.fx = f; } catch (e) { }
+    // 예전 기본이던 '책 넘김'이 저장돼 있으면 새 기본(밀기)으로 · 그 뒤에 직접 고른 것(vwFx2)은 그대로 지켜요
+    try { const o = localStorage.getItem('bflat.vwFx'), f = localStorage.getItem('bflat.vwFx2') || (o === 'book' ? '' : o); if (VW_FX[f] !== undefined) this.fx = f; } catch (e) { }
     $('#home').addEventListener('click', e => Home.click(e));
     window.addEventListener('keydown', e => this.key(e), true);
     window.addEventListener('keyup', e => { if (this.on && !$('#modalRoot .modal') && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName || '') && Pedal.dir(e)) e.preventDefault(); }, true);   // Space 를 뗄 때 단추가 눌리지 않게
@@ -565,7 +566,7 @@ const Viewer = {
     const step = t => {
       if (this.flip !== F) return;
       if (!F.t0) F.t0 = t;
-      const u = Math.min(1, (t - F.t0) / ms), q = this.ease(u);
+      const u = Math.min(1, (t - F.t0) / ms), q = F.book ? this.ease(u) : this.easeFilm(u);
       this.pose(F, fwd ? q : 1 - q);
       if (u < 1) F.raf = requestAnimationFrame(step); else this.endFlip();
     };
@@ -574,9 +575,15 @@ const Viewer = {
   },
   /** 손끝으로 들어 올려 → 넘어가고 → 가볍게 내려앉는 빠르기 */
   ease(u) { return 0.5 - 0.5 * Math.cos(Math.PI * Math.pow(u, 0.85)); },
+  /** 필름: 바로 움직이기 시작해서 → 끝에서 부드럽게 멈춰요 = cubic-bezier(.25,.8,.25,1) */
+  easeFilm(u) {
+    let a = 0, b = 1, s = u;
+    for (let i = 0; i < 16; i++) { const r = 1 - s, x = 0.75 * r * s + s * s * s; if (x < u) a = s; else b = s; s = (a + b) / 2; }   // x(s) = 3·.25·r²s + 3·.25·r·s² + s³ = .75·r·s + s³
+    return u >= 1 ? 1 : 2.4 * (1 - s) * (1 - s) * s + 3 * (1 - s) * s * s + s * s * s;
+  },
   prep(F) {
     const { D } = this.box;
-    $('#viewer').classList.add('flipping');
+    $('#viewer').classList.add('flipping'); $('#viewer').classList.toggle('film', !F.book);
     if (!F.book) return;
     F.flap = $('.vw-flap'); F.flapIn = $('.vw-flap-in'); F.curl = $('.vw-curl'); F.shade = $('.vw-shade');
     F.flap.hidden = false; F.flap.style.width = F.flap.style.height = D + 'px';
@@ -589,8 +596,8 @@ const Viewer = {
    */
   pose(F, q) {
     const { W, H, D } = this.box;
-    if (!F.book) {   // 밀기
-      F.top.el.style.transform = `translateX(${-q * 102}%)`; F.low.el.style.transform = `translateX(${(1 - q) * 24}%)`; return;
+    if (!F.book) {   // 밀기: 필름처럼 두 쪽이 딱 붙어서 같이 (악보 자리 밖으로는 안 나가게 css .film 이 잘라요)
+      F.top.el.style.transform = `translateX(${-q * 100}%)`; F.low.el.style.transform = `translateX(${(1 - q) * 100}%)`; return;
     }
     const th = 0.36 * Math.pow(1 - q, 1.3), x = W * (1 - q), lift = W - x;
     const P = `translate(${x}px,${H}px) rotate(${th}rad)`, iP = `rotate(${-th}rad) translate(${-x}px,${-H}px)`;
@@ -608,7 +615,7 @@ const Viewer = {
   endFlip() {
     const F = this.flip; if (!F) return;
     this.flip = null; cancelAnimationFrame(F.raf); clearTimeout(F.tm);
-    $('#viewer').classList.remove('flipping');
+    $('#viewer').classList.remove('flipping', 'film');
     $('.vw-flap').hidden = true;
     [F.top, F.low].forEach(s => this.rest(s));
     this.settle();
@@ -709,7 +716,7 @@ const Viewer = {
   menu() {
     VInk.closePop(); if (this.ink) VInk.fold();
     const m = document.createElement('div'); m.id = 'vwMenu';
-    const fx = [['book', LG('책 넘김', 'Book', '本めくり')], ['slide', LG('밀기', 'Slide', 'スライド')], ['none', LG('바로', 'Instant', 'すぐ')]];
+    const fx = [['slide', LG('밀기', 'Slide', 'スライド')], ['book', LG('책 넘김', 'Book', '本めくり')], ['none', LG('바로', 'Instant', 'すぐ')]];
     m.innerHTML = `<div class="vm-row"><span>${LG('쪽', 'Page', 'ページ')}</span><input type="range" id="vwGo" min="1" max="${this.pages.length}" value="${this.cur + 1}"><output id="vwGoN" data-notr>${this.cur + 1} / ${this.pages.length}</output></div>
       ${this.songs.length > 1 ? `<div class="vm-songs">${this.songs.map((s, k) => `<button data-song="${k}" class="${this.page().k === k ? 'on' : ''}" data-notr>${k + 1}. ${esc(s.title || LG('제목 없음', 'Untitled', '無題'))}</button>`).join('')}</div>` : ''}
       <div class="vm-row"><span>${LG('넘김', 'Turn', 'めくり')}</span><div class="vm-seg">${fx.map(([k, t]) => `<button data-fx="${k}" class="${this.fx === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
@@ -723,7 +730,7 @@ const Viewer = {
     m.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return; b.blur();
       if (b.dataset.song) { const k = +b.dataset.song; while (this.built <= k && this.build()); const i = this.pages.findIndex(x => x.k === k); this.closeMenu(); if (i >= 0) this.show(i); return; }
-      if (b.dataset.fx) { this.fx = b.dataset.fx; try { localStorage.setItem('bflat.vwFx', this.fx); } catch (_) { } $$('[data-fx]', m).forEach(x => x.classList.toggle('on', x === b)); return; }
+      if (b.dataset.fx) { this.fx = b.dataset.fx; try { localStorage.setItem('bflat.vwFx2', this.fx); } catch (_) { } $$('[data-fx]', m).forEach(x => x.classList.toggle('on', x === b)); return; }
       if (b.dataset.z) return b.dataset.z === '1' ? this.zoomReset() : this.zoomAt(this.view.z * (b.dataset.z === '+' ? 1.25 : 0.8));
       if (b.dataset.vm === 'pedal') { this.closeMenu(); return Pedal.dialog(); }
       if (b.dataset.vm === 'edit') return this.edit();
