@@ -4584,6 +4584,11 @@ function helpDialog() {
 }
 
 /* ---------- 파일 ---------- */
+/** 악보 파일로 저장 → 처음 화면 "최근에 연 악보"에도 지금 내용으로 (악보함에서 연 악보면 악보함 것을 앞으로) */
+function recentSaved(data, name, path) {
+  if (App.libId) return LibRecent.touch(App.libId);
+  PdfRecent.addScore(new File([data], name), path, docTitle()).catch(e => console.error('최근 악보를 기억하지 못했어요', e));
+}
 async function saveFile(saveAs) {
   const data = JSON.stringify(docOut(), null, 1);
   const name = (curBook() ? safeName({ title: docTitle() }) : safeName(S())) + '.bflat';
@@ -4591,7 +4596,7 @@ async function saveFile(saveAs) {
   if (api) {
     const b64 = await blobToB64(new Blob([data], { type: 'application/json' }));
     const res = (App.nativePath && !saveAs) ? await api.write_file(App.nativePath, b64) : await api.save_as(name, b64, 'score');
-    if (res) { App.nativePath = res.path; toast(`저장했어요 — ${res.name}`); api.set_title(docTitle() || res.name); }
+    if (res) { App.nativePath = res.path; toast(`저장했어요 — ${res.name}`); api.set_title(docTitle() || res.name); recentSaved(data, res.name, res.path); }
     return;
   }
   if (window.AndroidBridge) { await downloadBlob(new Blob([data], { type: 'application/json' }), name); return; }   // 안드로이드: 저장 위치 고르는 창
@@ -4599,7 +4604,7 @@ async function saveFile(saveAs) {
     if (window.showSaveFilePicker) {
       if (!App.fileHandle || saveAs) App.fileHandle = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'BFlat Studio 악보', accept: { 'application/json': ['.bflat'] } }] });
       const w = await App.fileHandle.createWritable(); await w.write(data); await w.close();
-      toast(`저장했어요 — ${App.fileHandle.name}`); return;
+      toast(`저장했어요 — ${App.fileHandle.name}`); recentSaved(data, App.fileHandle.name); return;
     }
   } catch (e) { if (e.name === 'AbortError') return; }
   downloadBlob(new Blob([data], { type: 'application/json' }), name);
@@ -4785,7 +4790,7 @@ async function libSave(asNew) {
   try {
     const r = await Lib.save(docOut(), asNew ? null : App.libId);
     if (!r || r.error) { toast(r && r.error === 'full' ? LG(`내 악보함이 꽉 찼어요 (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · 안 쓰는 악보를 지워 주세요`, `My scores is full (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · delete unused scores`, `マイ楽譜がいっぱいです (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · 使わない楽譜を削除してください`) : LG('저장하지 못했어요', 'Could not save', '保存できませんでした'), 4200); return; }
-    App.libId = r.id;
+    App.libId = r.id; LibRecent.touch(r.id);
     toast(LG(`내 악보함에 저장했어요 — ${r.name} (${fmtSize(r.size)})`, `Saved to My scores — ${r.name} (${fmtSize(r.size)})`, `マイ楽譜に保存しました — ${r.name} (${fmtSize(r.size)})`));
   } catch (e) { console.error(e); toast(LG('저장하지 못했어요: ', 'Could not save: ', '保存できませんでした: ') + e.message, 4000); }
 }
@@ -4920,7 +4925,7 @@ async function libraryDialog(fromSync) {
         Home.hide();
         stopPlay(); if (!App.blank) History.push(App.s);
         App.s = s; App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.nativePath = null; App.libId = it.id;
-        leavePdfOnly(); if (App.blank) leaveBlank(); closeModal();
+        LibRecent.touch(it.id); leavePdfOnly(); if (App.blank) leaveBlank(); closeModal();
         if (Native()) Native().set_title(docTitle() || it.name);
         buildSubbar(); changed();
         toast(LG(`열었어요 — ${it.name}`, `Opened — ${it.name}`, `開きました — ${it.name}`));
@@ -5063,6 +5068,7 @@ async function openScoreSource(files) {
   let r;
   try { r = await scoreSourceToPdf(files, opt.clean); } catch (e) { console.error(e); r = { error: 'image' }; }
   if (r.error) { toast(SRC_ERR()[r.error] || LG('열 수 없어요', 'Cannot open', '開けません'), 5200); return; }
+  if (r.kind === 'image') PdfRecent.photo(r.file, files, r.omrFile);     // 처음 화면 "최근에 연 악보"에서 사진 그림으로
   showPdf(r.file);
   Pdf.omrFile = r.omrFile;                                    // 자동 인식에는 다듬지 않은 원래 사진
   Pdf.photo = { data: r.data, base: r.base, kind: r.kind, clean: opt.clean, files: files.length };
@@ -5092,7 +5098,10 @@ function updatePhotoBtns() {
 function photoPdfRefresh() {
   const P = Pdf.photo; if (!P) return;
   const f = photoPdfFiles(P.data, P.base), name = Pdf.srcName, sp = Pdf.space, sw = Pdf.srcW;
+  if (Pdf.file && Pdf.file._rc) f.file._rc = Object.assign({}, Pdf.file._rc, { label: name || Pdf.file._rc.label });
+  f.file._raw = f.omrFile;
   showPdf(f.file, true);                                      // "열었어요" 알림은 빼요
+  PdfRecent.add(f.file, true).catch(e => console.error(e));   // 더한 사진 · 다시 다듬은 모습으로
   Pdf.omrFile = f.omrFile; Pdf.photo = P; Pdf.srcName = name; Pdf.space = sp; Pdf.srcW = sw;
   $('#pdfName').textContent = name;
   updatePhotoBtns();
@@ -5320,6 +5329,7 @@ function showPdf(file, quiet) {
   updatePhotoBtns();
   Pdf.file = file; Pdf.name = file.name; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.doc = null; Pdf.lay = null; Pdf.solOn = false; Pdf.canvases = null; Pdf.warned = false; document.body.classList.remove('print-pdfsol');
   if (!quiet) { Pdf.zoom = 1; applyPdfZoom(); }      // 새 원본은 폭에 맞춰서 (사진 더하기·다시 다듬기는 보던 배율 그대로)
+  if (!quiet) PdfRecent.add(file).catch(e => console.error('최근 PDF를 기억하지 못했어요', e));      // 처음 화면 아랫줄
   Pdf.url = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }));
   $('#pdfName').textContent = file.name;
   // 휴대폰처럼 자동 인식이 안 되는 곳에서는 "자동 인식 · 계이름 넣기" 버튼을 숨겨요
@@ -5708,7 +5718,7 @@ async function omrSaveSongs(songs, lyrics) {
     leavePdfOnly();
     if (Pdf.solOn) pdfSolOff();
     stopPlay(); if (!App.blank) History.push(App.s);
-    App.s = first.s; App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.nativePath = null; App.libId = first.id;
+    App.s = first.s; App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.nativePath = null; App.libId = first.id; LibRecent.touch(first.id);
     if (App.blank) leaveBlank();
     if (Native()) Native().set_title(first.name);
     buildSubbar(); changed();
@@ -6845,6 +6855,7 @@ async function openFile(file, nativePath) {
     if (Native()) Native().set_title(docTitle() || file.name);
     buildSubbar(); changed();
     toast(`열었어요 — ${file.name}`);
+    PdfRecent.addScore(file, nativePath, docTitle()).catch(e => console.error('최근 악보를 기억하지 못했어요', e));      // 처음 화면 아랫줄
   } catch (e) { console.error(e); toast('열 수 없어요: ' + e.message, 4000); }
 }
 /** 악보 파일(.bflat · .json · .musicxml · .xml · .mxl) → 악보 */
