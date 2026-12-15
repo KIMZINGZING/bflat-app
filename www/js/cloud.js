@@ -202,12 +202,12 @@ const Cloud = {
     m.last = Date.now(); this.saveMem(m);
     this.setStatus('ok', st.skipped ? LG(`${st.skipped}개는 너무 커서 올리지 못했어요`, `${st.skipped} too large to upload`, `${st.skipped}件は大きすぎて送れませんでした`) : '');
     if (st.down || st.del || st.copies) this.changed(st, changedOpen);
-    else if (foldersCh && document.querySelector('.lc-modal')) libraryDialog(true);      // 폴더만 바뀌었으면 목록만 조용히 다시
+    else if (foldersCh && document.querySelector('.lc-modal:not(.box-modal)')) libraryDialog(true);      // 폴더만 바뀌었으면 목록만 조용히 다시
     return st;
   },
   /** 다른 기기에서 바뀐 게 있으면: 내 악보함이 열려 있으면 다시 그리고, 알려 줘요 */
   changed(st, openNames) {
-    const box = document.querySelector('.lib-modal');
+    const box = document.querySelector('.lib-modal:not(.box-modal)');
     if (box && typeof libraryDialog === 'function') libraryDialog(true);
     if (typeof Home !== 'undefined' && Home.on) Home.shelf();
     const parts = [];
