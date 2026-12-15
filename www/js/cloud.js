@@ -9,6 +9,7 @@
  *      · 지운 악보는 "지움 표시"를 남겨서 다른 기기에서도 지워요 (지운 뒤에 다른 기기에서 고친 악보는 살려요)
  *  - 언제: 켤 때 · 내 악보함 열 때 · 저장·지우기·이름 바꾸기 뒤 · 앱으로 돌아올 때 · 켜 둔 동안 3분마다
  *  - 인터넷이 없거나 서버 준비가 안 됐으면 조용히 건너뛰고, 내 악보함에 상태만 보여요
+ *  - 폴더(이름 · 어느 악보가 어느 폴더에)도 같이 맞춰요 (syncFolders)
  * 이 기기에서 다른 계정으로 저장한 악보(owner 가 다른 것)는 올리지 않아요.
  */
 const Cloud = {
@@ -24,7 +25,7 @@ const Cloud = {
 
   /* ---------- 이 기기에 기억해 두는 것 (계정마다): 지난번 맞춘 시각 · 지운 악보 ---------- */
   memKey() { return 'bflat.cloud.' + this.uid(); },
-  mem() { try { const m = JSON.parse(localStorage.getItem(this.memKey()) || '{}'); return { base: m.base || {}, tomb: m.tomb || {}, last: m.last || 0 }; } catch (e) { return { base: {}, tomb: {}, last: 0 }; } },
+  mem() { try { const m = JSON.parse(localStorage.getItem(this.memKey()) || '{}'); return { base: m.base || {}, tomb: m.tomb || {}, last: m.last || 0, fb: m.fb || 0, fr: m.fr || 0 }; } catch (e) { return { base: {}, tomb: {}, last: 0 }; } },
   saveMem(m) { try { localStorage.setItem(this.memKey(), JSON.stringify(m)); } catch (e) { } },
   markDeleted(id) { if (!this.uid()) return; const m = this.mem(); m.tomb[id] = Date.now(); this.saveMem(m); },
 
@@ -60,7 +61,33 @@ const Cloud = {
       if (!r.nextPageToken) break;
       page = r.nextPageToken;
     }
-    return { items: out };
+    const folders = out[this.FOLDERS] || null; delete out[this.FOLDERS];      // 폴더 목록은 악보가 아니에요
+    return { items: out, folders };
+  },
+  /* 폴더 (이름 · 어느 악보가 어느 폴더에): 악보와 같은 자리에 문서 하나(_folders)로 둬요 — 서버 규칙을 바꾸지 않아도 되고, 폴더를 모르는 옛 버전은 내용(data)이 없어서 그냥 지나가요 */
+  FOLDERS: '_folders',
+  async syncFolders(head, m, uid, others) {
+    await Folders.load();
+    if (head ? (head.updated === m.fb && Folders.st.rev === m.fr) : !Object.keys(Folders.st.folders).length) return false;
+    let remote = {};
+    if (head) {
+      const r = await this.req('GET', `${this.base()}/${this.FOLDERS}`);
+      if (r.error) throw r;
+      head = this.meta(r);
+      try { remote = JSON.parse(r.fields.json.stringValue); } catch (e) { remote = {}; }
+      await Folders.load();                      // 받는 동안 이 기기에서 바꾼 것까지
+    }
+    const ch = Folders.merge(remote, uid), rev = Folders.st.rev;
+    const out = Folders.outgoing(remote, uid, others);
+    await Folders.store();
+    let at = head ? head.updated : 0;
+    if (out) {
+      at = Math.max(Date.now(), at + 1);
+      const w = await this.req('PATCH', `${this.base()}/${this.FOLDERS}`, { fields: { name: { stringValue: this.FOLDERS }, updated: { integerValue: String(at) }, deleted: { booleanValue: false }, json: { stringValue: JSON.stringify(out) } } });
+      if (w.error) throw w;
+    }
+    m.fb = at; m.fr = rev;
+    return ch;
   },
   async get(id) {
     const r = await this.req('GET', `${this.base()}/${encodeURIComponent(id)}`);
@@ -81,7 +108,7 @@ const Cloud = {
   /** 회원 탈퇴할 때: 서버의 내 악보를 모두 지워요 */
   async wipe() {
     const l = await this.list(); if (l.error) return l;
-    for (const id of Object.keys(l.items)) { const r = await this.req('DELETE', `${this.base()}/${encodeURIComponent(id)}`); if (r.error) return r; }
+    for (const id of Object.keys(l.items).concat(l.folders ? [this.FOLDERS] : [])) { const r = await this.req('DELETE', `${this.base()}/${encodeURIComponent(id)}`); if (r.error) return r; }
     try { localStorage.removeItem(this.memKey()); } catch (e) { }
     return { ok: true };
   },
@@ -114,6 +141,7 @@ const Cloud = {
     const m = this.mem();
     const st = { up: 0, down: 0, del: 0, copies: 0, skipped: 0 };
     const changedOpen = [];
+    let foldersCh = false;
     const upload = async it => {
       const gz = await Lib.loadRaw(it.id); if (!gz) return;
       if (gz.length > this.MAX) { st.skipped++; return; }
@@ -126,6 +154,7 @@ const Cloud = {
       if (!full.data) return;
       const w = await Lib.saveRaw({ name: name || full.name, composer: full.composer, measures: full.measures, updated: full.updated, owner: uid }, full.data, asId || r.id);
       if (w && w.error) throw w;
+      if (asId) await Folders.follow(r.id, asId);       // 사본도 같은 폴더에
       if (!asId) { m.base[r.id] = full.updated; if (typeof App !== 'undefined' && App.libId === r.id) changedOpen.push(full.name); }
       st.down++;
       return w;
@@ -163,6 +192,7 @@ const Cloud = {
       }
       for (const id of Object.keys(mine)) if (!remote[id]) await upload(mine[id]);         // 아직 서버에 없는 악보
       for (const id of Object.keys(m.tomb)) if (!remote[id]) delete m.tomb[id];
+      foldersCh = await this.syncFolders(R.folders, m, uid, others);
     } catch (e) {
       m.last = m.last || 0; this.saveMem(m);
       const code = (e && e.error) || (e && e.message) || 'ERROR';
@@ -172,6 +202,7 @@ const Cloud = {
     m.last = Date.now(); this.saveMem(m);
     this.setStatus('ok', st.skipped ? LG(`${st.skipped}개는 너무 커서 올리지 못했어요`, `${st.skipped} too large to upload`, `${st.skipped}件は大きすぎて送れませんでした`) : '');
     if (st.down || st.del || st.copies) this.changed(st, changedOpen);
+    else if (foldersCh && document.querySelector('.lc-modal')) libraryDialog(true);      // 폴더만 바뀌었으면 목록만 조용히 다시
     return st;
   },
   /** 다른 기기에서 바뀐 게 있으면: 내 악보함이 열려 있으면 다시 그리고, 알려 줘요 */
