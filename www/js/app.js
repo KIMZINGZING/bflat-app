@@ -41,9 +41,9 @@ const TEMPO_GROUPS = [
 const TEMPO_MODS = ['poco a poco', 'molto', 'poco', 'subito'];
 // 악상기호 탭 단추 순서: 스타카토 · 늘임표 · 악센트 · 테누토 · 마르카토 · 박자치기
 const ARTS = [['staccato', '·', '스타카토'], ['fermata', '𝄐', '늘임표'], ['accent', '>', '악센트'], ['tenuto', '–', '테누토'], ['marcato', '^', '마르카토'], ['x', '✕', '박자치기 (X 머리 · 손뼉·말하듯 리듬만)']];
-const DUR_GLYPH = { w: '𝅝', h: '𝅗𝅥', q: '♩', e: '♪', s: '𝅘𝅥𝅯' };
-const REST_GLYPH = { w: '𝄻', h: '𝄼', q: '𝄽', e: '𝄾', s: '𝄿' };
-const REST_KO = { w: ['온쉼표', 'Whole rest', '全休符'], h: ['2분쉼표', 'Half rest', '2分休符'], q: ['4분쉼표', 'Quarter rest', '4分休符'], e: ['8분쉼표', 'Eighth rest', '8分休符'], s: ['16분쉼표', '16th rest', '16分休符'] };
+const DUR_GLYPH = { w: '𝅝', h: '𝅗𝅥', q: '♩', e: '♪', s: '𝅘𝅥𝅯', t: '𝅘𝅥𝅰' };
+const REST_GLYPH = { w: '𝄻', h: '𝄼', q: '𝄽', e: '𝄾', s: '𝄿', t: '𝅀' };
+const REST_KO = { w: ['온쉼표', 'Whole rest', '全休符'], h: ['2분쉼표', 'Half rest', '2分休符'], q: ['4분쉼표', 'Quarter rest', '4分休符'], e: ['8분쉼표', 'Eighth rest', '8分休符'], s: ['16분쉼표', '16th rest', '16分休符'], t: ['32분쉼표', '32nd rest', '32分休符'] };
 const MAX_VERSES = 10;   // 가사 절은 10절까지
 
 const App = {
@@ -369,14 +369,14 @@ function buildSubbar() {
   const m = App.mode;
   let h = '';
   if (m === 'note') {
-    h = `<div class="hint narrow">마디 오른쪽 위 ♩ 버튼 / Caps Lock = 음표 개수 고르기 · 길이 = 3:16분음표 \`:8분음표 1:4분음표 2:2분음표 4:온음표 · ↑↓ = 음높이 · H = 화음 · Alt+↑↓ = 줄 바꾸기 · ←→/Enter = 다음 음표 · 빈 곳 끌기 = 여러 개 고르기 · 고른 음표 끌기 = 다른 마디로 · N = 쓰기 모드</div>
+    h = `<div class="hint narrow">마디 오른쪽 위 ♩ 버튼 / Caps Lock = 음표 개수 고르기 · 길이 = 5:32분음표 3:16분음표 \`:8분음표 1:4분음표 2:2분음표 4:온음표 · ↑↓ = 음높이 · H = 화음 · Alt+↑↓ = 줄 바꾸기 · ←→/Enter = 다음 음표 · 빈 곳 끌기 = 여러 개 고르기 · 고른 음표 끌기 = 다른 마디로 · N = 쓰기 모드</div>
     <button class="btn" id="bWrite" data-act="inkToggle" title="${esc(isTouchUI() ? LG('손글씨 쓰기 — 켜면 악보는 잠기고 펜·손가락으로 메모·애드리브를 적어요', 'Handwriting — locks the score so you can write with a pen or finger', '手書き — 楽譜をロックしてペン・指で書き込み')
       : LG('손그림 — 켜면 악보는 잠기고 마우스(펜 태블릿)로 메모·애드리브를 그려요 · 지우개로 지우기 · 악보와 함께 저장돼서 다음에 열어도 다시 그리고 지울 수 있어요', 'Hand drawing — locks the score so you can draw notes with the mouse (or a pen tablet) · erase with the eraser · saved with the score, so you can keep drawing and erasing next time', '手描き — 楽譜をロックしてマウス(ペンタブ)で書き込み · 消しゴムで消去 · 楽譜と一緒に保存され、次に開いても描き直し・消去できます'))}">${inkBtnLabel()}</button>
     ${durRestButtons(false)}
     <div class="seg">${[[1, '♯', '샵 (반음 올림)'], [-1, '♭', '플랫 (반음 내림)'], [0, '♮', '제자리표']].map(([a, g, t]) => `<button class="btn art acc" data-act="acc" data-acc="${a}" title="${t} — 고른 음표에 · 다시 누르면 조표대로">${g}</button>`).join('')}</div>
     <button class="btn" id="bDot" data-act="dot" title="점 붙이기 (.)">점 붙이기 •</button>`;
   } else if (m === 'harm') {
-    h = `<div class="hint"><b class="lock">🔒 멜로디 잠김</b> · ←→/클릭 = 화음 넣을 자리 · 길이 키(3 \` 1 2 4) = 그 자리에 화음 음 (리듬 따로 · 마디당 16개까지) · . = 점 · 0 = 쉼표 · ↑↓/A~G = 높이 · ＋아래 ＋위 −빼기 = 그 자리 화음에 음 쌓기 (Insert · Shift+Insert) · 넣을 때 1~4음 = 한 번에 쌓을 음 수 · Delete = 지우기 · Esc/H = 끝</div>
+    h = `<div class="hint"><b class="lock">🔒 멜로디 잠김</b> · ←→/클릭 = 화음 넣을 자리 · 길이 키(5 3 \` 1 2 4) = 그 자리에 화음 음 (리듬 따로 · 마디당 16개까지) · . = 점 · 0 = 쉼표 · ↑↓/A~G = 높이 · ＋아래 ＋위 −빼기 = 그 자리 화음에 음 쌓기 (Insert · Shift+Insert) · 넣을 때 1~4음 = 한 번에 쌓을 음 수 · Delete = 지우기 · Esc/H = 끝</div>
     ${durRestButtons(true)}
     <button class="btn" id="bDot" data-act="dot" title="방금 얹은 화음 음에 점 (.)">점 붙이기 •</button>
     <span class="sep"></span>
@@ -455,11 +455,11 @@ function buildSubbar() {
   sb.innerHTML = m === 'slur' ? h : h + statusButtons();   // 악상기호 탭은 둘째 버튼 줄 끝에 이미 넣었어요
   updateStatus();
 }
-/** 음표·화음 탭: 음표 길이 5개 + 쉼표 길이 5개 단추 */
+/** 음표·화음 탭: 음표 길이 6개 + 쉼표 길이 6개 단추 */
 function durRestButtons(harm) {
   const key = d => Object.keys(NUMKEY_DUR).find(k => NUMKEY_DUR[k] === d);
-  return `<div class="seg">${['w', 'h', 'q', 'e', 's'].map(d => `<button class="btn mus" data-dur="${d}" title="${DUR_KO[d]}${harm ? ' 화음 음 얹기' : ''} (${key(d)})">${DUR_GLYPH[d]}</button>`).join('')}</div>
-    <div class="seg">${['w', 'h', 'q', 'e', 's'].map(d => `<button class="btn mus rest" data-act="restDur" data-rdur="${d}" title="${esc(LG(...REST_KO[d]))}${harm ? esc(LG(' — 그 자리에 화음 성부 쉼표', ' — harmony-voice rest here', ' — その位置に和音声部の休符')) : esc(LG(' — 고른 음표를 이 쉼표로 · 빈 마디를 골랐으면 쉼표 넣기 (0)', ' — turns the selected notes into this rest · adds one to a selected empty measure (0)', ' — 選んだ音符をこの休符に · 空の小節なら休符を入れる (0)'))}">${REST_GLYPH[d]}</button>`).join('')}</div>`;
+  return `<div class="seg">${DUR_ORDER.map(d => `<button class="btn mus" data-dur="${d}" title="${DUR_KO[d]}${harm ? ' 화음 음 얹기' : ''} (${key(d)})">${DUR_GLYPH[d]}</button>`).join('')}</div>
+    <div class="seg">${DUR_ORDER.map(d => `<button class="btn mus rest" data-act="restDur" data-rdur="${d}" title="${esc(LG(...REST_KO[d]))}${harm ? esc(LG(' — 그 자리에 화음 성부 쉼표', ' — harmony-voice rest here', ' — その位置に和音声部の休符')) : esc(LG(' — 고른 음표를 이 쉼표로 · 빈 마디를 골랐으면 쉼표 넣기 (0)', ' — turns the selected notes into this rest · adds one to a selected empty measure (0)', ' — 選んだ音符をこの休符に · 空の小節なら休符を入れる (0)'))}">${REST_GLYPH[d]}</button>`).join('')}</div>`;
 }
 const HP_ICON = {
   cresc: '<svg width="26" height="14" viewBox="0 0 26 14" aria-hidden="true"><path d="M24 2 L2 7 L24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -720,7 +720,7 @@ function harmRest() {
   } else {
     if (OVr(m, si).length >= HARM_MAX) { toast(`화음 음은 한 마디에 ${HARM_MAX}개까지예요`); return; }
     // 지금 길이가 안 들어가면 들어가는 가장 긴 길이로
-    const order = ['w', 'h', 'q', 'e', 's'];
+    const order = DUR_ORDER;
     const cands = order.slice(Math.max(0, order.indexOf(App.curDur)));
     const d = cands.find(x => !harmFits(m, si, t, DUR_T[x], null, c.cap));
     if (!d) { toast(harmFits(m, si, t, DUR_T[cands[cands.length - 1]], null, c.cap)); return; }
@@ -787,7 +787,7 @@ function harmLastAt(hc) {
 function harmEnterLetter(letter) {
   const { mi, si, t } = App.hc, m = S().measures[mi], c = App.ctxs[mi];
   if (OVr(m, si).length >= HARM_MAX) { toast(`화음 음은 한 마디에 ${HARM_MAX}개까지예요`); return; }
-  const order = ['w', 'h', 'q', 'e', 's'];
+  const order = DUR_ORDER;
   const cands = order.slice(Math.max(0, order.indexOf(App.curDur || 'q')));
   const d = cands.find(x => !harmFits(m, si, t, DUR_T[x], null, c.cap));
   if (!d) { toast(harmFits(m, si, t, DUR_T[cands[cands.length - 1]], null, c.cap)); return; }
@@ -2793,7 +2793,7 @@ function countMenu(mi, x, y) {
   const si = curStaff();
   const c = App.ctxs[mi], arr = SNr(S().measures[mi], si);
   const m = { notes: arr };                       // 아래 코드는 이 줄의 음표만 봐요
-  const maxN = Math.floor(c.full / 12);          // 16분음표까지
+  const maxN = Math.floor(c.full / 6);           // 32분음표까지
   const nNotes = m.notes.filter(n => !n.rest).length, nRests = m.notes.filter(n => n.rest).length;
   const stName = nStaves() > 1 ? ` · ${staffLabel(si)}` : '';
   const root = $('#popRoot');
@@ -2814,7 +2814,7 @@ function countMenu(mi, x, y) {
   const apply = n => {
     n = parseInt(n, 10);
     if (!n || n < 1) return;
-    if (n > maxN) { toast(`이 마디에는 ${maxN}개까지 넣을 수 있어요 (16분음표 기준)`); return; }
+    if (n > maxN) { toast(`이 마디에는 ${maxN}개까지 넣을 수 있어요 (32분음표 기준)`); return; }
     closePop();
     setMeasureCount(mi, n, _countKind === 'rest', si);
   };
@@ -4531,7 +4531,7 @@ async function phonePane(el) {
   });
 }
 const SHORTCUTS = [
-  ['F1 음표', [['N', '쓰기 모드 켜기/끄기'], ['마디 오른쪽 위 ♩ 버튼 (쓰기 모드 끔)', '음표/쉼표 개수 고르기 — 고친 것은 두고 뒤쪽에서 늘리거나 줄임'], ['Caps Lock', '지금 마디(고른 음표·빈 마디 커서가 있는 마디)의 개수 창 열기 — ♩ 버튼과 같은 창'], ['H', '화음 탭으로 (멜로디를 다 쓴 다음에)'],['Shift + 클릭 (쓰기 모드)', '그 높이의 음을 화음으로 얹기 · 화음의 머리를 클릭하면 그 음만 고르기'], ['Alt + ↑ ↓', '큰보표·3단 악보에서 위/아래 줄로 옮기기'], ['개수 창이 떠 있을 때', '방향키 = 창 안에서 칸 옮기기 (음표/쉼표 · 숫자 · 쉼표로 채움) · Enter = 고르기 · Esc / Caps Lock = 닫기 — 개수가 정해지면 방향키는 다시 음표 이동'], ['빈 곳 클릭 (쓰기 모드 켬)', '그 높이에 음표 머리 추가'], ['음표 클릭', '고르기 (Shift = 범위, Ctrl = 하나씩 더하기)'], ['3 / ` / 1 / 2 / 4 (숫자열·넘패드)', '길이: 3=16분음표 `=8분음표 1=4분음표 2=2분음표 4=온음표'], ['. / 0', '점 붙이기 / 쉼표로 바꾸기'], ['쉼표 채움 버튼 두 개', '모든 부족한 박자 = 빈 마디까지 전부 · 작업한 마디만 = 음표를 넣어 빨갛게 된 마디만'], ['T', '셋잇단 켜고 끄기'], ['↑ ↓', '오선 한 칸 (Shift = 반음, Ctrl = 옥타브)'], ['A ~ G', '음 이름으로 바로'], ['← → / Enter', '이전·다음 음표 (Ctrl = 다음 마디)'], ['Alt + ← →', '고른 음표를 옆 음표와 자리 바꾸기'], ['끌기', '빈 곳에서 = 여러 개 고르기, 고른 음표 = 다른 마디로 옮기기 (쓰기 모드에선 위아래 = 음높이)'], ['Insert', '고른 음표 뒤에 새 음표'], ['꾸밈·셈여림·글자…', '악센트·스타카토·테누토·마르카토·늘임표 · 셈여림 · 템포·표현 글자 (♩=100 → 재생 빠르기도)'], ['Delete', '지우기']]],
+  ['F1 음표', [['N', '쓰기 모드 켜기/끄기'], ['마디 오른쪽 위 ♩ 버튼 (쓰기 모드 끔)', '음표/쉼표 개수 고르기 — 고친 것은 두고 뒤쪽에서 늘리거나 줄임'], ['Caps Lock', '지금 마디(고른 음표·빈 마디 커서가 있는 마디)의 개수 창 열기 — ♩ 버튼과 같은 창'], ['H', '화음 탭으로 (멜로디를 다 쓴 다음에)'],['Shift + 클릭 (쓰기 모드)', '그 높이의 음을 화음으로 얹기 · 화음의 머리를 클릭하면 그 음만 고르기'], ['Alt + ↑ ↓', '큰보표·3단 악보에서 위/아래 줄로 옮기기'], ['개수 창이 떠 있을 때', '방향키 = 창 안에서 칸 옮기기 (음표/쉼표 · 숫자 · 쉼표로 채움) · Enter = 고르기 · Esc / Caps Lock = 닫기 — 개수가 정해지면 방향키는 다시 음표 이동'], ['빈 곳 클릭 (쓰기 모드 켬)', '그 높이에 음표 머리 추가'], ['음표 클릭', '고르기 (Shift = 범위, Ctrl = 하나씩 더하기)'], ['5 / 3 / ` / 1 / 2 / 4 (숫자열·넘패드)', '길이: 5=32분음표 3=16분음표 `=8분음표 1=4분음표 2=2분음표 4=온음표'], ['. / 0', '점 붙이기 / 쉼표로 바꾸기'], ['쉼표 채움 버튼 두 개', '모든 부족한 박자 = 빈 마디까지 전부 · 작업한 마디만 = 음표를 넣어 빨갛게 된 마디만'], ['T', '셋잇단 켜고 끄기'], ['↑ ↓', '오선 한 칸 (Shift = 반음, Ctrl = 옥타브)'], ['A ~ G', '음 이름으로 바로'], ['← → / Enter', '이전·다음 음표 (Ctrl = 다음 마디)'], ['Alt + ← →', '고른 음표를 옆 음표와 자리 바꾸기'], ['끌기', '빈 곳에서 = 여러 개 고르기, 고른 음표 = 다른 마디로 옮기기 (쓰기 모드에선 위아래 = 음높이)'], ['Insert', '고른 음표 뒤에 새 음표'], ['꾸밈·셈여림·글자…', '악센트·스타카토·테누토·마르카토·늘임표 · 셈여림 · 템포·표현 글자 (♩=100 → 재생 빠르기도)'], ['Delete', '지우기']]],
   ['H 화음 (멜로디 잠김)', [['← → / Enter · 클릭', '화음 넣을 자리 옮기기 — 멜로디 박마다, 넣은 화음 음의 시작·끝마다 멈춰요 (Ctrl = 다음 마디)'], ['3 / ` / 1 / 2 / 4', '그 자리에서 시작하는 화음 음 넣기 (멜로디 음 3도 아래) · 이미 있으면 길이 바꾸기 · 멜로디와 리듬이 달라도 돼요 · 마디당 16개까지'], ['.', '그 자리 화음 음에 바로 점 붙이기/떼기'], ['↑ ↓ / A ~ G', '화음 음 높이 (Shift = 반음, Ctrl = 옥타브)'], ['Insert / Shift+Insert', '그 화음 음에 한 음 더 (3도 아래 / 3도 위) · 화면의 "화음 쌓기 ＋아래 ＋위 −빼기" 단추도 같아요 · 한 자리에 6음까지'], ['넣을 때 1음~4음', '길이 단추로 새 화음 음을 넣을 때 한 번에 몇 음을 쌓을지 (3도씩 아래로)'], ['Delete', '그 자리 화음 음 지우기 (멜로디는 안 지워져요)'], ['보이는 모양', '멜로디와 같은 박·같은 길이면 한 기둥 화음 · 리듬이 다르면 멜로디 기둥은 위, 화음 기둥은 아래 · 8분음표끼리는 빔으로 이어요'], ['Alt + ↑ ↓', '위/아래 줄로'], ['Esc / H', '화음 쌓기 끝 → 음표 탭 (멜로디를 다시 고칠 수 있어요)']]],
   ['F2 악상기호', [['음표 클릭 → 단추', '스타카토·늘임표·악센트·테누토·마르카토·박자치기·꾸밈음·셋잇단·♭♮♯·셈여림·글자'], ['< · > 단추', '크레셴도·데크레셴도 (고른 음표 처음~끝) · 양 끝 ○ 끌기 = 길이 · 가운데 끌기 = 옮기기 · Delete = 지우기'], ['음표를 끌어 다른 음표에 놓기', '이음줄 만들기'], ['줄 클릭 → "붙임줄로 바꾸기" / T', '붙임줄 ↔ 이음줄 (붙임줄은 바로 옆 음끼리, 뒤 음 높이를 맞춰요)'], ['+ / S (음표 모드)', '다음 음과 붙임줄 / 이음줄']]],
   ['F3 ~ F6', [['F5 마디선', '마디선 클릭 = 도돌이·겹세로줄 · 마디 클릭 = 1·2번 괄호, D.S., Coda · 끌기·Shift+클릭 = 여러 마디에 괄호 · 아래 상태줄에 재생 순서'], ['F3 코드', '마디 위 점 클릭 → 입력 · Space / Shift+Space 또는 ◀▶ = 반 박씩 · Tab = 다음 점'], ['F4 가사', '마디 클릭 → 그 마디 가사 ([두근]처럼 묶으면 한 음에 두 글자 · _ = 건너뛰기 · 띄어쓰기 두 칸 = 빈 음 · - = 한 음) · 가사 줄(1절·2절…)은 곡 정보의 "가사 줄 수"로'], ['F6 송폼', '마디 위쪽 클릭 → Intro, Verse, Chorus …']]],
@@ -4544,7 +4544,7 @@ function shortcutsDialog() {
 const HELP_HTML = {
   ko: `<h2>BFlat Studio 사용법</h2><div class="sc help">
   <h3>1. 새 악보</h3><p>왼쪽 위 <b>파일 ▾ → 새 악보</b>에서 악보 종류(오선 · 큰보표 · 피아노+노래 · 피아노+악기 · 앙상블 2~5중주)를 고르고 제목·박자·조표·줄 수를 정해요. 아직 작업 안 한 마디는 <span class="pill blue">파란색</span>으로 보여요.</p>
-  <h3>2. 음표 넣기 (F1)</h3><p>마디 오른쪽 위의 작은 <b>♩</b> 버튼을 누르거나 <b>Caps Lock</b>을 누르면 음표 개수를 고를 수 있어요 (예: 4 → 솔 자리에 음표 머리 넷). 음표를 고르고 <b>↑↓</b> 또는 <b>A~G</b>로 높이를, <b>3</b>(16분음표) · <b>\`</b>(8분음표) · <b>1</b>(4분음표) · <b>2</b>(2분음표) · <b>4</b>(온음표)로 길이를 바꿔요. 박자가 안 맞는 마디는 <span class="pill red">빨간색</span>.</p>
+  <h3>2. 음표 넣기 (F1)</h3><p>마디 오른쪽 위의 작은 <b>♩</b> 버튼을 누르거나 <b>Caps Lock</b>을 누르면 음표 개수를 고를 수 있어요 (예: 4 → 솔 자리에 음표 머리 넷). 음표를 고르고 <b>↑↓</b> 또는 <b>A~G</b>로 높이를, <b>5</b>(32분음표) · <b>3</b>(16분음표) · <b>\`</b>(8분음표) · <b>1</b>(4분음표) · <b>2</b>(2분음표) · <b>4</b>(온음표)로 길이를 바꿔요. 박자가 안 맞는 마디는 <span class="pill red">빨간색</span>.</p>
   <p><b>N</b>으로 쓰기 모드를 켜면 오선 빈 곳을 클릭해 바로 음표를 그릴 수 있어요. 끌면 음높이가 바뀌어요.</p>
   <h3>줄 · 화음</h3><p>줄을 클릭하면 그 줄에 쓰고, <b>Alt+↑↓</b>로 위아래 줄을 오가요. 멜로디를 다 쓴 다음 <b>H</b>(또는 위 "화음" 탭)를 누르면 화음 탭이 열려요. 이때 멜로디는 잠기고, 음표를 고르고 길이 키를 누를 때마다 그 위에 화음이 얹혀요 (길이가 달라도 돼요 · ↑↓로 높이). <b>Esc</b>로 끝내면 다시 멜로디를 고칠 수 있어요.</p>
   <h3>3. 악상기호 (F2)</h3><p>음표를 눌러 고른 뒤 이음줄·붙임줄·스타카토·악센트·꾸밈음·셈여림·크레셴도 단추를 눌러요. 음표를 끌어 다른 음표에 놓으면 이음줄. 크레셴도는 양 끝 ○ 을 끌어 길이를 바꿔요.</p>
@@ -4556,7 +4556,7 @@ const HELP_HTML = {
   <h3>9. 설정 ⚙</h3><p>화면(어둡게·밝게) · 악보 종이 · 언어(한국어 · English · 日本語) · 소리 · 글꼴.</p></div>`,
   en: `<h2>How to use BFlat Studio</h2><div class="sc help">
   <h3>1. New score</h3><p>Open <b>File ▾ → New score</b> at the top left, choose a score type (single staff · grand staff · piano+voice · piano+instrument · ensemble of 2–5) and set the title, time, key and number of lines. Measures you have not worked on yet are <span class="pill blue">blue</span>.</p>
-  <h3>2. Entering notes (F1)</h3><p>Tap the small <b>♩</b> button at the top right of a measure or press <b>Caps Lock</b> to choose how many notes it gets (e.g. 4 → four note heads on G). Select a note and use <b>↑↓</b> or <b>A–G</b> for pitch, and <b>3</b> (16th note) · <b>\`</b> (8th note) · <b>1</b> (quarter note) · <b>2</b> (half note) · <b>4</b> (whole note) for length. Measures with the wrong number of beats turn <span class="pill red">red</span>.</p>
+  <h3>2. Entering notes (F1)</h3><p>Tap the small <b>♩</b> button at the top right of a measure or press <b>Caps Lock</b> to choose how many notes it gets (e.g. 4 → four note heads on G). Select a note and use <b>↑↓</b> or <b>A–G</b> for pitch, and <b>5</b> (32nd note) · <b>3</b> (16th note) · <b>\`</b> (8th note) · <b>1</b> (quarter note) · <b>2</b> (half note) · <b>4</b> (whole note) for length. Measures with the wrong number of beats turn <span class="pill red">red</span>.</p>
   <p>Press <b>N</b> for write mode: click empty staff space to draw a note right away. Drag to change its pitch.</p>
   <h3>Staves · harmony</h3><p>Click a staff to write on it; <b>Alt+↑↓</b> moves between staves. When the melody is done press <b>H</b> (or the "Harmony" tab) — the melody is locked and every length key adds a harmony note on the selected beat (lengths may differ · ↑↓ for pitch). Press <b>Esc</b> to finish and edit the melody again.</p>
   <h3>3. Marks (F2)</h3><p>Click notes to select them, then use the slur, tie, staccato, accent, grace note, dynamics and crescendo buttons. Drag a note onto another for a slur. Drag a crescendo's end ○ to change its length.</p>
@@ -4568,7 +4568,7 @@ const HELP_HTML = {
   <h3>9. Settings ⚙</h3><p>Display (dark · light) · paper · language (한국어 · English · 日本語) · sound · font.</p></div>`,
   ja: `<h2>BFlat Studioの使い方</h2><div class="sc help">
   <h3>1. 新しい楽譜</h3><p>左上の <b>ファイル ▾ → 新しい楽譜</b> で楽譜の種類(五線 · 大譜表 · ピアノ+歌 · ピアノ+楽器 · アンサンブル2〜5重奏)を選び、タイトル・拍子・調号・段数を決めます。まだ作業していない小節は <span class="pill blue">青</span> で表示されます。</p>
-  <h3>2. 音符の入力 (F1)</h3><p>小節右上の小さな <b>♩</b> ボタンを押すか <b>Caps Lock</b> を押すと音符の数を選べます (例: 4 → ソの位置に符頭4つ)。音符を選んで <b>↑↓</b> または <b>A〜G</b> で高さを、<b>3</b>(16分音符) · <b>\`</b>(8分音符) · <b>1</b>(4分音符) · <b>2</b>(2分音符) · <b>4</b>(全音符) で長さを変えます。拍が合わない小節は <span class="pill red">赤</span> になります。</p>
+  <h3>2. 音符の入力 (F1)</h3><p>小節右上の小さな <b>♩</b> ボタンを押すか <b>Caps Lock</b> を押すと音符の数を選べます (例: 4 → ソの位置に符頭4つ)。音符を選んで <b>↑↓</b> または <b>A〜G</b> で高さを、<b>5</b>(32分音符) · <b>3</b>(16分音符) · <b>\`</b>(8分音符) · <b>1</b>(4分音符) · <b>2</b>(2分音符) · <b>4</b>(全音符) で長さを変えます。拍が合わない小節は <span class="pill red">赤</span> になります。</p>
   <p><b>N</b> で書き込みモードをオンにすると、五線の空白をクリックしてすぐ音符を書けます。ドラッグで音の高さが変わります。</p>
   <h3>段 · 和音</h3><p>段をクリックするとその段に書き、<b>Alt+↑↓</b> で上下の段を移動します。メロディを書き終えたら <b>H</b>(または上の「和音」タブ)を押すと和音タブが開きます。メロディはロックされ、長さキーを押すたびに選んだ拍に和音が重なります (長さが違ってもOK · ↑↓で高さ)。<b>Esc</b> で終えるとまたメロディを直せます。</p>
   <h3>3. 発想記号 (F2)</h3><p>音符をクリックして選び、スラー・タイ・スタッカート・アクセント・装飾音・強弱・クレシェンドのボタンを押します。音符をドラッグして別の音符に置くとスラー。クレシェンドは端の○をドラッグで長さを変えます。</p>
