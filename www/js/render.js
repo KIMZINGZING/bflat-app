@@ -641,11 +641,11 @@ function measureSegs(s, c, m, nSt, tied, verses, tk) {
       const beamed = new Set();
       beamGroupsOf(list.map((n, k) => ({ n, t: ts[k] })), c).forEach(gr => gr.forEach(it => beamed.add(it.n)));
       list.forEach((n, k) => {
-        if (n.rest || !n.p || n.ph || !(n.dur === 'e' || n.dur === 's') || beamed.has(n)) return;
+        if (n.rest || !n.p || n.ph || !flagN(n) || beamed.has(n)) return;
         const ps = notePitches(n).map(p => posOf(p, clef));
         const up = VL.two ? (isOv ? VL.ovUp : !VL.ovUp) : stemUpFor(ps);
         // 꼬리 높이: 기둥 끝(가장 높은 머리 + 3.5칸, 가운데 줄까지는 늘림)에서 아래로 8분 18px(4칸 단위) · 16분은 7px 더
-        const fhi = Math.max(Math.max(...ps) + 7, 4), flo = fhi - (n.dur === 's' ? 5.6 : 4);
+        const fhi = Math.max(Math.max(...ps) + stemP(n), 4), flo = fhi - (n.dur === 't' ? 7.2 : n.dur === 's' ? 5.6 : 4);
         if (up) { flagCons.push({ si, t: ts[k], flo, fhi }); flagSet.add(n); }
       });
     };
@@ -658,7 +658,7 @@ function measureSegs(s, c, m, nSt, tied, verses, tk) {
       // 임시표 자리 (대략): 붙는 임시표 개수만큼 왼쪽에 공간
       const nAcc = accCount(n);
       // 꼬리 달린 8·16분음표 바로 뒤가 쉼표면 꼬리가 쉼표에 닿지 않게 조금 더
-      const flagGap = !n.rest && n.p && !n.ph && (n.dur === 'e' || n.dur === 's') && arr[ni + 1] && arr[ni + 1].rest ? 5 : 0;
+      const flagGap = !n.rest && n.p && !n.ph && flagN(n) && arr[ni + 1] && arr[ni + 1].rest ? (arr[ni + 1].dur === 't' ? 10 : 5) : 0;   // 32분쉼표는 왼쪽으로 더 넓어요
       // 점·2도 화음(옆으로 비킨 머리)도 자리를 차지해요
       const ps = notePitches(n).map(p => p.d).sort((a, b) => a - b);
       const second = ps.some((d0, q) => q && d0 - ps[q - 1] === 1);
@@ -766,7 +766,7 @@ function measureSegs(s, c, m, nSt, tied, verses, tk) {
       const ps = notePitches(e.n).map(p => posOf(p, clef)), lo = Math.min(...ps), hi = Math.max(...ps);
       const down = VLn.two ? (e.ov ? !VLn.ovUp : VLn.ovUp) : !stemUpFor(ps);
       // 머리 높이 ±1 (반 칸 = 4.5px · 머리 반 높이 3.9) · 임시표가 붙으면 위로 더(♭은 머리보다 높이 올라가요)
-      return (down && e.n.dur !== 'w' ? lo - 7 : lo - 1) < fhi && hi + (e.accW ? 2.5 : 1) > flo;
+      return (down && e.n.dur !== 'w' ? lo - stemP(e.n) : lo - 1) < fhi && hi + (e.accW ? 2.5 : 1) > flo;
     });
     if (hit) cons.push([t, tn, 15.1 + 2 + 5.6 + Math.max(0, ...nexts.filter(e => e.t === tn).map(e => e.accW || 0))]);
   });
@@ -830,7 +830,7 @@ function stemLowPos(s, idxs, si, clef, ctxs) {
       // 머리 아래(또는 아래 성부 기둥 끝 너머)에 붙는 꾸밈 → 그 밑까지 자리 확보 (그릴 때와 같은 artPlace)
       const below = artPlace(artMarks(n), lo, Math.max(...ps), !down, !!VL.two).filter(q => q.p < lo);
       const artPos = below.length ? Math.min(...below.map(q => q.p)) - 1 : 0;
-      lowPos = Math.min(lowPos, down ? lo - 7 - (n.dur === 's' ? 2 : 0) : lo - 1, artPos);
+      lowPos = Math.min(lowPos, down ? lo - stemP(n) - (flagN(n) > 1 ? 2 : 0) : lo - 1, artPos);
     };
     SNr(m, si).forEach(n => look(n, false));
     OVr(m, si).forEach(n => look(n, true));
@@ -851,6 +851,9 @@ function stemUpFor(posList) {
   const above = posList.filter(p => p > 4).length, below = posList.filter(p => p < 4).length;
   return below > above;
 }
+/** 기둥 길이 (오선 위치 단위 · 3.5칸 = 7): 32분음표는 꼬리·빔이 셋이라 0.75칸 더 길게 */
+function stemP(n) { return n.dur === 't' ? 8.5 : 7; }
+function grpStemP(gr) { return Math.max(...gr.map(x => stemP(x.n))); }
 /** 빔 묶음의 박 단위 (틱): 홑박자 4분 · 겹박자 점4분 · 2/2·3/2 = 2분 · 3/8 = 마디 전체 */
 function beamUnit(c) {
   if (isCompound(c)) return 72;
@@ -870,7 +873,7 @@ function beamGroupsOf(list, c) {
   const flush = () => { if (cur.length >= 2) groups.push(cur); cur = []; };
   list.forEach(it => {
     const n = it.n;
-    const beamable = !n.rest && n.p && !n.ph && (n.dur === 'e' || n.dur === 's') && !n.full;
+    const beamable = !n.rest && n.p && !n.ph && flagN(n) > 0 && !n.full;
     const last = cur[cur.length - 1];
     const contiguous = last && last.t + noteTicks(last.n, c.cap) === it.t;
     if (beamable) { if (cur.length && Math.floor(cur[0].t / unit) === Math.floor(it.t / unit) && contiguous) cur.push(it); else { flush(); cur.push(it); } }
@@ -1028,10 +1031,10 @@ function staffExtPos(m, si, clef, c) {
     if (n.ph || n.dur === 'w') up = false;
     // 아래로 뻗은 기둥 끝: 빔 묶음이면 묶음에서 가장 낮은 머리 기준 (빔이 기울어도 닿지 않게)
     //  (그릴 때: 아래 빔의 아래 끝 = 묶음에서 가장 낮은 머리 − 3.5칸 · 빔 두께는 안쪽으로)
-    if (!up && !n.ph && n.dur !== 'w') low = Math.min(low, it.grp ? Math.min(...it.grp.map(x => x.lo)) - 7 : it.lo - 7 - (n.dur === 's' ? 2 : 0));
+    if (!up && !n.ph && n.dur !== 'w') low = Math.min(low, it.grp ? Math.min(...it.grp.map(x => x.lo)) - grpStemP(it.grp) : it.lo - stemP(n) - (flagN(n) > 1 ? 2 : 0));
     // 아래 기둥 셋잇단: 기둥 끝 아래 16px 에 "3"과 괄호 (그릴 때 flushTri) → 그 밑까지 (계이름·가사가 닿지 않게)
-    if (n.tri && !up) low = Math.min(low, (n.ph || n.dur === 'w' ? it.lo : it.grp ? Math.min(...it.grp.map(x => x.lo)) - 7 : it.lo - 7) - 4);
-    let y = up ? it.hi + 7 + (it.grp ? Math.max(...it.grp.map(x => x.hi)) - it.hi + 2 : 0) : it.hi + 1.5;
+    if (n.tri && !up) low = Math.min(low, (n.ph || n.dur === 'w' ? it.lo : it.grp ? Math.min(...it.grp.map(x => x.lo)) - grpStemP(it.grp) : it.lo - stemP(n)) - 4);
+    let y = up ? it.hi + (it.grp ? grpStemP(it.grp) : stemP(n)) + (it.grp ? Math.max(...it.grp.map(x => x.hi)) - it.hi + 2 : 0) : it.hi + 1.5;
     // 머리 위(또는 위 성부 기둥 끝 너머 · 마르카토는 오선 위)에 붙는 꾸밈 (그릴 때와 같은 artPlace)
     const aboveA = artPlace(artMarks(n), it.lo, it.hi, up, VL.two).filter(q => q.p > it.hi);
     if (aboveA.length) y = Math.max(y, Math.max(...aboveA.map(q => q.p)) + 1.5);
@@ -1045,9 +1048,9 @@ function staffExtPos(m, si, clef, c) {
     if (n.rest || !n.p) return;
     const ps = notePitches(n).map(p => posOf(p, clef)), hi = Math.max(...ps), lo = Math.min(...ps);
     const stem = !n.ph && n.dur !== 'w';
-    if (VL.two && VL.ovUp && stem) top = Math.max(top, hi + 7 + ((n.dur === 'e' || n.dur === 's') ? 2 : 0));
+    if (VL.two && VL.ovUp && stem) top = Math.max(top, hi + stemP(n) + (flagN(n) ? 2 : 0));
     else top = Math.max(top, hi + 1.5);
-    if (VL.two && !VL.ovUp && stem) low = Math.min(low, lo - 7 - (n.dur === 's' ? 2 : 0));
+    if (VL.two && !VL.ovUp && stem) low = Math.min(low, lo - stemP(n) - (flagN(n) > 1 ? 2 : 0));
   });
   return { top, low };
 }
@@ -1503,6 +1506,11 @@ function svgRest(dur, x, staffTop, col) {
       const t = y(5) + 1;
       return `<circle cx="${f1(x - 1.5)}" cy="${f1(t)}" r="2.4" fill="${col}"/><circle cx="${f1(x - 3.5)}" cy="${f1(t + 8)}" r="2.4" fill="${col}"/>` +
         `<path d="M${f1(x - 1.5)} ${f1(t + 1.5)} Q${f1(x + 2)} ${f1(t + 3)} ${f1(x + 5)} ${f1(t - 1.5)} L${f1(x - 1)} ${f1(t + 23)} M${f1(x - 3.5)} ${f1(t + 9.5)} Q${f1(x)} ${f1(t + 11)} ${f1(x + 3)} ${f1(t + 6.5)}" fill="none" stroke="${col}" stroke-width="1.4"/>`;
+    }
+    case 't': {   // 32분쉼표: 16분쉼표 위에 갈고리 하나 더 (한 칸 위에서 시작)
+      const t = y(7) + 1, hook = (dx, dy) => `<circle cx="${f1(x + dx)}" cy="${f1(t + dy)}" r="2.3" fill="${col}"/>`, arc = (dx, dy) => `M${f1(x + dx)} ${f1(t + dy + 1.5)} Q${f1(x + dx + 3.5)} ${f1(t + dy + 3)} ${f1(x + dx + 6.5)} ${f1(t + dy - 1.5)}`;
+      return hook(-0.5, 0) + hook(-2.4, 8.6) + hook(-4.3, 17.2) +
+        `<path d="${arc(-0.5, 0)} L${f1(x - 1)} ${f1(t + 32)} ${arc(-2.4, 8.6)} ${arc(-4.3, 17.2)}" fill="none" stroke="${col}" stroke-width="1.4"/>`;
     }
   }
   return '';
@@ -2176,11 +2184,11 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
       const others = notesGeo.filter(q => !!q.ov !== !!gg.ov && !q.rest && q.heads && q.t < gg.t + d && q.t + noteTicks(q.n, c.cap) > gg.t);
       if (VL && isUpperV(gg) && (gg.ov || sep.length)) {
         const hi = Math.max(-99, ...others.map(q => q.maxPos));
-        const low = { w: 6, h: 4, q: 1, e: 2, s: 0 }[n.full ? 'w' : n.dur];
+        const low = { w: 6, h: 4, q: 1, e: 2, s: 0, t: 0 }[n.full ? 'w' : n.dur];
         if (hi > -99 && hi + 2 > low) dy = Math.ceil((hi + 2 - low) / 2) * SP;
       } else if (VL && !isUpperV(gg)) {
         const lo = Math.min(99, ...others.map(q => q.minPos));
-        const high = { w: 7, h: 5, q: 7, e: 6, s: 6 }[n.full ? 'w' : n.dur];
+        const high = { w: 7, h: 5, q: 7, e: 6, s: 6, t: 8 }[n.full ? 'w' : n.dur];
         if (lo < 99 && high + 2 > lo) dy = -Math.ceil((high + 2 - lo) / 2) * SP;
       }
       gg.restDy = dy;
@@ -2305,10 +2313,10 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
       // 기둥 · 꼬리
       if (!n.ph && n.dur !== 'w' && !gg.beam) {
         const sx = up ? x + 5.1 : x - 5.1;
-        const ey = up ? Math.min(gg.yHigh - 3.5 * SP, yOf(top, 4)) : Math.max(gg.yLow + 3.5 * SP, yOf(top, 4));
+        const sl = stemP(n) / 2 * SP, ey = up ? Math.min(gg.yHigh - sl, yOf(top, 4)) : Math.max(gg.yLow + sl, yOf(top, 4));
         o2 += `<line x1="${f1(sx)}" y1="${f1(up ? gg.yLow : gg.yHigh)}" x2="${f1(sx)}" y2="${f1(ey)}" stroke="${col}" stroke-width="1.2"/>`;
         gg.stemEnd = ey;
-        if (n.dur === 'e' || n.dur === 's') o2 += svgFlag(sx, ey, up, col, n.dur === 's' ? 2 : 1);
+        if (flagN(n)) o2 += svgFlag(sx, ey, up, col, flagN(n));
       }
       // 꾸밈
       //  자리 = artPlace (머리 쪽 · 스타카토·테누토는 칸 가운데 · 나머지는 오선 밖 · 마르카토는 오선 위 · 두 성부면 성부 쪽)
@@ -2350,7 +2358,7 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
     const up = gr[0].stemUp;
     const col = gr.some(x => x.sel) ? '#2563eb' : '#111';
     const sx = gr.map(gg => up ? gg.x + 5.1 : gg.x - 5.1);
-    const nat = gr.map(gg => up ? gg.yHigh - 3.5 * SP : gg.yLow + 3.5 * SP);
+    const sl = grpStemP(gr) / 2 * SP, nat = gr.map(gg => up ? gg.yHigh - sl : gg.yLow + sl);
     const x1 = sx[0], x2 = sx[sx.length - 1];
     // 기울기 (표기법): 첫 음 → 끝 음 방향 · 최대 1칸 · 덧줄 밖 음(첫째 덧줄 너머)이 있으면 1/2칸까지 · 첫·끝 음이 같으면 수평
     let dy = nat[nat.length - 1] - nat[0];
@@ -2368,15 +2376,19 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
     const beamPoly = (xa, xb, off) => `<polygon points="${f1(xa)},${f1(by(xa) + off * dir)} ${f1(xb)},${f1(by(xb) + off * dir)} ${f1(xb)},${f1(by(xb) + (off + th) * dir)} ${f1(xa)},${f1(by(xa) + (off + th) * dir)}" fill="${col}"/>`;
     o3 += beamPoly(x1 - 0.6, x2 + 0.6, 0);
     // 2차 빔: 빔 두께 0.5칸 + 사이 1/4칸 (표기법)
-    const off2 = th + SP / 4;
-    gr.forEach((gg, q) => {
-      if (gg.n.dur !== 's') return;
-      const prev = gr[q - 1], next = gr[q + 1];
-      if (next && next.n.dur === 's') o3 += beamPoly(sx[q] - 0.6, sx[q + 1] + 0.6, off2);
-      else if (!(prev && prev.n.dur === 's')) {
-        if (next) o3 += beamPoly(sx[q], sx[q] + 9, off2); else o3 += beamPoly(sx[q] - 9, sx[q], off2);
-      }
-    });
+    // 2번째(16분) · 3번째(32분) 빔: 이웃도 그 빔을 가지면 잇고, 혼자면 짧은 토막
+    //  (토막은 안쪽으로 · 양쪽에 이웃이 있으면 같은 반 박에 있는 쪽으로 — 8분 + 32분 옆 16분처럼)
+    for (let lv = 2; lv <= 3; lv++) {
+      const off2 = (lv - 1) * (th + SP / 4), has = x => !!x && flagN(x.n) >= lv;
+      gr.forEach((gg, q) => {
+        if (!has(gg)) return;
+        const prev = gr[q - 1], next = gr[q + 1];
+        if (has(next)) o3 += beamPoly(sx[q] - 0.6, sx[q + 1] + 0.6, off2);
+        else if (!has(prev)) {
+          if (lv === 3 && prev && next ? Math.floor(gg.t / 12) === Math.floor(next.t / 12) : next) o3 += beamPoly(sx[q], sx[q] + 9, off2); else o3 += beamPoly(sx[q] - 9, sx[q], off2);
+        }
+      });
+    }
     out.push(o3);
   });
   // 계이름 (켠 줄만): 오선 아래에, 화음이면 높은 음부터 아래로 쌓아요
@@ -2387,7 +2399,7 @@ function drawStaffNotes(s, c, g, sys, i, si, out, o, lay) {
     // 음표마다 가장 아래 끝(머리·덧줄·아래로 내린 기둥·빔) 밑에 적어요 · 빔으로 묶인 음표는 같은 높이로
     const lowOf = gg => {
       let y = Math.max(bot, gg.yLow + 5);
-      if (gg.stemUp === false && gg.stemEnd !== undefined) y = Math.max(y, gg.stemEnd + (gg.n.dur === 's' ? 9 : 5));
+      if (gg.stemUp === false && gg.stemEnd !== undefined) y = Math.max(y, gg.stemEnd + (flagN(gg.n) > 1 ? 9 : 5));
       // 아래 기둥 셋잇단의 "3"·괄호 (기둥 끝 아래 16 = 글자 밑줄) 밑으로
       if (gg.n.tri && gg.stemUp === false && !gg.ov) y = Math.max(y, Math.max(gg.yLow, gg.stemEnd !== undefined ? gg.stemEnd : gg.yLow) + 18);
       // 머리 아래 꾸밈(스타카토·테누토·악센트)과 겹치지 않게 그 밑으로
