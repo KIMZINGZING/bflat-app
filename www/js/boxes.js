@@ -200,10 +200,10 @@ class FileBox {
   /** "불러오기" 상자 글씨 (저장하는 중 · 어느 폴더에) */
   paintIn() {
     const b = $(`.lc-modal.box-${this.kind} #bxIn`); if (!b) return;
-    const f = this.F.alive(this.st.fo), pdf = this.kind === 'pdf';
+    const f = this.F.alive(this.st.fo), at = f && this.F.path(this.st.fo), pdf = this.kind === 'pdf';
     b.classList.toggle('busy', !!this.busy);
     $('b', b).textContent = this.busy || (pdf ? LG('PDF 불러오기', 'Add PDFs', 'PDFを読み込む') : LG('사진 불러오기', 'Add photos', '写真を読み込む'));
-    $('i', b).textContent = this.busy ? LG('잠깐만 기다려 주세요', 'Please wait', '少しお待ちください') : f ? LG(`내 파일에서 골라 📂 ${f.name} 폴더에 저장`, `Pick from my files → 📂 ${f.name}`, `ファイルから選んで 📂 ${f.name} に保存`)
+    $('i', b).textContent = this.busy ? LG('잠깐만 기다려 주세요', 'Please wait', '少しお待ちください') : f ? LG(`내 파일에서 골라 📂 ${at} 폴더에 저장`, `Pick from my files → 📂 ${at}`, `ファイルから選んで 📂 ${at} に保存`)
       : pdf ? LG('내 파일에서 골라 저장 · 여러 개도 돼요', 'Pick from my files and keep them here · several at once is fine', 'ファイルから選んでここに保存 · 複数もOK') : LG('내 사진에서 골라 저장 · 여러 장도 돼요', 'Pick from my photos and keep them here · several at once is fine', '写真から選んでここに保存 · 複数もOK');
   }
 
