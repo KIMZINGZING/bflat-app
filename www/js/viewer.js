@@ -26,7 +26,7 @@ const Home = {
   resumable() { return App.blank ? App.saved : App.s; },
   /* 왼쪽(폰은 위) 악보 만들기: 새 종이 두 장 + 연필 · 사진 · PDF · 이어서 쓰기
      오른쪽(폰은 아래) 악보 열기 (시안 A8 · 2-2): 윗줄 = 악보함 · PDF 파일 · 사진 파일 (칸 없이 큰 그림 · 이름 · 짧은 줄)
-       아랫줄 = 내가 만든 악보 → 없으면 PDF로 열었던 악보 → 그래도 없으면 빈 오선지 (살짝 기울여 놓기 · 폰은 1장) */
+       아랫줄 = 최근에 연 악보 (프로그램 · PDF · 사진 · 종류마다 그림이 달라요) → 모자라면 악보함 악보 → 빈 오선지 (살짝 기울여 놓기 · 폰은 가장 최근 1장) */
   draw() {
     const el = $('#home'), r = this.resumable(), rt = r ? (App.blank ? r.title : docTitle()) || LG('제목 없음', 'Untitled', '無題') : '';
     const row = (k, ic, t, s, off) => `<button class="hm-row" data-hm="${k}"${off ? ' disabled' : ''}>${ic}<span class="tx"><b>${t}</b><i data-notr>${s}</i></span><span class="go" aria-hidden="true">›</span></button>`;
@@ -48,23 +48,23 @@ const Home = {
   },
   tiles() {
     const t = (k, ic, n, s, id) => `<button class="hm-op" data-hm="${k}"><span class="ic">${ic}</span><b>${n}</b><i data-notr${id ? ` id="${id}"` : ''}>${s}</i><em aria-hidden="true"></em></button>`;
-    return t('lib', this.icBox(), LG('악보함', 'My scores', '楽譜箱'), LG('저장한 악보', 'Saved scores', '保存した楽譜'), 'hmLibN')
+    return t('lib', this.icBook(), LG('악보함', 'My scores', '楽譜箱'), LG('저장한 악보', 'Saved scores', '保存した楽譜'), 'hmLibN')
       + t('pdfview', this.icPdf(), LG('PDF 파일', 'PDF file', 'PDFファイル'), LG('내 파일에서 고르기', 'Pick from my files', 'ファイルから選ぶ'))
       + t('photo', this.icPhoto(), LG('사진 파일', 'Photo file', '写真ファイル'), LG('사진첩에서 고르기', 'Pick from my photos', '写真から選ぶ'));
   },
-  /** 악보함 그림: 상자에 꽂힌 종이 두 장 = 오선 5줄 · 왼쪽 = 솔(아래 둘째 줄) 8분음표 기둥 위 · 오른쪽 = 시(가운데 줄) 8분음표 기둥 아래
-   *  종이 기울기대로 돌린 묶음 안에 곧은 오선을 그어서 음표 머리가 줄에 정확히 걸려요 · 꼬리는 늘 기둥 오른쪽 */
-  icBox() {
-    const G = 5.5, staff = `<g stroke-width="1.1">${[-2, -1, 0, 1, 2].map(i => `<path d="M-19 ${i * G}H19"/>`).join('')}</g>`;
-    const hd = (x, y) => `<path transform="translate(${x} ${y}) scale(.5)" d="M-7 1 C-8 -6 5 -9 7 -2 C8 5 -5 8 -7 1Z" fill="currentColor" stroke-width="2"/>`;
-    const up = (x, y) => hd(x, y) + `<path d="M${x + 3.5} ${y - 1} V${y - 18.5} C${x + 5} ${y - 14} ${x + 9.5} ${y - 13} ${x + 8.5} ${y - 7}"/>`;
-    const dn = (x, y) => hd(x, y) + `<path d="M${x - 3.5} ${y + .5} V${y + 18} C${x - 2} ${y + 13.5} ${x + 2.5} ${y + 12.5} ${x + 1.5} ${y + 6.5}"/>`;
-    return `<svg viewBox="0 0 98 98" aria-hidden="true"><g transform="translate(49 62) scale(.56)" stroke-width="3.93"><g fill="var(--fill,none)"><path d="M-42 -14 L-50 -66 C-30 -70 -14 -72 4 -73 L10 -14Z"/><path d="M-8 -14 L2 -78 C20 -76 38 -72 52 -69 L44 -14Z"/></g>`
-      + `<g transform="translate(-22 -50) rotate(-7.4)" stroke-width="1.6">${staff}${up(-2, G)}</g><g transform="translate(24 -55) rotate(9)" stroke-width="1.6">${staff}${dn(1, 0)}</g>`
-      + `<path fill="var(--fill,none)" d="M-66 -24 C-30 -27 30 -22 66 -25 C64 0 60 24 58 46 C30 49 -30 45 -58 47 C-61 24 -65 0 -66 -24Z"/><path d="M-22 4 C-8 2 8 5 22 3 C23 10 22 15 21 20 C8 22 -8 19 -21 21 C-22 15 -23 10 -22 4Z M-66 -24 L-74 -38 M66 -25 L75 -39"/></g></svg>`;
+  /** 악보함 그림 (시안 15차 4번): 악보책 = 책등 + 표지에 오선 5줄 · 솔(아래 둘째 줄) 8분음표 (기둥 위 · 꼬리는 오른쪽) + 제목 줄 */
+  icBook() {
+    return '<svg viewBox="0 0 98 98" aria-hidden="true"><path fill="var(--fill,none)" d="M17 8 C36.8 6.8 63.2 9 83 8 C83.8 32.6 82.4 65.4 83 90 C63.2 91.2 36.8 89.2 17 90 C16.2 65.4 17.6 32.6 17 8Z"/><path d="M29 8 C28.4 34 29.6 64 29 90"/>'
+      + `<g stroke-width="1.2">${[30, 36, 42, 48, 54].map(y => `<path d="M37 ${y}H75"/>`).join('')}</g><path transform="translate(52 48) scale(.577)" d="M-7 1 C-8 -6 5 -9 7 -2 C8 5 -5 8 -7 1Z" fill="currentColor" stroke-width="1.4"/><path stroke-width="1.7" d="M55.8 47.1 V27 C57.6 32.7 63.9 33 62.1 39.6"/>`
+      + '<path d="M44 70 C52 69 60 71 68 70 M49 78 C54 77.4 59 78.6 63 78"/></svg>';
   },
   icPdf() { return '<svg viewBox="0 0 98 98" aria-hidden="true"><path fill="var(--fill,none)" d="M18 8 C36 6 54 8 66 7 L84 25 C84 46 83 70 84 91 C60 93 38 90 17 91 C18 64 16 36 18 8Z"/><path d="M66 7 C66 14 65 20 66 26 L84 25"/><path stroke-width="1.2" d="M28 24H58M28 29H58M28 34H58M28 39H58M28 44H58"/><path d="M25 57 C40 56 60 57 75 57 C75 65 76 72 75 80 C60 81 40 80 25 80 C24 72 25 65 25 57Z"/><text x="50" y="76" text-anchor="middle" font-size="20" fill="currentColor" stroke="none">PDF</text></svg>'; },
-  icPhoto() { return '<svg viewBox="0 0 98 98" aria-hidden="true"><path fill="var(--fill,none)" d="M8 20 C30 18 66 19 90 20 C91 42 90 62 90 82 C64 84 34 83 8 82 C7 62 8 42 8 20Z"/><circle cx="68" cy="38" r="7.5"/><path d="M14 76 L35 50 C38 47 40 47 43 50 L56 64 L64 56 C66 54 68 54 70 56 L85 72"/></svg>'; },
+  /** 사진 파일 그림 (시안 13차 '나'): 사진 두 장이 겹친 모양 */
+  icPhoto() { return '<svg viewBox="0 0 98 98" aria-hidden="true"><path fill="var(--fill,none)" transform="rotate(9 60 40)" d="M24 14 C43.2 12.8 68.8 15 88 14 C88.8 29 87.4 49 88 64 C68.8 65.2 43.2 63.2 24 64 C23.2 49 24.6 29 24 14Z"/><g transform="rotate(-4 44 58)"><path fill="var(--fill,none)" d="M8 30 C29 28.8 57 31 78 30 C78.8 46.2 77.4 67.8 78 84 C57 85.2 29 83.2 8 84 C7.2 67.8 8.6 46.2 8 30Z"/><circle cx="57.5" cy="45.5" r="5.8"/><path d="M14.6 77 L31.8 57 Q35 54 38.4 57 L49 68 L54.9 62.5 Q58.2 59.5 61.5 62.5 L72 74"/></g></svg>'; },
+  /** 아랫줄 이름 앞 그림: 프로그램 악보 = 종이 + 8분음표 (기둥 위 · 꼬리는 오른쪽) */
+  icNote() { return '<svg viewBox="0 0 98 98" aria-hidden="true"><path fill="var(--fill,none)" d="M16 8 C36 6 60 8 82 7 C83 34 81 64 82 91 C60 93 38 91 15 92 C16 64 14 36 16 8Z"/><g transform="translate(43 69) scale(1.55)"><path d="M-7 1 C-8 -6 5 -9 7 -2 C8 5 -5 8 -7 1Z" fill="currentColor" stroke-width="1"/><path stroke-width="2.6" d="M6.5 -2 V-31 C8 -23 17 -22 15 -11"/></g></svg>'; },
+  /** 딱지 안의 작은 8분음표 */
+  icEighth() { return '<svg viewBox="0 0 20 24" aria-hidden="true"><path d="M2.6 19.4 C1.8 15.6 8.6 13.6 10 17.2 C10.8 21 3.8 22.8 2.6 19.4Z" fill="currentColor"/><path d="M9.9 17.4 V2.4 C10.8 7 17 7.4 15.4 13.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>'; },
   /** 빈 오선지 한 장 (A4 비율) */
   blankSheet() { return '<svg viewBox="0 0 164 232" aria-hidden="true"><g stroke="var(--pl)" stroke-width=".8">' + Array.from({ length: 10 }, (_, i) => [0, 1, 2, 3, 4].map(j => `<line x1="13" x2="151" y1="${20 + i * 21.5 + j * 2.6}" y2="${20 + i * 21.5 + j * 2.6}"/>`).join('')).join('') + '</g></svg>'; },
   /** 새 종이 두 장 (오선) + 선으로 그린 연필 · 색은 악보 종이 설정을 따라요 */
@@ -77,7 +77,7 @@ const Home = {
   icCam() { return '<svg viewBox="0 0 98 98" aria-hidden="true"><path d="M8 30 C20 28 24 29 30 29 L36 18 C46 17 54 18 62 18 L68 29 C78 28 84 29 91 30 C92 48 91 62 91 76 C60 78 34 77 8 76 C7 60 8 46 8 30Z"/><circle cx="49" cy="51" r="16"/><path d="M42 57 V45 L57 42 V54 M42 57 a3.5 3 0 1 1 -1 -2 M57 54 a3.5 3 0 1 1 -1 -2"/></svg>'; },
   icDoc() { return '<svg viewBox="0 0 98 98" aria-hidden="true"><path d="M16 8 C36 6 56 8 70 7 L86 24 C86 46 85 70 86 92 C60 94 36 91 15 92 C16 64 14 36 16 8Z M70 7 C70 14 69 20 70 25 L86 24"/><path stroke-width="1.2" d="M26 38H74M26 44H74M26 50H74M26 56H74M26 62H74"/><g transform="translate(38 57) scale(.6)"><path d="M-7 1 C-8 -6 5 -9 7 -2 C8 5 -5 8 -7 1Z" fill="currentColor"/><path d="M7 -2 C6.5 -14 7.5 -26 7 -36"/></g><path d="M54 80 H74 M67 73 L75 80 L67 87" stroke="var(--blue)" stroke-width="2.8"/></svg>'; },
 
-  /* ---------- 악보함: 최근에 고친 악보 6개 (폰은 4개) · 첫 쪽을 작게 ---------- */
+  /* ---------- 아랫줄: 최근에 연 악보 3장 (폰은 1장) · 첫 쪽을 작게 ---------- */
   _thumbs: new Map(), _items: [], _shelfSeq: 0,
   /** 넓은 화면 (컴퓨터 전체 화면): 화면 모양은 그대로 두고 통째로 키워요 — 옆이나 아래가 화면 끝에 닿을 때까지 (스크롤은 생기지 않게) */
   zoom() {
@@ -90,48 +90,74 @@ const Home = {
     if (z > 1.02) { w.style.zoom = z.toFixed(3); w.style.minHeight = 'auto'; }
   },
   rezoom() { if (!this.on) return; clearTimeout(this._zt); this._zt = setTimeout(() => { if (this.on) this.zoom(); }, 100); },
-  _pdfs: [],
+  /** 아랫줄에 놓을 악보 3장: 이 기기에서 최근에 연 차례 (프로그램 악보 · PDF · 사진을 섞어서)
+   *  → 모자라면 아직 안 열어 본 악보함 악보 (최근에 고친 차례) */
+  async recent() {
+    let all = [], files = [];
+    try { all = ((await Lib.list()).items || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)); } catch (e) { console.error(e); }
+    try { files = await PdfRecent.list(); } catch (e) { console.error(e); }
+    const at = LibRecent.map(), lib = all.map(it => ({ kind: 'score', lib: it, name: it.name || '', t: at[it.id] || 0 }));
+    // 파일로 열었던 악보를 그 뒤에 악보함에 저장했으면 악보함 것 하나만 (같은 악보가 두 장 놓이지 않게)
+    files = files.filter(f => f.kind !== 'score' || !lib.some(x => x.t >= f.t && (x.name === f.name || x.name === f.title)))
+      .map(f => ({ kind: f.kind || 'pdf', file: f, name: f.name, t: f.t }));
+    const rows = lib.filter(x => x.t).concat(files).sort((a, b) => b.t - a.t).concat(lib.filter(x => !x.t));
+    return { rows: rows.slice(0, 3), saved: all.length };
+  },
   async shelf() {
     const g = $('#hmGrid'); if (!g) return;
-    const seq = ++this._shelfSeq;
-    let all = [], pdfs = [];
-    try { all = ((await Lib.list()).items || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)); } catch (e) { console.error(e); }
-    try { pdfs = await PdfRecent.list(); } catch (e) { console.error(e); }
+    const seq = ++this._shelfSeq, { rows, saved } = await this.recent();
     if (seq !== this._shelfSeq || !this.on) return;
-    const cnt = $('#hmLibN'); if (cnt) cnt.textContent = LG(`저장한 악보 ${all.length}곡`, `${all.length} saved`, `保存した楽譜 ${all.length}曲`);
-    const items = this._items = all.slice(0, 3);
-    this._pdfs = pdfs.slice(0, 3 - items.length);
-    const R = [-2, 1.5, -1], blank = this.blankSheet(), name = t => `<b><span class="nm" data-notr>${esc(t)}</span></b>`;
-    let h = items.map((it, i) => `<button class="hm-bt hm-sc" data-hm="sc" data-i="${i}" style="--r:${R[i]}deg" title="${esc(it.name || '')}"><div class="hm-th">${this._thumbs.get(this.tkey(it)) || blank}</div>${name(it.name || LG('제목 없음', 'Untitled', '無題'))}</button>`).join('');
-    h += this._pdfs.map((p, j) => `<button class="hm-bt hm-pf" data-hm="rpdf" data-i="${j}" style="--r:${R[items.length + j]}deg" title="${esc(p.name)}.pdf"><div class="hm-th">${p.thumb ? `<img src="${p.thumb}" alt="">` : blank}<svg class="dog" viewBox="0 0 24 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H24V24Z" fill="var(--hb)"/><path d="M0 0L24 24H0Z" fill="var(--pl)"/></svg><span class="chip">PDF</span></div><b><span class="pi">${this.icPdf()}</span><span class="nm" data-notr>${esc(p.name)}.pdf</span></b></button>`).join('');
-    for (let k = items.length + this._pdfs.length; k < 3; k++) h += `<button class="hm-bt hm-bl" data-hm="blank" style="--r:${R[k]}deg" aria-label="${LG('새 악보 만들기', 'New score', '新しい楽譜')}"><div class="hm-th">${blank}</div><b><span class="nm">${LG('빈 오선지', 'Blank staff paper', '白紙の五線紙')}</span></b></button>`;
+    const cnt = $('#hmLibN'); if (cnt) cnt.textContent = LG(`저장한 악보 ${saved}곡`, `${saved} saved`, `保存した楽譜 ${saved}曲`);
+    this._items = rows;
+    const R = [-2, 1.5, -1], blank = this.blankSheet();
+    let h = rows.map((x, i) => this.card(x, i, R[i], blank)).join('');
+    for (let k = rows.length; k < 3; k++) h += `<button class="hm-bt hm-bl" data-hm="blank" style="--r:${R[k]}deg" aria-label="${LG('새 악보 만들기', 'New score', '新しい楽譜')}"><div class="hm-th">${blank}</div><b><span class="nm">${LG('빈 오선지', 'Blank staff paper', '白紙の五線紙')}</span></b></button>`;
     g.querySelectorAll('.hm-bt').forEach(e => e.remove());
     g.insertAdjacentHTML('beforeend', h);
     this.zoom();
     // 첫 쪽 그림은 하나씩 천천히 (화면이 멈추지 않게) · 한 번 그린 건 기억
-    const need = items.map((it, i) => [it, i]).filter(([it]) => !this._thumbs.has(this.tkey(it)));
+    const need = rows.map((x, i) => [x, i]).filter(([x]) => x.kind === 'score' && !this._thumbs.has(this.tkey(x)));
     if (!need.length) return;
     await Viewer.fonts();
-    for (const [it, i] of need) {
+    for (const [x, i] of need) {
       if (seq !== this._shelfSeq || !this.on) return;
       await new Promise(r => setTimeout(r, 16));
-      const svg = await this.thumb(it);
+      const svg = await this.thumb(x);
       if (seq !== this._shelfSeq || !this.on) return;
-      const th = g.querySelector(`.hm-sc[data-i="${i}"] .hm-th`); if (th && svg) th.innerHTML = svg;
+      const th = g.querySelector(`.hm-sc[data-i="${i}"] .pg`); if (th && svg) th.innerHTML = svg;
     }
   },
-  tkey(it) { return `${it.id}|${it.updated}|${App.settings.scoreFont}`; },
-  async thumb(it) {
-    const k = this.tkey(it); if (this._thumbs.has(k)) return this._thumbs.get(k);
+  /** 아랫줄 한 장 · 무엇으로 열었는지에 따라 종이와 이름 앞 그림이 조금씩 달라요
+   *   프로그램 악보 = 반듯한 종이 + 8분음표 · PDF = 접힌 귀퉁이 + PDF · 사진 = 반듯한 종이 + '사진' 딱지 (책상 같은 바탕은 paperOnly 가 걷어 내요) */
+  card(x, i, r, blank) {
+    const K = {
+      score: { c: 'hm-sc', ic: this.icNote(), nm: x.name || LG('제목 없음', 'Untitled', '無題'), say: LG('프로그램 악보', 'BFlat score', 'プログラムの楽譜') },
+      pdf: { c: 'hm-pf', ic: this.icPdf(), nm: x.name + '.pdf', say: 'PDF' },
+      photo: { c: 'hm-ph', ic: this.icPhoto(), nm: x.name, say: LG('사진', 'Photo', '写真') }
+    }[x.kind];
+    const img = x.file && x.file.thumb ? `<img src="${x.file.thumb}" alt="">` : blank;
+    const th = x.kind === 'score' ? `<div class="pg">${this._thumbs.get(this.tkey(x)) || blank}</div><span class="chip nt">${this.icEighth()}</span>`
+      : x.kind === 'pdf' ? `${img}<svg class="dog" viewBox="0 0 24 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H24V24Z" fill="var(--hb)"/><path d="M0 0L24 24H0Z" fill="var(--pl)"/></svg><span class="chip">PDF</span>`
+        : `${img}<span class="chip">${K.say}</span>`;
+    return `<button class="hm-bt hm-rc ${K.c}" data-hm="rec" data-i="${i}" style="--r:${r}deg" title="${esc(K.say + ' · ' + K.nm)}"><div class="hm-th">${th}</div><b><span class="pi">${K.ic}</span><span class="nm" data-notr>${esc(K.nm)}</span></b></button>`;
+  },
+  openRecent(x) {
+    if (!x) return;
+    if (x.file) return PdfRecent.open(x.file);
+    return Viewer.openLib(x.lib).then(() => { if (Viewer.on) Viewer.from = 'home'; });
+  },
+  tkey(x) { return x.lib ? `${x.lib.id}|${x.lib.updated}|${App.settings.scoreFont}` : `${x.file.id}|${x.file.t}|${App.settings.scoreFont}`; },
+  async thumb(x) {
+    const k = this.tkey(x); if (this._thumbs.has(k)) return this._thumbs.get(k);
     try {
-      const doc = await Lib.load(it.id), so = isBookDoc(doc) ? doc.songs[0] : doc;
+      const doc = x.lib ? await Lib.load(x.lib.id) : await readScoreFile(PdfRecent.fileOf(x.file)), so = isBookDoc(doc) ? doc.songs[0] : doc;
       fixIds(so);
       const p = bookSongPages(so, VW_LOPT)[0]; if (!p) return '';
       const pw = p.pw || L.PW, h = Math.min(p.h, pw * 1.414);
       const svg = `<svg class="sc" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(pw)} ${f1(h)}" aria-hidden="true">${p.parts.join('')}</svg>`;
       if (this._thumbs.size > 40) this._thumbs.clear();
       this._thumbs.set(k, svg); return svg;
-    } catch (e) { console.error('악보 그림을 만들지 못했어요', it.name, e); return ''; }
+    } catch (e) { console.error('악보 그림을 만들지 못했어요', x.name, e); return ''; }
   },
   click(e) {
     const b = e.target.closest('[data-hm]'); if (!b || b.disabled) return;
@@ -140,10 +166,10 @@ const Home = {
     if (b.dataset.hm === 'pdf') { pdfDialog(); return; }
     if (b.dataset.hm === 'pdfview') { pdfViewDialog('home'); return; }
     if (b.dataset.hm === 'photo') { photoViewDialog('home'); return; }
-    if (b.dataset.hm === 'rpdf') { PdfRecent.open(this._pdfs[+b.dataset.i]); return; }
-    if (b.dataset.hm === 'sc') { const it = this._items[+b.dataset.i]; if (it) Viewer.openLib(it).then(() => { if (Viewer.on) Viewer.from = 'home'; }); return; }
+    if (b.dataset.hm === 'rec') { this.openRecent(this._items[+b.dataset.i]); return; }
     if (b.dataset.hm === 'resume') {
       if (App.blank && App.saved) { App.s = App.saved; App.saved = null; leaveBlank(); if (Native()) Native().set_title(App.s.title); buildSubbar(); }
+      LibRecent.touch(App.libId);
       this.hide(); render();
     }
   }
@@ -242,8 +268,8 @@ const Viewer = {
   /* ---------- 열기 · 닫기 ---------- */
   async openLib(it) {
     // 편집 화면에 열려 있는 악보면 저장 안 한 고친 내용까지 그대로 보여요
-    if (App.libId === it.id && !App.blank) return this.open(docOut(), { id: it.id, name: it.name, live: true });
-    try { return await this.open(await Lib.load(it.id), { id: it.id, name: it.name }); }
+    if (App.libId === it.id && !App.blank) { LibRecent.touch(it.id); return this.open(docOut(), { id: it.id, name: it.name, live: true }); }
+    try { const doc = await Lib.load(it.id); LibRecent.touch(it.id); return await this.open(doc, { id: it.id, name: it.name }); }
     catch (e) { console.error(e); toast(LG('열 수 없어요: ', 'Cannot open: ', '開けません: ') + e.message, 4000); }
   },
   openCurrent() {
@@ -361,6 +387,7 @@ const Viewer = {
     this.pdfEnd(); clearTimeout(this._ps);
     $('#modalRoot').innerHTML = '';
     if (wrote && !App.blank) render();       // 고치던 악보에 쓴 필기가 편집 화면에도 바로 보이게
+    if (!quiet && Home.on) Promise.resolve(this._saving).then(() => Home.shelf());      // 방금 본 악보가 처음 화면 아랫줄 맨 앞으로
     if (!quiet && this.from === 'lib') libraryDialog(true);
   },
   /** 뒤로: 열린 상자 → 필기 → 보기 순서로 닫아요 */
@@ -699,7 +726,7 @@ const Viewer = {
       const s = docIn(await Lib.load(id));
       if (!App.blank) History.push(App.s);
       App.s = s; App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.fileHandle = null; App.nativePath = null; App.libId = id;
-      leavePdfOnly(); Home.hide(); if (App.blank) leaveBlank();
+      LibRecent.touch(id); leavePdfOnly(); Home.hide(); if (App.blank) leaveBlank();
       if (Native()) Native().set_title(docTitle() || name);
       buildSubbar(); changed();
     } catch (e) { console.error(e); toast(LG('열 수 없어요: ', 'Cannot open: ', '開けません: ') + e.message, 4000); if (App.blank) Home.show(); }
@@ -753,8 +780,21 @@ const Viewer = {
   }
 };
 
-/* ---------- 최근에 넘겨 본 PDF (처음 화면 아랫줄) ----------
- * 이 기기에만 (웹 저장공간 bflat-pdfs) · 파일 그대로 + 첫 쪽 작은 그림 · 최근 6개까지 */
+/* ---------- 악보함 악보를 이 기기에서 마지막으로 연 때 (처음 화면 아랫줄 차례) ---------- */
+const LibRecent = {
+  map() { try { const m = JSON.parse(localStorage.getItem('bflat.opened') || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } },
+  touch(id) {
+    if (!id) return;
+    const m = this.map(); m[id] = Date.now();
+    Object.keys(m).sort((a, b) => m[b] - m[a]).slice(60).forEach(k => delete m[k]);
+    try { localStorage.setItem('bflat.opened', JSON.stringify(m)); } catch (e) { }
+  }
+};
+
+/* ---------- 최근에 연 파일: PDF · 사진 · 악보 파일(.bflat · MusicXML) (처음 화면 아랫줄) ----------
+ * 이 기기에만 (웹 저장공간 bflat-pdfs) · 파일 그대로 + 첫 쪽 작은 그림 · 최근 6개까지
+ * kind: 'pdf' · 'photo' (사진을 모아 만든 PDF) · 'score' (악보 파일) · 옛 기록에는 kind 가 없어요 = PDF
+ * 파일에 붙인 이름표 file._rc = { kind, id, label } → 원본 창 ↔ 넘겨 보기로 옮겨 다녀도 사진은 사진으로 남아요 */
 const PdfRecent = {
   MAX: 6, _db: null,
   db() {
@@ -762,29 +802,60 @@ const PdfRecent = {
   },
   async tx(mode, fn) { const db = await this.db(); return new Promise((res, rej) => { const t = db.transaction('items', mode), r = fn(t.objectStore('items')); t.oncomplete = () => res(r && 'result' in r ? r.result : undefined); t.onerror = () => rej(t.error); }); },
   async list() { return ((await this.tx('readonly', st => st.getAll())) || []).sort((a, b) => b.t - a.t); },
-  /** 넘겨 보기로 연 PDF 기억 · 첫 쪽 그림은 따로 연 문서로 (넘겨 보기를 바로 닫아도 끊기지 않게) */
-  async add(file) {
-    if (!file || !file.size || file.size > 80e6) return;
-    const name = (file.name || 'PDF').replace(/\.pdf$/i, ''), id = name + '|' + file.size;
-    const old = await this.tx('readonly', st => st.get(id));
-    let thumb = old && old.thumb || '', doc = null;
-    if (!thumb) try {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = 'js/vendor/pdf.worker.min.js';
-      doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-      const pg = await doc.getPage(1), v = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 360 / v.width });
-      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
-      const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-      await pg.render({ canvasContext: ctx, viewport: vp, intent: 'print' }).promise;   // print = 화면 새로 그리기(rAF)를 기다리지 않아요 → 창이 가려져 있어도 그려져요
-      thumb = cv.toDataURL('image/jpeg', .82);
-    } catch (e) { console.error('PDF 첫 쪽 그림을 만들지 못했어요', e); }
-    finally { if (doc) try { doc.destroy(); } catch (e) { } }
-    const blob = old && old.blob || new Blob([await file.arrayBuffer()], { type: 'application/pdf' });
-    await this.tx('readwrite', st => st.put({ id, name, size: file.size, t: Date.now(), thumb, blob }));
+  async put(x) {
+    await this.tx('readwrite', st => st.put(x));
     const all = await this.list();
-    if (all.length > this.MAX) await this.tx('readwrite', st => all.slice(this.MAX).forEach(x => st.delete(x.id)));
+    if (all.length > this.MAX) await this.tx('readwrite', st => all.slice(this.MAX).forEach(y => st.delete(y.id)));
     if (Home.on && !Viewer.on) Home.shelf();
   },
-  open(p) { if (p && p.blob) Viewer.openPdf(new File([p.blob], p.name + '.pdf', { type: 'application/pdf' }), { from: 'home' }); }
+  /** 사진으로 만든 PDF에 이름표 붙이기: 이름 = 사진 파일 이름 ("악보.jpg 외 2장") · id = 고른 사진들 (같은 사진을 또 열면 한 장만) · raw = 다듬지 않은 사진 (작은 그림에서 종이를 찾을 때) */
+  photo(pdf, files, raw) { pdf._raw = raw; pdf._rc = { kind: 'photo', id: 'photo|' + files.map(f => `${f.name}|${f.size}`).join('|'), label: srcLabel(files) }; return pdf; },
+  /** 첫 쪽 작은 그림 (가로 360) · 사진은 악보 종이만 남겨서 (책상 같은 바탕이 안 보이게 → PDF · 프로그램 악보와 같은 종이로) */
+  async firstPage(file, kind) {
+    let doc = null;
+    try {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'js/vendor/pdf.worker.min.js';
+      doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      const pg = await doc.getPage(1), v = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: (kind === 'photo' ? 1400 : 360) / v.width });
+      let cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      await pg.render({ canvasContext: ctx, viewport: vp, intent: 'print' }).promise;   // print = 화면 새로 그리기(rAF)를 기다리지 않아요 → 창이 가려져 있어도 그려져요
+      if (kind === 'photo') {
+        try { const b = paperOnly(cv, 720); this._found = b._found; cv = paperThumb(b); } catch (e) { console.error('사진에서 종이를 못 찾았어요', e); }
+      }
+      return cv.toDataURL('image/jpeg', .82);
+    } catch (e) { console.error('PDF 첫 쪽 그림을 만들지 못했어요', e); return ''; }
+    finally { if (doc) try { doc.destroy(); } catch (e) { } }
+  },
+  /** 연 PDF(사진) 기억 · 첫 쪽 그림은 따로 연 문서로 (넘겨 보기를 바로 닫아도 끊기지 않게) · fresh = 내용이 바뀌었으니 그림도 새로 */
+  async add(file, fresh) {
+    if (!file || !file.size || file.size > 80e6) return;
+    const t = Date.now(), rc = file._rc || {}, name = rc.label || (file.name || 'PDF').replace(/\.pdf$/i, ''), id = rc.id || name + '|' + file.size;
+    file._rc = { kind: rc.kind || 'pdf', id, label: name };
+    const was = await this.tx('readonly', st => st.get(id)), old = !fresh && was && was.size === file.size ? was : null;
+    const thumb = old && old.thumb || await this.firstPage(file._raw || file, rc.kind);
+    const blob = old && old.blob || new Blob([await file.arrayBuffer()], { type: 'application/pdf' });
+    await this.put({ id, kind: rc.kind || 'pdf', name, file: file.name || 'PDF.pdf', size: file.size, t, thumb, blob });
+  },
+  /** 연(저장한) 악보 파일 기억 · path = PC 프로그램에서 연 자리 (다시 열 때 그 파일을 새로 읽어요) */
+  async addScore(file, path, title) {
+    if (!file || !file.size || file.size > 80e6) return;
+    const rc = file._rc || {};
+    await this.put({ id: rc.id || 'score|' + (path || file.name), kind: 'score', name: file.name.replace(/\.(bflat|json|musicxml|mxl|xml)$/i, ''), title: title || '', file: file.name, path: path || '', size: file.size, t: Date.now(), thumb: '', blob: new Blob([await file.arrayBuffer()]) });
+  },
+  /** 기억한 것 → 파일 (이름표도 다시) */
+  fileOf(p) {
+    const f = new File([p.blob], p.file || p.name + '.pdf', p.kind === 'score' ? {} : { type: 'application/pdf' });
+    f._rc = { kind: p.kind || 'pdf', id: p.id, label: p.name }; return f;
+  },
+  async open(p) {
+    if (!p || !p.blob) return;
+    if (p.kind !== 'score') return Viewer.openPdf(this.fileOf(p), { from: 'home' });
+    // 악보 파일: PC는 그 자리의 파일을 새로 읽어서 (다른 곳에서 고친 것까지) · 옮겼거나 지웠으면 · 휴대폰이면 기억해 둔 내용으로
+    const api = Native(); let r = null;
+    if (p.path && api && api.read_score) try { r = await api.read_score(p.path); } catch (e) { console.error(e); }
+    return r ? openFile(b64ToFile(r), r.path) : openFile(this.fileOf(p));
+  }
 };
 
 /* ---------- 사진 파일 골라서 넘겨 보기: 사진(여러 장 가능) → 한 장에 한 쪽인 PDF → 넘겨 보기 ---------- */
@@ -795,7 +866,7 @@ async function photoViewDialog(from) {
     let r; try { r = await scoreSourceToPdf(files, PhotoPdf.get().clean); } catch (e) { console.error(e); r = { error: 'image' }; }
     if (r.error) { toast(SRC_ERR()[r.error] || LG('열 수 없어요', 'Cannot open', '開けません'), 5200); return; }
     const name = srcLabel(files).replace(/\.(png|jpe?g|bmp|gif|webp|tiff?|heic|heif|avif)$/i, '');
-    Viewer.openPdf(new File([r.file], name + '.pdf', { type: 'application/pdf' }), { from });
+    Viewer.openPdf(PdfRecent.photo(new File([r.file], name + '.pdf', { type: 'application/pdf' }), files, r.omrFile), { from });
   };
   const api = Native();
   if (api && api.open_files) { const res = await api.open_files('photo'); if (res && res.length) go(res.map(b64ToFile)); return; }
