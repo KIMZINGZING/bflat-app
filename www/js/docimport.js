@@ -266,6 +266,94 @@ function paperize(cv, mode) {
   }
   sm.width = sm.height = 0;
 }
+/**
+ * 악보를 찍은 사진(캔버스) → 악보 종이만 반듯하게 펴서 흰 종이 + 검은 잉크로 (처음 화면의 작은 그림용 · 새 캔버스를 돌려줘요)
+ *  1) 작게 줄이고 음표를 메워서(밝은 쪽으로 넓혔다 되돌리기) 밝은 종이 ↔ 어두운 책상을 나눠요
+ *  2) 가장 큰 밝은 덩어리 = 종이 → 네 귀퉁이를 찾아 반듯하게 펴요 (책상 · 나무 무늬가 안 남게)
+ *  3) 네모로 안 보이면 펴지 않고 종이 밖만 하얗게 · 종이와 바탕이 안 나뉘면(화면 캡처 · 스캔) 그림 전체
+ */
+function paperOnly(src, W = 900) {
+  const w0 = src.width, h0 = src.height, sc = Math.min(1, 240 / Math.max(w0, h0)), w = Math.max(8, Math.round(w0 * sc)), h = Math.max(8, Math.round(h0 * sc)), N = w * h;
+  const mk = (a, b) => { const c = document.createElement('canvas'); c.width = a; c.height = b; return c; }, cx = c => c.getContext('2d', { willReadFrequently: true });
+  // 한 번에 확 줄이면 얇은 줄이 들쭉날쭉해서 반씩 줄여요
+  let half = src; while (half.width > w * 2) { const c = mk(Math.ceil(half.width / 2), Math.ceil(half.height / 2)); cx(c).drawImage(half, 0, 0, c.width, c.height); half = c; }
+  const sm = mk(w, h); cx(sm).drawImage(half, 0, 0, w, h);
+  const d = cx(sm).getImageData(0, 0, w, h).data; let v = new Uint8Array(N);
+  for (let i = 0; i < N; i++) v[i] = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);      // 누런 나무는 파랑이 낮아서 가장 낮은 색으로 봐요
+  const run = (s, f, r) => {       // 가로 → 세로로 r칸 안의 가장 큰(작은) 값
+    const a = new Uint8Array(N), b = new Uint8Array(N);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = s[y * w + x]; for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) m = f(m, s[y * w + k]); a[y * w + x] = m; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = a[y * w + x]; for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) m = f(m, a[k * w + x]); b[y * w + x] = m; }
+    return b;
+  };
+  v = run(run(v, Math.max, 3), Math.min, 3);
+  // 밝은 쪽 · 어두운 쪽 나누기 (오츠)
+  const H = new Uint32Array(256); let sum = 0; for (const x of v) { H[x]++; sum += x; }
+  let best = -1, th = 0, nb = 0, sb = 0, lo = 0, hi = 0, nlo = 0;
+  for (let k = 0; k < 255; k++) { nb += H[k]; sb += k * H[k]; const nf = N - nb; if (!nb || !nf) continue; const a = sb / nb, b = (sum - sb) / nf, q = nb * nf * (b - a) * (b - a); if (q > best) { best = q; th = k; lo = a; hi = b; nlo = nb; } }
+  let quad = null, mask = null;
+  if (hi - lo > 40 && nlo > N * .015 && nlo < N * .8) {
+    // 가장 큰 밝은 덩어리
+    const id = new Int32Array(N), st = new Int32Array(N); let big = 0, bn = 0, c = 0;
+    for (let i = 0; i < N; i++) if (v[i] > th && !id[i]) {
+      let n = 0, s = 0; c++; id[i] = c; st[s++] = i;
+      while (s) { const p = st[--s], x = p % w; n++; for (const q of [x ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) if (q >= 0 && q < N && v[q] > th && !id[q]) { id[q] = c; st[s++] = q; } }
+      if (n > bn) { bn = n; big = c; }
+    }
+    if (bn > N * .2) {
+      const C = [[1e9], [1e9], [1e9], [1e9]];     // 왼쪽 위 · 오른쪽 위 · 오른쪽 아래 · 왼쪽 아래
+      for (let i = 0; i < N; i++) if (id[i] === big) { const x = i % w, y = (i / w) | 0; [x + y, y - x, -x - y, x - y].forEach((s, k) => { if (s < C[k][0]) C[k] = [s, x, y]; }); }
+      const P = C.map(([, x, y]) => [x + (x > w / 2 ? 1 : 0), y + (y > h / 2 ? 1 : 0)]);
+      const area = Math.abs(P.reduce((a, p, k) => { const q = P[(k + 1) % 4]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+      const len = (a, b) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]), side = [len(0, 1), len(1, 2), len(2, 3), len(3, 0)];
+      if (bn > area * .88 && bn < area * 1.12 && Math.min(side[0], side[2]) > Math.max(side[0], side[2]) * .6 && Math.min(side[1], side[3]) > Math.max(side[1], side[3]) * .6) quad = { P, r: (side[1] + side[3]) / (side[0] + side[2]) };
+      else if (bn > N * .4 && id[((h >> 1) * w) + (w >> 1)] === big) { mask = new Uint8Array(N); for (let i = 0; i < N; i++) mask[i] = id[i] === big ? 1 : 0; mask = run(mask, Math.min, 1); }
+    }
+  }
+  const r = quad ? Math.max(.4, Math.min(2.5, quad.r)) : h0 / w0, S = cx(src).getImageData(0, 0, w0, h0).data, out = mk(W, Math.round(W * r)), oh = out.height, ox = cx(out), im = ox.createImageData(W, oh), o = im.data;
+  // 네모(0~1) → 사진 속 네 귀퉁이 (원근까지)
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = (quad ? quad.P : [[0, 0], [w, 0], [w, h], [0, h]]).map(p => [p[0] / w * w0, p[1] / h * h0]);
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3, det = dx1 * dy2 - dx2 * dy1;
+  const g = (dx3 * dy2 - dx2 * dy3) / det, e = (dx1 * dy3 - dx3 * dy1) / det, A = x1 - x0 + g * x1, B = x3 - x0 + e * x3, D = y1 - y0 + g * y1, E = y3 - y0 + e * y3;
+  const n = Math.max(1, Math.min(4, Math.round(w0 * (quad ? (Math.abs(x1 - x0) / w0) : 1) / W))), M = quad ? .005 : 0;   // 큰 사진은 여러 점을 평균 · 가장자리는 조금 안쪽으로
+  for (let y = 0; y < oh; y++) for (let x = 0; x < W; x++) {
+    let R = 0, G = 0, Bl = 0;
+    for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+      const u = M + (x + (k + .5) / n) / W * (1 - 2 * M), t = M + (y + (j + .5) / n) / oh * (1 - 2 * M), z = g * u + e * t + 1;
+      const px = Math.max(0, Math.min(w0 - 1.001, (A * u + B * t + x0) / z - .5)), py = Math.max(0, Math.min(h0 - 1.001, (D * u + E * t + y0) / z - .5)), ix = px | 0, iy = py | 0, fx = px - ix, fy = py - iy;
+      const a = (iy * w0 + ix) * 4, b = a + 4, c = a + w0 * 4, q = c + 4, wa = (1 - fx) * (1 - fy), wb = fx * (1 - fy), wc = (1 - fx) * fy, wd = fx * fy;
+      R += S[a] * wa + S[b] * wb + S[c] * wc + S[q] * wd; G += S[a + 1] * wa + S[b + 1] * wb + S[c + 1] * wc + S[q + 1] * wd; Bl += S[a + 2] * wa + S[b + 2] * wb + S[c + 2] * wc + S[q + 2] * wd;
+    }
+    const i = (y * W + x) * 4, nn = n * n; o[i] = R / nn; o[i + 1] = G / nn; o[i + 2] = Bl / nn; o[i + 3] = 255;
+    if (mask && !mask[Math.min(h - 1, (y / oh * h) | 0) * w + Math.min(w - 1, (x / W * w) | 0)]) o[i] = o[i + 1] = o[i + 2] = 255;
+  }
+  ox.putImageData(im, 0, 0); paperize(out, 'bw');
+  if (quad) {
+    // 가장자리에 남은 책상 · 그림자 자국 지우기: 가장자리를 따라 길게(변의 5% 넘게) 이어진 어두운 띠만, 바깥 4% 안에서 (음자리표 · 제목처럼 가장자리에 닿은 글자는 남겨요)
+    const q = ox.getImageData(0, 0, W, oh), p = q.data, b = Math.round(W * .04);
+    for (const [len, at] of [[W, (i, k) => k * W + i], [W, (i, k) => (oh - 1 - k) * W + i], [oh, (i, k) => i * W + k], [oh, (i, k) => i * W + W - 1 - k]]) {
+      const need = len * .05, dark = i => p[at(i, 0) * 4] <= 225 || p[at(i, 1) * 4] <= 225;
+      for (let i = 0; i < len; i++) {
+        if (!dark(i)) continue; let j = i; while (j < len && dark(j)) j++;
+        if (j - i >= need) for (let x = i; x < j; x++) for (let k = 0; k < b; k++) { const a = at(x, k) * 4; if (k > 1 && p[a] > 225) break; p[a] = p[a + 1] = p[a + 2] = 255; }
+        i = j;
+      }
+    }
+    ox.putImageData(q, 0, 0);
+  }
+  out._found = quad ? 'quad' : mask ? 'mask' : 'all';
+  return out;
+}
+/** 종이만 남긴 그림 → A4 작은 그림 (가로 w): 잉크가 있는 곳을 재서 여백을 늘 같게 · 위 10%는 비워서 왼쪽 위 딱지가 악보를 안 가려요 */
+function paperThumb(cv, w = 360) {
+  const W = cv.width, H = cv.height, d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data, row = new Uint32Array(H), col = new Uint32Array(W);
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) if (d[i] < 140) { row[y]++; col[x]++; }
+  const span = (a, n) => { let s = 0, e = n - 1; while (s < e && a[s] < 3) s++; while (e > s && a[e] < 3) e--; return e - s < n * .1 ? [0, n] : [Math.max(0, s - 3), Math.min(n, e + 4)]; };
+  const [x0, x1] = span(col, W), [y0, y1] = span(row, H), h = Math.round(w * 1.4142), k = Math.min(w * .88 / (x1 - x0), h * .85 / (y1 - y0)), dw = (x1 - x0) * k, dh = (y1 - y0) * k;
+  const o = document.createElement('canvas'); o.width = w; o.height = h; const x = o.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high';
+  x.drawImage(cv, x0, y0, x1 - x0, y1 - y0, (w - dw) / 2, h * .1, dw, dh);
+  return o;
+}
 const canvasJpeg = async (cv, q) => new Uint8Array(await (await new Promise(res => cv.toBlob(res, 'image/jpeg', q || 0.93))).arrayBuffer());
 /** 사진 한 장 → 쪽 하나 { w, h, jpg(원래), clean(다듬은 것 · 끄면 null), space, srcW } · 못 쓰면 null */
 async function imageToPage(blob, cleanMode) {
