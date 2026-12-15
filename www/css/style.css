@@ -881,7 +881,7 @@ body[data-paper="dark"] #home { --pk: #eceef2; --pl: #6d727c; --pb: #5a5f69; }
 #home .hm-row b { display: block; font-weight: 400; font-size: 20px; line-height: 1.2; white-space: nowrap; }
 #home .hm-row i { display: block; font-style: normal; font-size: 13px; color: var(--hm); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #home .hm-row .go { flex: none; font-size: 26px; line-height: 1; color: var(--hm); }
-/* 악보 열기 (시안 A8 · 2-2): 윗줄 = 악보함 · PDF 파일 · 사진 파일 / 아랫줄 = 내가 만든 악보 → PDF로 열었던 악보 → 빈 오선지 (살짝 기울여)
+/* 악보 열기 (시안 A8 · 2-2): 윗줄 = 악보함 · PDF 파일 · 사진 파일 / 아랫줄 = 최근에 연 악보 3장 (폰 1장) → 빈 오선지 (살짝 기울여)
    칸 안의 크기는 칸 폭(cqi)에 맞춰요 → 시안(칸 폭 164px)과 같은 비율로 어느 화면에서나 · cqi 를 모르는 옛 웹뷰는 앞의 px 값 */
 #home .hm-shelf { grid-area: shelf; min-width: 0; }
 #home .hm-sh { display: flex; align-items: baseline; justify-content: space-between; }
@@ -891,23 +891,26 @@ body[data-paper="dark"] #home { --pk: #eceef2; --pl: #6d727c; --pb: #5a5f69; }
 #home .hm-op:active, #home .hm-bt:active { transform: scale(.98); }
 #home .hm-op { aspect-ratio: 164 / 262; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center !important; }
 #home .hm-op .ic { display: block; width: 70%; }
-#home .hm-op svg, #home .hm-pf .pi svg { display: block; width: 100%; height: auto; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; --fill: var(--hb); }
+#home .hm-op svg, #home .hm-bt .pi svg { display: block; width: 100%; height: auto; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; --fill: var(--hb); }
 #home .hm-op b { display: block; font-weight: 400; line-height: 1.2; white-space: nowrap; font-size: 21px; font-size: 13.4cqi; margin-top: 12px; margin-top: 7.3cqi; }
 #home .hm-op i { display: block; max-width: 100%; font-style: normal; color: var(--hm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-size: 7.6cqi; margin-top: 3px; margin-top: 1.8cqi; }
 #home .hm-op em { display: block; width: 30%; height: 2px; border-radius: 1px; background: var(--hl); margin-top: 12px; margin-top: 7.3cqi; }
 #home .hm-th { position: relative; aspect-ratio: 1 / 1.414; background: var(--paper, #fff); border-radius: 4px; box-shadow: var(--psh), 0 0 0 1px var(--pb); overflow: hidden; transform: rotate(var(--r, 0deg)); }
 #home .hm-th svg { display: block; width: 100%; height: auto; }
 #home .hm-th img { display: block; width: 100%; mix-blend-mode: multiply; }
-body.paper-dark #home .hm-th svg.sc, body.paper-dark #home .hm-th img { filter: invert(1) hue-rotate(180deg); }
-body.paper-dark #home .hm-th img { mix-blend-mode: screen; }
-/* PDF로 열었던 악보: 접힌 귀퉁이 · 왼쪽 위 PDF 딱지 */
+body.paper-dark #home .hm-th svg.sc, body.paper-dark #home .hm-rc .hm-th img { filter: invert(1) hue-rotate(180deg); }
+body.paper-dark #home .hm-rc .hm-th img { mix-blend-mode: screen; }
+/* PDF로 열었던 악보: 접힌 귀퉁이 · 왼쪽 위 PDF 딱지 / 사진으로 열었던 악보: 반듯한 종이 · 사진 딱지 */
 #home .hm-th .dog { position: absolute; right: 0; top: 0; width: 14.6%; height: auto; aspect-ratio: 1; }
-#home .hm-th .chip { position: absolute; left: 4.3%; top: 3.5%; line-height: 1; border-radius: 4px; background: var(--pk); color: var(--paper, #fff); font-size: 12px; font-size: 7.3cqi; padding: 3px 6px; padding: 1.8cqi 3.7cqi; }
+#home .hm-th .chip { position: absolute; left: 4.3%; top: 3.5%; min-height: 0; /* 휴대폰의 누르는 딱지(.chip 36px)처럼 길어지지 않게 */ border: 0; line-height: 1; border-radius: 4px; background: var(--pk); color: var(--paper, #fff); font-size: 12px; font-size: 7.3cqi; padding: 3px 6px; padding: 1.8cqi 3.7cqi; }
 #home .hm-bt b { display: flex; align-items: center; gap: 4px; gap: 2.4cqi; min-width: 0; font-weight: 400; line-height: 1.2; font-size: 17px; font-size: 10.4cqi; margin-top: 10px; margin-top: 6.1cqi; }
 #home .hm-bt .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#home .hm-pf b { font-size: 16px; font-size: 9.8cqi; }
-#home .hm-pf .pi { flex: none; display: flex; color: var(--hm); width: 19px; width: 11.6cqi; }
-#home .hm-pf .pi svg { stroke-width: 4; }
+#home .hm-rc b { font-size: 16px; font-size: 9.8cqi; }
+#home .hm-rc .pi { flex: none; display: flex; color: var(--hm); width: 19px; width: 11.6cqi; }
+#home .hm-rc .pi svg { stroke-width: 4; }
+/* 프로그램 악보: 반듯한 종이 · 왼쪽 위 8분음표 딱지 */
+#home .hm-th .chip.nt { padding: 2px 5px; padding: 1.5cqi 3.2cqi; }
+#home .hm-th .chip.nt svg { width: 9px; width: 5.8cqi; }
 #home .hm-bl b { color: var(--hm); }
 @media (min-width: 720px) and (max-width: 979px) {
   #home .hm2 { column-gap: 32px; padding-left: calc(32px + env(safe-area-inset-left)); padding-right: calc(32px + env(safe-area-inset-right)); }
@@ -948,7 +951,7 @@ body.paper-dark #home .hm-th img { mix-blend-mode: screen; }
   #home .hm-op em { margin-top: 8px; margin-top: 6cqi; }
   #home .hm-bt ~ .hm-bt { display: none; }
   #home .hm-bt b { font-size: 15px; font-size: 11.3cqi; }
-  #home .hm-pf b { font-size: 14px; font-size: 10.5cqi; }
+  #home .hm-rc b { font-size: 14px; font-size: 10.5cqi; }
 }
 
 /* ===== 악보 넘겨 보기 ===== */
