@@ -1,9 +1,12 @@
 'use strict';
 /* ===== BFlat Studio — 데이터 모델 ===== */
 const TPQ = 48;                                   // 4분음표 = 48틱 (셋잇단 16분까지 정수)
-const DUR_T = { w: 192, h: 96, q: 48, e: 24, s: 12 };
-const DUR_KO = { w: '온음표', h: '2분음표', q: '4분음표', e: '8분음표', s: '16분음표' };
-const NUMKEY_DUR = { '3': 's', '`': 'e', '1': 'q', '2': 'h', '4': 'w' };
+const DUR_T = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6 };   // t = 32분음표
+const DUR_KO = { w: '온음표', h: '2분음표', q: '4분음표', e: '8분음표', s: '16분음표', t: '32분음표' };
+const DUR_ORDER = ['w', 'h', 'q', 'e', 's', 't'];   // 긴 것부터 (단추 차례)
+/** 꼬리(빔) 수: 8분 1 · 16분 2 · 32분 3 · 그 밖 0 */
+function flagN(n) { return { e: 1, s: 2, t: 3 }[n.dur] || 0; }
+const NUMKEY_DUR = { '5': 't', '3': 's', '`': 'e', '1': 'q', '2': 'h', '4': 'w' };
 /** 빠르기말 (BPM 범위가 겹치면 위에서부터 먼저 맞는 것) */
 const TEMPO_TERMS = [
   ['Larghissimo', 0, 24], ['Grave', 25, 45], ['Largo', 40, 60], ['Lento', 45, 60], ['Larghetto', 60, 66],
@@ -24,7 +27,7 @@ const FLAT_ORDER = [6, 2, 5, 1, 4, 0, 3];
 const KEY_NAMES = { '-7': 'C♭ / a♭m', '-6': 'G♭ / e♭m', '-5': 'D♭ / b♭m', '-4': 'A♭ / fm', '-3': 'E♭ / cm', '-2': 'B♭ / gm', '-1': 'F / dm', '0': 'C / am', '1': 'G / em', '2': 'D / bm', '3': 'A / f♯m', '4': 'E / c♯m', '5': 'B / g♯m', '6': 'F♯ / d♯m', '7': 'C♯ / a♯m' };
 const STD_DURS = [ // 큰 것부터
   { dur: 'w', dots: 1, t: 288 }, { dur: 'w', dots: 0, t: 192 }, { dur: 'h', dots: 1, t: 144 }, { dur: 'h', dots: 0, t: 96 },
-  { dur: 'q', dots: 1, t: 72 }, { dur: 'q', dots: 0, t: 48 }, { dur: 'e', dots: 1, t: 36 }, { dur: 'e', dots: 0, t: 24 }, { dur: 's', dots: 0, t: 12 }];
+  { dur: 'q', dots: 1, t: 72 }, { dur: 'q', dots: 0, t: 48 }, { dur: 'e', dots: 1, t: 36 }, { dur: 'e', dots: 0, t: 24 }, { dur: 's', dots: 1, t: 18 }, { dur: 's', dots: 0, t: 12 }, { dur: 't', dots: 1, t: 9 }, { dur: 't', dots: 0, t: 6 }];
 
 let _uid = 1;
 function uid() { return _uid++; }
@@ -345,7 +348,7 @@ function splitFill(total, count, compound) {
   let guard = 0;
   while (parts.length < count && guard++ < 200) {
     let bi = -1, bt = 0;
-    parts.forEach((p, i) => { if (p.t >= bt && p.t > 12) { bt = p.t; bi = i; } });
+    parts.forEach((p, i) => { if (p.t >= bt && p.t > 6) { bt = p.t; bi = i; } });
     if (bi < 0) break;
     const p = parts[bi];
     let a, b;
