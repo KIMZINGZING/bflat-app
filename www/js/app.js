@@ -4552,7 +4552,7 @@ const HELP_HTML = {
   <h3>5. 코드 (F3) · 가사 (F4) · 송폼 (F6)</h3><p>코드: 마디 위 점을 클릭해 입력, Space로 반 박씩 이동. 가사: 마디를 클릭해 한 마디씩 입력 (한글은 한 글자 = 한 음). 송폼: 마디 위쪽 클릭.</p>
   <h3>6. 마디 편집 (F7)</h3><p>마디를 골라 복사·붙여넣기·지우기·옮기기, 줄 넣기, 마디 폭 조절.</p>
   <h3>7. 도구 ▾</h3><p>곡 정보 · 조옮김 · 계이름 · <b>악보 인식</b>(PDF · 사진 JPG/PNG · 한글 HWP 파일을 읽어 고칠 수 있는 악보로) · MIDI 넣기.</p>
-  <h3>8. 저장 · 내 악보함</h3><p><b>Ctrl+S</b>로 .bflat 파일로 저장하거나, <b>파일 ▾ → 내 악보함에 저장</b>으로 프로그램 안에 모아 둬요 (작게 줄여서 보관). MusicXML로 내보내면 MuseScore·Sibelius에서 이어서 작업할 수 있어요. 인쇄·PDF는 Ctrl+P.</p>
+  <h3>8. 저장 · 내 악보함</h3><p><b>Ctrl+S</b>로 .bflat 파일로 저장하거나, <b>파일 ▾ → 내 악보함에 저장</b>으로 프로그램 안에 모아 둬요 (작게 줄여서 보관). 내 악보함의 <b>📁 새 폴더</b>로 용도별 폴더를 만들고, 폴더를 누른 뒤 <b>＋ 악보 넣기</b>로 여러 곡을 한꺼번에 담아요 (악보 줄의 ⋯ → 폴더로 옮기기도 돼요). MusicXML로 내보내면 MuseScore·Sibelius에서 이어서 작업할 수 있어요. 인쇄·PDF는 Ctrl+P.</p>
   <h3>9. 설정 ⚙</h3><p>화면(어둡게·밝게) · 악보 종이 · 언어(한국어 · English · 日本語) · 소리 · 글꼴.</p></div>`,
   en: `<h2>How to use BFlat Studio</h2><div class="sc help">
   <h3>1. New score</h3><p>Open <b>File ▾ → New score</b> at the top left, choose a score type (single staff · grand staff · piano+voice · piano+instrument · ensemble of 2–5) and set the title, time, key and number of lines. Measures you have not worked on yet are <span class="pill blue">blue</span>.</p>
@@ -4564,7 +4564,7 @@ const HELP_HTML = {
   <h3>5. Chords (F3) · lyrics (F4) · form (F6)</h3><p>Chords: click a dot above a measure and type; Space moves half a beat. Lyrics: click a measure and type one measure at a time. Form: click above a measure.</p>
   <h3>6. Measures (F7)</h3><p>Select measures to copy, paste, delete or move them, insert lines and adjust widths.</p>
   <h3>7. Tools ▾</h3><p>Score info · transpose · solfège · <b>score recognition</b> (reads a PDF, a photo (JPG/PNG) or a Hangul HWP file into an editable score) · insert MIDI.</p>
-  <h3>8. Saving · My scores</h3><p><b>Ctrl+S</b> saves a .bflat file; <b>File ▾ → Save to My scores</b> keeps it inside the app (stored compressed). Export MusicXML to continue in MuseScore or Sibelius. Print / PDF is Ctrl+P.</p>
+  <h3>8. Saving · My scores</h3><p><b>Ctrl+S</b> saves a .bflat file; <b>File ▾ → Save to My scores</b> keeps it inside the app (stored compressed). In My scores, use <b>📁 New folder</b> to sort scores by purpose, then open the folder and press <b>＋ Add scores</b> (or ⋯ → Move to folder on a score). Export MusicXML to continue in MuseScore or Sibelius. Print / PDF is Ctrl+P.</p>
   <h3>9. Settings ⚙</h3><p>Display (dark · light) · paper · language (한국어 · English · 日本語) · sound · font.</p></div>`,
   ja: `<h2>BFlat Studioの使い方</h2><div class="sc help">
   <h3>1. 新しい楽譜</h3><p>左上の <b>ファイル ▾ → 新しい楽譜</b> で楽譜の種類(五線 · 大譜表 · ピアノ+歌 · ピアノ+楽器 · アンサンブル2〜5重奏)を選び、タイトル・拍子・調号・段数を決めます。まだ作業していない小節は <span class="pill blue">青</span> で表示されます。</p>
@@ -4576,7 +4576,7 @@ const HELP_HTML = {
   <h3>5. コード (F3) · 歌詞 (F4) · 構成 (F6)</h3><p>コード: 小節上の点をクリックして入力、Spaceで半拍ずつ移動。歌詞: 小節をクリックして1小節ずつ入力。構成: 小節の上をクリック。</p>
   <h3>6. 小節編集 (F7)</h3><p>小節を選んでコピー・貼り付け・削除・移動、段の挿入、小節幅の調整。</p>
   <h3>7. ツール ▾</h3><p>曲情報 · 移調 · 階名 · <b>楽譜認識</b>(PDF · 写真 JPG/PNG · ハングルHWPファイルを読み取り、編集できる楽譜に) · MIDIを入れる。</p>
-  <h3>8. 保存 · マイ楽譜</h3><p><b>Ctrl+S</b> で.bflatファイルに保存、または <b>ファイル ▾ → マイ楽譜に保存</b> でアプリ内に保管します (圧縮して保存)。MusicXMLに書き出すとMuseScore・Sibeliusで続きを作業できます。印刷・PDFは Ctrl+P。</p>
+  <h3>8. 保存 · マイ楽譜</h3><p><b>Ctrl+S</b> で.bflatファイルに保存、または <b>ファイル ▾ → マイ楽譜に保存</b> でアプリ内に保管します (圧縮して保存)。マイ楽譜の <b>📁 新しいフォルダ</b> で用途別に分け、フォルダを開いて <b>＋ 楽譜を入れる</b> でまとめて入れられます (楽譜の ⋯ → フォルダへ移動 でもOK)。MusicXMLに書き出すとMuseScore・Sibeliusで続きを作業できます。印刷・PDFは Ctrl+P。</p>
   <h3>9. 設定 ⚙</h3><p>画面(ダーク・ライト) · 紙 · 言語(한국어 · English · 日本語) · 音 · フォント。</p></div>`,
 };
 function helpDialog() {
@@ -4702,7 +4702,91 @@ const Lib = {
   async copy(id, name) {
     const s = await this.load(id);
     s.title = name;
-    return await this.save(s, null);
+    const r = await this.save(s, null);
+    if (r && !r.error) await Folders.follow(id, r.id);       // 사본도 같은 폴더에
+    return r;
+  },
+};
+/* ---------- 내 악보함 폴더 ----------
+ * 용도별로 나눠 담기 (예: 주일 찬양 · 연주회 · 연습곡) · 악보 하나는 폴더 하나에만 · 폴더를 지워도 악보는 그대로
+ * 악보 파일은 건드리지 않고 "어느 악보가 어느 폴더에"만 따로 적어 둬요
+ *   st = { folders: { 폴더 id: { name, u: 바꾼 시각, del, o: 계정 } }, items: { 악보 id: { f: 폴더 id ('' = 폴더 없음), u } }, rev }
+ * 바탕화면 프로그램: library\folders.json · 브라우저·휴대폰: localStorage
+ * 계정 연동(js/cloud.js): 칸마다 더 늦게 바꾼 쪽으로 합쳐요 → 두 기기에서 따로 정리해도 서로 안 지워요 */
+const Folders = {
+  KEY: 'bflat.folders', NAME_MAX: 40,
+  st: null, _p: null, _w: Promise.resolve(),
+  api() { const a = Lib.native(); return a && a.lib_folders ? a : null; },
+  norm(o) {
+    const st = { folders: {}, items: {}, rev: +(o && o.rev) || 0 }, ok = k => /^[\w-]{1,40}$/.test(k) && k !== '__proto__';
+    const F = (o && o.folders) || {}, I = (o && o.items) || {};
+    Object.keys(F).forEach(k => { const x = F[k]; if (ok(k) && x && typeof x.name === 'string') { const y = { name: x.name, u: +x.u || 0 }; if (x.del) y.del = true; if (x.o) y.o = String(x.o); st.folders[k] = y; } });
+    Object.keys(I).forEach(k => { const x = I[k]; if (ok(k) && x) st.items[k] = { f: typeof x.f === 'string' ? x.f : '', u: +x.u || 0 }; });
+    return st;
+  },
+  async load() {
+    await Lib.nativeReady();
+    if (this.api()) {
+      if (!this._p) this._p = this.api().lib_folders().then(o => { this.st = this.norm(o); }).catch(e => { this._p = null; throw e; });
+      await this._p;
+    } else { let o = null; try { o = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) { } this.st = this.norm(o); }
+    return this.st;
+  },
+  async store() {
+    const api = this.api();
+    if (!api) { localStorage.setItem(this.KEY, JSON.stringify(this.st)); return; }
+    this._w = this._w.catch(() => { }).then(() => api.lib_folders_save(JSON.parse(JSON.stringify(this.st))));      // 차례대로 (겹쳐 쓰지 않게)
+    await this._w;
+  },
+  /** 이 기기에서 바꿨어요 → 저장 · 계정의 다른 기기로 */
+  async commit() {
+    this.st.rev = Math.max(Date.now(), this.st.rev + 1);
+    try { await this.store(); } catch (e) { console.error(e); toast(LG('폴더를 저장하지 못했어요', 'Could not save the folders', 'フォルダを保存できませんでした'), 4000); return false; }
+    if (typeof Cloud !== 'undefined') Cloud.soon();
+    return true;
+  },
+  now(old) { return Math.max(Date.now(), ((old && old.u) || 0) + 1); },      // 바꾼 시각은 늘 앞으로만
+  alive(id) { const f = id && this.st ? this.st.folders[id] : null; return f && !f.del ? f : null; },
+  list() { return this.st ? Object.keys(this.st.folders).filter(k => this.alive(k)).map(id => ({ id, name: this.st.folders[id].name })).sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true })) : []; },
+  /** 악보가 든 폴더 id ('' = 폴더 없음 · 지워진 폴더도 '') */
+  of(sid) { const x = this.st && this.st.items[sid]; return x && this.alive(x.f) ? x.f : ''; },
+  taken(name, but) { const n = name.trim().toLowerCase(); return this.list().some(f => f.id !== but && f.name.trim().toLowerCase() === n); },
+  async make(name) {
+    await this.load();
+    const id = 'f' + Math.random().toString(16).slice(2, 14);
+    this.st.folders[id] = { name, u: Date.now(), o: (typeof Cloud !== 'undefined' && Cloud.uid()) || '' };
+    return await this.commit() ? id : null;
+  },
+  async rename(id, name) { await this.load(); const f = this.alive(id); if (!f) return false; f.name = name; f.u = this.now(f); return await this.commit(); },
+  /** 폴더만 지워요 (안의 악보는 "폴더 없음"으로) */
+  async remove(id) { await this.load(); const f = this.alive(id); if (!f) return false; f.del = true; f.u = this.now(f); return await this.commit(); },
+  async put(sids, fid) {
+    await this.load();
+    let n = 0;
+    sids.forEach(s => { if (this.of(s) === (fid || '')) return; const x = this.st.items[s]; this.st.items[s] = { f: fid || '', u: this.now(x) }; n++; });
+    return n ? await this.commit() : true;
+  },
+  /** 새로 생긴 악보(사본·되살린 것)를 원래 악보와 같은 폴더에 */
+  async follow(from, to) { try { await this.load(); const f = this.of(from); if (f && from !== to) await this.put([to], f); } catch (e) { console.error(e); } },
+  /** 계정에서 받은 것과 합치기: 더 늦게 바꾼 칸만 바꿔요 → 바뀌었으면 true */
+  merge(remote, uid) {
+    const r = this.norm(remote); let ch = false;
+    Object.keys(r.folders).forEach(k => { const a = this.st.folders[k], b = r.folders[k]; if (!a || b.u > a.u) { this.st.folders[k] = Object.assign({}, b, { o: uid }); ch = true; } });
+    Object.keys(r.items).forEach(k => { const a = this.st.items[k], b = r.items[k]; if (!a || b.u > a.u) { this.st.items[k] = b; ch = true; } });
+    return ch;
+  },
+  /** 계정에 올릴 것: 받은 것 + 이 기기에서 더 늦게 바꾼 것 (다른 계정의 폴더·악보는 빼고) → 올릴 게 없으면 null */
+  outgoing(remote, uid, others) {
+    const out = this.norm(remote); delete out.rev; let ch = false;
+    const mine = k => { const f = this.st.folders[k]; return !f || !f.o || f.o === uid; };
+    Object.keys(this.st.folders).forEach(k => {
+      if (!mine(k)) return;
+      const a = this.st.folders[k], b = out.folders[k]; a.o = uid;
+      if (!b || a.u > b.u) { out.folders[k] = { name: a.name, u: a.u }; if (a.del) out.folders[k].del = true; ch = true; }
+    });
+    Object.keys(out.folders).forEach(k => delete out.folders[k].o);
+    Object.keys(this.st.items).forEach(k => { const a = this.st.items[k], b = out.items[k]; if (others.has(k) || !mine(a.f)) return; if (!b || a.u > b.u) { out.items[k] = { f: a.f, u: a.u }; ch = true; } });
+    return ch ? out : null;
   },
 };
 /* ---------- 내 악보함 휴지통 ----------
@@ -4742,6 +4826,7 @@ const Trash = {
     const taken = cur.items.some(x => x.id === it.id);
     const r = await Lib.saveRaw({ name: it.name, measures: it.measures, composer: it.composer || '' }, it.data, taken ? null : it.id);
     if (!r || r.error) return r;
+    await Folders.follow(it.id, r.id);       // 지우기 전에 있던 폴더로
     await this.remove(tid);
     if (typeof Cloud !== 'undefined') { try { const m = Cloud.mem(); delete m.tomb[it.id]; Cloud.saveMem(m); } catch (e) { } Cloud.soon(); }
     return r;
@@ -4784,13 +4869,14 @@ async function trashDialog() {
   }, 'lib-modal trash-modal');
 }
 const fmtSize = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
-/** 지금 악보를 내 악보함에 (내 악보함에서 연 악보면 그 자리에 덮어써요 · asNew = 새로 하나 더) */
-async function libSave(asNew) {
+/** 지금 악보를 내 악보함에 (내 악보함에서 연 악보면 그 자리에 덮어써요 · asNew = 새로 하나 더 · folder = 새로 생긴 악보를 넣을 폴더) */
+async function libSave(asNew, folder) {
   if (App.blank) { toast(LG('먼저 악보를 만들거나 여세요', 'Create or open a score first', '先に楽譜を作るか開いてください')); return; }
   try {
-    const r = await Lib.save(docOut(), asNew ? null : App.libId);
+    const old = App.libId, r = await Lib.save(docOut(), asNew ? null : App.libId);
     if (!r || r.error) { toast(r && r.error === 'full' ? LG(`내 악보함이 꽉 찼어요 (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · 안 쓰는 악보를 지워 주세요`, `My scores is full (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · delete unused scores`, `マイ楽譜がいっぱいです (${fmtSize(r.used)} / ${fmtSize(r.limit)}) · 使わない楽譜を削除してください`) : LG('저장하지 못했어요', 'Could not save', '保存できませんでした'), 4200); return; }
     App.libId = r.id; LibRecent.touch(r.id);
+    if (folder && r.id !== old) await Folders.put([r.id], folder);
     toast(LG(`내 악보함에 저장했어요 — ${r.name} (${fmtSize(r.size)})`, `Saved to My scores — ${r.name} (${fmtSize(r.size)})`, `マイ楽譜に保存しました — ${r.name} (${fmtSize(r.size)})`));
   } catch (e) { console.error(e); toast(LG('저장하지 못했어요: ', 'Could not save: ', '保存できませんでした: ') + e.message, 4000); }
 }
@@ -4858,30 +4944,47 @@ async function libraryDialog(fromSync) {
   await libFillComposers(data.items);
   const pct = Math.min(100, data.used / data.limit * 100);
   const trashN = await Trash.count();
+  try { await Folders.load(); } catch (e) { console.error('폴더를 읽지 못했어요', e); if (!Folders.st) Folders.st = Folders.norm(null); }
+  // 지금 고른 폴더: '' = 전체 · '-' = 폴더 없음 · 폴더 id (창을 닫았다 열어도 그대로 · 지워진 폴더면 전체로)
+  const folders = Folders.list(), fOf = Object.fromEntries(data.items.map(it => [it.id, Folders.of(it.id)]));
+  const fN = id => data.items.filter(it => fOf[it.id] === id).length;
+  let fo = App.libFolder || '';
+  if (fo === '-' ? !folders.length : !Folders.alive(fo)) fo = App.libFolder = '';
+  const inFo = it => !fo || fOf[it.id] === (fo === '-' ? '' : fo);
   const items = data.items.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
   const other = it => typeof Cloud !== 'undefined' && it.owner && Cloud.uid() && it.owner !== Cloud.uid();
   let q = App.libQuery || '';
   const rowHtml = it => `<div class="lc-row${it.id === App.libId ? ' cur' : ''}" data-id="${esc(it.id)}" title="${view ? LG('눌러서 악보 보기', 'Click to view', 'クリックで表示') : LG('눌러서 열기', 'Click to open', 'クリックで開く')}">
       <b data-notr>${esc(it.name)}</b>
       ${it.composer ? `<span class="who" data-notr>${esc(it.composer)}</span>` : ''}
+      ${!fo && fOf[it.id] ? `<span class="fd" data-notr data-fo="${esc(fOf[it.id])}" title="${LG('이 폴더 열기', 'Open this folder', 'このフォルダを開く')}">📁 ${esc(Folders.alive(fOf[it.id]).name)}</span>` : ''}
       <span class="n" data-notr>${LG(`${it.measures}마디`, `${it.measures} m.`, `${it.measures}小節`)}</span>
       <span class="d" data-notr title="${esc(new Date(it.updated).toLocaleString())}">${esc(libDate(it.updated))}</span>
       <button class="btn icon lc-more" data-more title="${LG('더 보기', 'More', 'その他')}">⋯</button>
       ${other(it) ? `<span class="lc-note">${LG('다른 계정에서 저장 (연동 안 함)', 'saved by another account (not synced)', '別のアカウントで保存')}</span>` : ''}</div>`;
   const listHtml = () => {
-    const vis = items.filter(it => libMatch(it, q));
+    const vis = items.filter(it => inFo(it) && libMatch(it, q));
     if (!items.length && view) return `<p class="muted lc-empty">${LG('아직 저장한 악보가 없어요. 처음 화면의 "악보 만들기"로 악보를 만들고 파일 → 내 악보함에 저장을 눌러 주세요.', 'No saved scores yet. Make one from the home screen, then use File → Save to My scores.', 'まだ保存した楽譜がありません。最初の画面の「楽譜を作る」で作り、ファイル → マイ楽譜に保存してください。')}</p>`;
     if (!items.length) return `<p class="muted lc-empty">${LG('아직 저장한 악보가 없어요. 악보를 만든 다음 "지금 악보 저장"을 눌러요.', 'No saved scores yet. Make a score and press "Save current score".', 'まだ保存した楽譜がありません。')}</p>`;
+    if (!q && !vis.length) return fo === '-' ? `<p class="muted lc-empty">${LG('모든 악보가 폴더에 들어 있어요', 'Every score is in a folder', 'すべての楽譜がフォルダに入っています')}</p>`
+      : `<div class="muted lc-empty"><p>${LG('빈 폴더예요. 이 폴더에 넣을 악보를 골라 주세요.', 'This folder is empty. Pick scores to put in it.', '空のフォルダです。入れる楽譜を選んでください。')}</p><button class="btn primary" data-fadd>＋ ${LG('악보 넣기', 'Add scores', '楽譜を入れる')}</button></div>`;
+    if (!vis.length && fo) return `<div class="muted lc-empty"><p>${LG(`이 폴더에는 "${esc(q)}"에 맞는 악보가 없어요`, `No scores match "${esc(q)}" in this folder`, `このフォルダに「${esc(q)}」に合う楽譜はありません`)}</p><button class="btn" data-fo="">${LG('전체에서 찾기', 'Search all scores', 'すべてから探す')}</button></div>`;
     if (!vis.length) return `<p class="muted lc-empty">${LG(`"${esc(q)}"에 맞는 악보가 없어요`, `No scores match "${esc(q)}"`, `「${esc(q)}」に合う楽譜はありません`)}</p>`;
     return LIB_INDEX.map(g => {
       const its = vis.filter(it => libGroupOf(it.name) === g);
       return its.length ? `<div class="lc-h" data-g="${g}">${g}</div>${its.map(rowHtml).join('')}` : '';
     }).join('');
   };
-  modal(`<h2>${LG('내 악보함', 'My scores', 'マイ楽譜')}</h2>
+  // 폴더 줄: 전체 · 폴더마다 · 폴더 없음 (악보를 끌어다 놓아도 들어가요)
+  const chip = (id, ic, name, n) => `<button class="lf-chip${fo === id ? ' on' : ''}" data-fo="${esc(id)}"><span data-notr>${ic}<b>${esc(name)}</b></span><i data-notr>${n}</i></button>`;
+  const foldersHtml = () => !folders.length ? '' : chip('', '', LG('전체', 'All', 'すべて'), items.length) + folders.map(f => chip(f.id, fo === f.id ? '📂 ' : '📁 ', f.name, fN(f.id))).join('') +
+    (folders.length ? chip('-', '', LG('폴더 없음', 'No folder', 'フォルダなし'), fN('')) : '');
+  const barHtml = () => { const f = Folders.alive(fo); return f ? `<b data-notr>📂 ${esc(f.name)}</b><span class="grow"></span><button class="btn" data-fadd>＋ ${LG('악보 넣기', 'Add scores', '楽譜を入れる')}</button><button class="btn" data-fren>✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button class="btn" data-fdel>🗑 ${LG('폴더 지우기', 'Delete folder', 'フォルダを削除')}</button>` : ''; };
+  modal(`<div class="lf-head"><h2>${LG('내 악보함', 'My scores', 'マイ楽譜')}</h2><button class="btn" data-fnew title="${LG('용도별로 폴더를 만들어 악보를 나눠 담아요', 'Sort your scores into folders', '用途別のフォルダに楽譜を分けます')}">📁 ${LG('새 폴더', 'New folder', '新しいフォルダ')}</button></div>
   <div class="lc-top"><label class="lc-search">🔍<input id="lQ" placeholder="${LG('곡목 · 작곡가 검색 (초성도 돼요: ㄴㄱ)', 'Search title · composer', '曲名・作曲者で検索')}" value="${esc(q)}" spellcheck="false"></label>
     ${App.blank || view ? '' : `<button class="btn primary" id="lSave" title="${App.libId ? LG('지금 연 악보 자리에 덮어써요', 'Overwrites the open score', '開いている楽譜に上書き') : ''}">${App.libId ? LG('지금 악보 저장 (덮어쓰기)', 'Save (overwrite)', '保存 (上書き)') : LG('지금 악보 저장', 'Save current score', '現在の楽譜を保存')}</button>${App.libId ? `<button class="btn" id="lSaveNew">${LG('새로 하나 더', 'Save as new', '新規保存')}</button>` : ''}`}</div>
   ${typeof Cloud !== 'undefined' ? `<div class="lib-cloud small muted">${Cloud.statusHtml()}</div>` : ''}
+  <div class="lf-row" id="lFolders"></div><div class="lf-bar" id="lFoBar" hidden></div>
   <div class="lc-wrap"><div class="lc-idx" id="lIdx"></div><div class="lc-list" id="lList"></div></div>
   <div class="lc-foot"><div class="lib-bar"><i style="width:${pct.toFixed(1)}%"></i></div><span class="muted small" data-notr>${fmtSize(data.used)} / ${fmtSize(data.limit)}</span><span class="grow"></span>
     <button class="btn" id="lPdf" title="${LG('내 악보함에 없는 PDF 파일도 골라서 넘기면서 봐요', 'Pick any PDF file and turn its pages', 'マイ楽譜にないPDFファイルも選んでめくって見る')}">📄 ${LG('PDF 파일 열기', 'Open PDF file', 'PDFファイルを開く')}</button>
@@ -4889,8 +4992,13 @@ async function libraryDialog(fromSync) {
     <button class="btn" id="lTrash">🗑 ${LG('휴지통', 'Trash', 'ゴミ箱')}${trashN ? ` (${trashN})` : ''}</button>
     <button class="btn primary" data-close>${LG('닫기', 'Close', '閉じる')}</button></div>`, md => {
     const list = $('#lList', md), idx = $('#lIdx', md);
+    const fRow = $('#lFolders', md), fBar = $('#lFoBar', md);
     const draw = () => {
+      const keep = fRow.scrollTop;
+      fRow.innerHTML = foldersHtml(); fRow.hidden = !folders.length; fRow.scrollTop = keep;
+      fBar.innerHTML = barHtml(); fBar.hidden = !fBar.innerHTML;
       list.innerHTML = listHtml();
+      if (!isTouchUI()) $$('.lc-row', list).forEach(r => { r.draggable = true; });
       const has = new Set($$('.lc-h', list).map(h => h.dataset.g));
       idx.innerHTML = LIB_INDEX.map(g => `<span data-g="${g}" class="${has.has(g) ? '' : 'off'}">${g}</span>`).join('');
       markIdx();
@@ -4913,9 +5021,33 @@ async function libraryDialog(fromSync) {
       markIdx();
     });
     $('#lQ', md).addEventListener('input', e => { q = App.libQuery = e.target.value; draw(); });
+    // 폴더 고르기 · 새 폴더 · 악보 넣기 · 이름 바꾸기 · 지우기
+    const folderClick = e => {
+      const b = e.target.closest('[data-fo], [data-fnew], [data-fadd], [data-fren], [data-fdel]'); if (!b) return false;
+      if (b.dataset.fo !== undefined) { fo = App.libFolder = b.dataset.fo; list.scrollTop = 0; draw(); const on = $('.lf-chip.on', fRow); if (on) on.scrollIntoView({ block: 'nearest' }); return true; }
+      const f = Folders.alive(fo);
+      if (b.dataset.fnew !== undefined) folderNameDialog(null, id => { App.libFolder = id; App.libQuery = ''; libraryDialog(true); });
+      else if (b.dataset.fadd !== undefined) folderPickDialog(fo, items);
+      else if (b.dataset.fren !== undefined) folderNameDialog(fo, () => libraryDialog(true));
+      else if (confirm(LG(`"${f.name}" 폴더를 지울까요? 안에 든 악보 ${fN(fo)}개는 지워지지 않고 "폴더 없음"으로 가요.`, `Delete the folder "${f.name}"? Its ${fN(fo)} scores are not deleted; they move to "No folder".`, `フォルダ「${f.name}」を削除しますか? 中の楽譜${fN(fo)}件は削除されず「フォルダなし」に移ります。`))) Folders.remove(fo).then(ok => { if (ok) toast(LG(`폴더를 지웠어요 — ${f.name} (악보는 그대로 있어요)`, `Folder deleted — ${f.name} (scores kept)`, `フォルダを削除しました — ${f.name} (楽譜はそのまま)`)); App.libFolder = ''; libraryDialog(true); });
+      return true;
+    };
+    $('.lf-head', md).addEventListener('click', folderClick); fRow.addEventListener('click', folderClick); fBar.addEventListener('click', folderClick);
+    // PC: 악보 줄을 폴더에 끌어다 놓기
+    let drag = null;
+    const dropOf = e => { const c = e.target.closest('.lf-chip[data-fo]'); return c && c.dataset.fo && drag ? c : null; };
+    list.addEventListener('dragstart', e => { const r = e.target.closest && e.target.closest('.lc-row'); if (!r) return; drag = r.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); md.classList.add('dragging'); });
+    list.addEventListener('dragend', () => { drag = null; md.classList.remove('dragging'); $$('.lf-chip.over', md).forEach(c => c.classList.remove('over')); });
+    fRow.addEventListener('dragover', e => { const c = dropOf(e); $$('.lf-chip.over', fRow).forEach(x => x !== c && x.classList.remove('over')); if (c) { e.preventDefault(); c.classList.add('over'); } });
+    fRow.addEventListener('dragleave', e => { const c = e.target.closest('.lf-chip'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
+    fRow.addEventListener('drop', async e => {
+      const c = dropOf(e); if (!c) return; e.preventDefault(); e.stopPropagation();
+      const it = items.find(x => x.id === drag); if (it) await folderMove(it, c.dataset.fo === '-' ? '' : c.dataset.fo);
+      const y = list.scrollTop; await libraryDialog(true); const l = $('#lList'); if (l) l.scrollTop = y;
+    });
     const s1 = $('#lSave', md), s2 = $('#lSaveNew', md);
-    if (s1) s1.addEventListener('click', async () => { await libSave(false); libraryDialog(); });
-    if (s2) s2.addEventListener('click', async () => { await libSave(true); libraryDialog(); });
+    if (s1) s1.addEventListener('click', async () => { await libSave(false, fo === '-' ? '' : fo); libraryDialog(); });
+    if (s2) s2.addEventListener('click', async () => { await libSave(true, fo === '-' ? '' : fo); libraryDialog(); });
     $('#lTrash', md).addEventListener('click', () => trashDialog());
     $('#lMerge', md).addEventListener('click', () => mergeDialog());
     $('#lPdf', md).addEventListener('click', () => pdfViewDialog('lib'));     // 닫으면 다시 내 악보함으로
@@ -4936,7 +5068,7 @@ async function libraryDialog(fromSync) {
     const menu = (btn, it) => {
       closeMenu();
       const m = document.createElement('div'); m.className = 'lc-menu';
-      m.innerHTML = `<button data-a="view">📖 ${LG('악보 보기 (넘겨 보기)', 'View (turn pages)', '楽譜を見る (めくる)')}</button><button data-a="open">${view ? `🎼 ${LG('악보 고치기', 'Edit score', '楽譜を編集')}` : `📂 ${LG('열기', 'Open', '開く')}`}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="dup">⧉ ${LG('복사하기', 'Duplicate', '複製')}</button><button data-a="ord">↕ ${libIsBook(it) ? LG('악보 순서 바꾸기', 'Reorder songs', '曲の順番') : LG('다른 악보와 합치기', 'Merge with others', '他の楽譜と結合')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
+      m.innerHTML = `<button data-a="view">📖 ${LG('악보 보기 (넘겨 보기)', 'View (turn pages)', '楽譜を見る (めくる)')}</button><button data-a="open">${view ? `🎼 ${LG('악보 고치기', 'Edit score', '楽譜を編集')}` : `📂 ${LG('열기', 'Open', '開く')}`}</button><button data-a="ren">✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button data-a="fold">📁 ${LG('폴더로 옮기기', 'Move to folder', 'フォルダへ移動')}</button><button data-a="dup">⧉ ${LG('복사하기', 'Duplicate', '複製')}</button><button data-a="ord">↕ ${libIsBook(it) ? LG('악보 순서 바꾸기', 'Reorder songs', '曲の順番') : LG('다른 악보와 합치기', 'Merge with others', '他の楽譜と結合')}</button><button data-a="del" class="red">🗑 ${LG('휴지통으로', 'Move to trash', 'ゴミ箱へ')}</button>`;
       md.appendChild(m);
       const r = btn.getBoundingClientRect(), mr = md.getBoundingClientRect();
       m.style.top = (r.bottom - mr.top + md.scrollTop + 2) + 'px'; m.style.right = (mr.right - r.right) + 'px';
@@ -4947,6 +5079,7 @@ async function libraryDialog(fromSync) {
         if (a.dataset.a === 'view') return Viewer.openLib(it);
         if (a.dataset.a === 'open') return open(it);
         if (a.dataset.a === 'ord') return libReorder(it);
+        if (a.dataset.a === 'fold') return folderMoveDialog(it);
         if (a.dataset.a === 'ren') return askText(LG('악보 이름', 'Score name', '楽譜の名前'), '', it.name, async v => { v = v.trim(); if (!v) return; await Lib.rename(it.id, v); libraryDialog(); });
         if (a.dataset.a === 'dup') {
           // 이름: "곡목 (사본)" · 이미 있으면 (사본 2), (사본 3) …
@@ -4971,6 +5104,7 @@ async function libraryDialog(fromSync) {
     };
     md.addEventListener('mousedown', e => { if (!e.target.closest('.lc-menu, [data-more]')) closeMenu(); });
     list.addEventListener('click', e => {
+      if (folderClick(e)) return;
       const row = e.target.closest('.lc-row'); if (!row) return;
       const it = items.find(x => x.id === row.dataset.id); if (!it) return;
       if (e.target.closest('[data-more]')) { e.stopPropagation(); return menu(e.target.closest('[data-more]'), it); }
@@ -4985,6 +5119,86 @@ async function libraryDialog(fromSync) {
   }, 'lib-modal lc-modal');
   // 열 때마다 계정의 다른 기기와 맞춰요 (바뀐 게 있으면 목록을 다시 그려요)
   if (!fromSync && typeof Cloud !== 'undefined') Cloud.sync();
+}
+/** 폴더 이름 정하기 (id = null 이면 새 폴더) → 만들거나 바꾼 뒤 done(폴더 id) · 취소하면 악보함으로 */
+function folderNameDialog(id, done, back) {
+  const cur = id && Folders.alive(id);
+  back = back || (() => libraryDialog(true));
+  modal(`<h2>${cur ? LG('폴더 이름 바꾸기', 'Rename folder', 'フォルダ名の変更') : `📁 ${LG('새 폴더', 'New folder', '新しいフォルダ')}`}</h2>
+    <p class="muted">${LG('용도를 알아보기 쉬운 이름으로 적어 주세요 (예: 주일 찬양 · 연주회 · 연습곡)', 'Use a name that tells what it is for (e.g. Sunday worship · Concert · Practice)', '用途がわかる名前にしてください (例: 礼拝 · 演奏会 · 練習曲)')}</p>
+    <input class="inp wide" id="fnInp" maxlength="${Folders.NAME_MAX}" value="${cur ? esc(cur.name) : ''}" spellcheck="false"><p class="lf-err small" id="fnErr"></p>
+    <div class="modal-btns"><button class="btn" id="fnBack">${LG('취소', 'Cancel', 'キャンセル')}</button><button class="btn primary" data-ok>${cur ? LG('바꾸기', 'Rename', '変更') : LG('만들기', 'Create', '作成')}</button></div>`, md => {
+    const inp = $('#fnInp', md), err = $('#fnErr', md); let busy = false;
+    $('#fnBack', md).addEventListener('click', () => back());
+    inp.addEventListener('input', () => { err.textContent = ''; });
+    $('[data-ok]', md).addEventListener('click', async () => {
+      const v = inp.value.replace(/\s+/g, ' ').trim(); if (busy) return;
+      if (!v) { err.textContent = LG('폴더 이름을 적어 주세요', 'Enter a folder name', 'フォルダ名を入力してください'); inp.focus(); return; }
+      if (Folders.taken(v, id)) { err.textContent = LG(`"${v}" 폴더가 이미 있어요`, `There is already a folder "${v}"`, `「${v}」フォルダはすでにあります`); inp.focus(); return; }
+      busy = true;
+      const r = cur ? (cur.name === v || await Folders.rename(id, v)) && id : await Folders.make(v);
+      busy = false; if (!r) return;
+      done(r);
+    });
+    setTimeout(() => inp.select(), 0);
+  }, 'lf-modal');
+}
+/** 악보 하나를 폴더로 ('' = 폴더에서 빼기) */
+async function folderMove(it, fid) {
+  if (Folders.of(it.id) === (fid || '')) return;
+  if (!await Folders.put([it.id], fid)) return;
+  const f = Folders.alive(fid);
+  toast(f ? LG(`"${it.name}" → 📁 ${f.name}`, `"${it.name}" → 📁 ${f.name}`, `「${it.name}」→ 📁 ${f.name}`) : LG(`"${it.name}"을(를) 폴더에서 뺐어요`, `Took "${it.name}" out of its folder`, `「${it.name}」をフォルダから出しました`));
+}
+/** 악보 ⋯ → 폴더로 옮기기 */
+function folderMoveDialog(it) {
+  const cur = Folders.of(it.id), fs = Folders.list();
+  const go = async fid => { await folderMove(it, fid); libraryDialog(true); };
+  modal(`<h2>${LG('폴더로 옮기기', 'Move to folder', 'フォルダへ移動')}</h2><p class="muted" data-notr>${esc(it.name)}</p>
+    <div class="lf-pick">${fs.map(f => `<button class="lf-opt${f.id === cur ? ' on' : ''}" data-to="${esc(f.id)}"><span data-notr>${f.id === cur ? '📂' : '📁'} ${esc(f.name)}</span>${f.id === cur ? `<i>${LG('지금 폴더', 'current', '現在')}</i>` : ''}</button>`).join('')}
+      <button class="lf-opt new" data-new>＋ ${LG('새 폴더 만들어서 넣기', 'Put in a new folder', '新しいフォルダに入れる')}</button></div>
+    <div class="modal-btns">${cur ? `<button class="btn" data-out>${LG('폴더에서 빼기', 'Take out of folder', 'フォルダから出す')}</button><span class="grow"></span>` : ''}<button class="btn" id="fmBack">← ${LG('내 악보함', 'My scores', 'マイ楽譜')}</button></div>`, md => {
+    $('#fmBack', md).addEventListener('click', () => libraryDialog(true));
+    $$('[data-to]', md).forEach(b => b.addEventListener('click', () => go(b.dataset.to)));
+    $('[data-new]', md).addEventListener('click', () => folderNameDialog(null, go, () => folderMoveDialog(it)));
+    const o = $('[data-out]', md); if (o) o.addEventListener('click', () => go(''));
+  }, 'lf-modal');
+}
+/** 폴더에 악보 넣기: 여러 개를 한꺼번에 골라요 (체크를 풀면 폴더에서 빠져요) */
+function folderPickDialog(fid, items) {
+  const f = Folders.alive(fid); if (!f) return libraryDialog(true);
+  const was = new Set(items.filter(it => Folders.of(it.id) === fid).map(it => it.id)), sel = new Set(was);
+  let q = '';
+  const vis = () => items.filter(it => libMatch(it, q));
+  modal(`<h2 data-notr>📂 ${esc(f.name)}</h2><p class="muted small">${LG('이 폴더에 넣을 악보를 모두 눌러 주세요 · 다시 누르면 빠져요 (악보는 지워지지 않아요)', 'Tap every score that belongs here · tap again to take it out (scores are never deleted)', 'このフォルダに入れる楽譜を押してください · もう一度押すと外れます (楽譜は消えません)')}</p>
+    <div class="lc-top"><label class="lc-search">🔍<input id="fpQ" placeholder="${LG('곡목 · 작곡가 검색 (초성도 돼요: ㄴㄱ)', 'Search title · composer', '曲名・作曲者で検索')}" spellcheck="false"></label><button class="btn" id="fpAll"></button></div>
+    <div class="lf-list" id="fpList"></div>
+    <div class="modal-btns"><span class="muted small" id="fpN"></span><span class="grow"></span><button class="btn" id="fpBack">${LG('취소', 'Cancel', 'キャンセル')}</button><button class="btn primary" id="fpOk">${LG('저장', 'Save', '保存')}</button></div>`, md => {
+    const list = $('#fpList', md), all = $('#fpAll', md);
+    const count = () => {
+      const v = vis(), on = v.length && v.every(it => sel.has(it.id));
+      all.textContent = on ? LG('모두 풀기', 'Clear all', 'すべて外す') : LG('모두 고르기', 'Select all', 'すべて選ぶ'); all.disabled = !v.length;
+      $('#fpN', md).textContent = LG(`${sel.size}곡 고름`, `${sel.size} selected`, `${sel.size}曲を選択`);
+    };
+    const draw = () => {
+      list.innerHTML = vis().map(it => { const o = Folders.of(it.id); return `<label class="lf-it"><input type="checkbox" data-id="${esc(it.id)}"${sel.has(it.id) ? ' checked' : ''}><b data-notr>${esc(it.name)}</b>${o && o !== fid ? `<span class="fd" data-notr>📁 ${esc(Folders.alive(o).name)}</span>` : it.composer ? `<span class="muted small" data-notr>${esc(it.composer)}</span>` : ''}</label>`; }).join('')
+        || `<p class="muted lc-empty">${items.length ? LG(`"${esc(q)}"에 맞는 악보가 없어요`, `No scores match "${esc(q)}"`, `「${esc(q)}」に合う楽譜はありません`) : LG('아직 저장한 악보가 없어요', 'No saved scores yet', 'まだ保存した楽譜がありません')}</p>`;
+      count();
+    };
+    list.addEventListener('change', e => { const i = e.target.closest('[data-id]'); if (!i) return; if (i.checked) sel.add(i.dataset.id); else sel.delete(i.dataset.id); count(); });
+    all.addEventListener('click', () => { const v = vis(), on = v.every(it => sel.has(it.id)); v.forEach(it => on ? sel.delete(it.id) : sel.add(it.id)); draw(); });
+    $('#fpQ', md).addEventListener('input', e => { q = e.target.value; draw(); });
+    $('#fpBack', md).addEventListener('click', () => libraryDialog(true));
+    $('#fpOk', md).addEventListener('click', async () => {
+      const add = [...sel].filter(x => !was.has(x)), out = [...was].filter(x => !sel.has(x));
+      if (add.length && !await Folders.put(add, fid)) return;
+      if (out.length && !await Folders.put(out, '')) return;
+      if (add.length || out.length) toast(`📁 ${f.name} · ` + [add.length && LG(`${add.length}곡 넣음`, `${add.length} added`, `${add.length}曲を追加`), out.length && LG(`${out.length}곡 뺌`, `${out.length} taken out`, `${out.length}曲を外しました`)].filter(Boolean).join(' · '));
+      App.libQuery = ''; libraryDialog(true);
+    });
+    draw();
+    if (isTouchUI()) setTimeout(() => { const i = $('#fpQ', md); if (i && document.activeElement === i) i.blur(); }, 0);
+  }, 'lf-modal lf-wide');
 }
 /* ---------- 계이름 (악보 잘 못 보는 학생용) ---------- */
 function solfaDialog() {
