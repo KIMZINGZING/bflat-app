@@ -4552,7 +4552,7 @@ const HELP_HTML = {
   <h3>5. 코드 (F3) · 가사 (F4) · 송폼 (F6)</h3><p>코드: 마디 위 점을 클릭해 입력, Space로 반 박씩 이동. 가사: 마디를 클릭해 한 마디씩 입력 (한글은 한 글자 = 한 음). 송폼: 마디 위쪽 클릭.</p>
   <h3>6. 마디 편집 (F7)</h3><p>마디를 골라 복사·붙여넣기·지우기·옮기기, 줄 넣기, 마디 폭 조절.</p>
   <h3>7. 도구 ▾</h3><p>곡 정보 · 조옮김 · 계이름 · <b>악보 인식</b>(PDF · 사진 JPG/PNG · 한글 HWP 파일을 읽어 고칠 수 있는 악보로) · MIDI 넣기.</p>
-  <h3>8. 저장 · 내 악보함</h3><p><b>Ctrl+S</b>로 .bflat 파일로 저장하거나, <b>파일 ▾ → 내 악보함에 저장</b>으로 프로그램 안에 모아 둬요 (작게 줄여서 보관). 내 악보함의 <b>📁 새 폴더</b>로 용도별 폴더를 만들고, 폴더를 누른 뒤 <b>＋ 악보 넣기</b>로 여러 곡을 한꺼번에 담아요 (악보 줄의 ⋯ → 폴더로 옮기기도 돼요). <b>PDF함 · 사진함</b>(처음 화면 또는 파일 ▾)은 PDF · 악보 사진을 <b>불러오기</b>로 한 번 저장해 두고 다음부터 바로 넘겨 보는 곳이에요 — 폴더 · 이름 바꾸기 · 복사 · 합치기 · 휴지통은 악보함과 똑같아요 (이 기기에만 저장). MusicXML로 내보내면 MuseScore·Sibelius에서 이어서 작업할 수 있어요. 인쇄·PDF는 Ctrl+P.</p>
+  <h3>8. 저장 · 내 악보함</h3><p><b>Ctrl+S</b>로 .bflat 파일로 저장하거나, <b>파일 ▾ → 내 악보함에 저장</b>으로 프로그램 안에 모아 둬요 (작게 줄여서 보관). 내 악보함의 <b>📁 새 폴더</b>로 용도별 폴더를 만들고, 폴더를 누른 뒤 <b>＋ 악보 넣기</b>로 여러 곡을 한꺼번에 담아요 (악보 줄의 ⋯ → 폴더로 옮기기도 돼요). 폴더를 연 채 <b>＋ 이 폴더 안에 새 폴더</b>를 누르면 폴더 안에 또 폴더를 만들어요 (예: 피아노 › 듀엣 · 솔로). <b>PDF함 · 사진함</b>(처음 화면 또는 파일 ▾)은 PDF · 악보 사진을 <b>불러오기</b>로 한 번 저장해 두고 다음부터 바로 넘겨 보는 곳이에요 — 폴더 · 이름 바꾸기 · 복사 · 합치기 · 휴지통은 악보함과 똑같아요 (이 기기에만 저장). MusicXML로 내보내면 MuseScore·Sibelius에서 이어서 작업할 수 있어요. 인쇄·PDF는 Ctrl+P.</p>
   <h3>9. 설정 ⚙</h3><p>화면(어둡게·밝게) · 악보 종이 · 언어(한국어 · English · 日本語) · 소리 · 글꼴.</p></div>`,
   en: `<h2>How to use BFlat Studio</h2><div class="sc help">
   <h3>1. New score</h3><p>Open <b>File ▾ → New score</b> at the top left, choose a score type (single staff · grand staff · piano+voice · piano+instrument · ensemble of 2–5) and set the title, time, key and number of lines. Measures you have not worked on yet are <span class="pill blue">blue</span>.</p>
@@ -4564,7 +4564,7 @@ const HELP_HTML = {
   <h3>5. Chords (F3) · lyrics (F4) · form (F6)</h3><p>Chords: click a dot above a measure and type; Space moves half a beat. Lyrics: click a measure and type one measure at a time. Form: click above a measure.</p>
   <h3>6. Measures (F7)</h3><p>Select measures to copy, paste, delete or move them, insert lines and adjust widths.</p>
   <h3>7. Tools ▾</h3><p>Score info · transpose · solfège · <b>score recognition</b> (reads a PDF, a photo (JPG/PNG) or a Hangul HWP file into an editable score) · insert MIDI.</p>
-  <h3>8. Saving · My scores</h3><p><b>Ctrl+S</b> saves a .bflat file; <b>File ▾ → Save to My scores</b> keeps it inside the app (stored compressed). In My scores, use <b>📁 New folder</b> to sort scores by purpose, then open the folder and press <b>＋ Add scores</b> (or ⋯ → Move to folder on a score). <b>My PDFs · My photos</b> (home screen or File ▾) keep PDFs and score photos inside the app: add them once, then open them from the list — folders, rename, duplicate, merge and trash work the same (this device only). Export MusicXML to continue in MuseScore or Sibelius. Print / PDF is Ctrl+P.</p>
+  <h3>8. Saving · My scores</h3><p><b>Ctrl+S</b> saves a .bflat file; <b>File ▾ → Save to My scores</b> keeps it inside the app (stored compressed). In My scores, use <b>📁 New folder</b> to sort scores by purpose, then open the folder and press <b>＋ Add scores</b> (or ⋯ → Move to folder on a score). Inside a folder, <b>＋ New folder inside this one</b> makes a folder in a folder (e.g. Piano › Duet · Solo). <b>My PDFs · My photos</b> (home screen or File ▾) keep PDFs and score photos inside the app: add them once, then open them from the list — folders, rename, duplicate, merge and trash work the same (this device only). Export MusicXML to continue in MuseScore or Sibelius. Print / PDF is Ctrl+P.</p>
   <h3>9. Settings ⚙</h3><p>Display (dark · light) · paper · language (한국어 · English · 日本語) · sound · font.</p></div>`,
   ja: `<h2>BFlat Studioの使い方</h2><div class="sc help">
   <h3>1. 新しい楽譜</h3><p>左上の <b>ファイル ▾ → 新しい楽譜</b> で楽譜の種類(五線 · 大譜表 · ピアノ+歌 · ピアノ+楽器 · アンサンブル2〜5重奏)を選び、タイトル・拍子・調号・段数を決めます。まだ作業していない小節は <span class="pill blue">青</span> で表示されます。</p>
@@ -4576,7 +4576,7 @@ const HELP_HTML = {
   <h3>5. コード (F3) · 歌詞 (F4) · 構成 (F6)</h3><p>コード: 小節上の点をクリックして入力、Spaceで半拍ずつ移動。歌詞: 小節をクリックして1小節ずつ入力。構成: 小節の上をクリック。</p>
   <h3>6. 小節編集 (F7)</h3><p>小節を選んでコピー・貼り付け・削除・移動、段の挿入、小節幅の調整。</p>
   <h3>7. ツール ▾</h3><p>曲情報 · 移調 · 階名 · <b>楽譜認識</b>(PDF · 写真 JPG/PNG · ハングルHWPファイルを読み取り、編集できる楽譜に) · MIDIを入れる。</p>
-  <h3>8. 保存 · マイ楽譜</h3><p><b>Ctrl+S</b> で.bflatファイルに保存、または <b>ファイル ▾ → マイ楽譜に保存</b> でアプリ内に保管します (圧縮して保存)。マイ楽譜の <b>📁 新しいフォルダ</b> で用途別に分け、フォルダを開いて <b>＋ 楽譜を入れる</b> でまとめて入れられます (楽譜の ⋯ → フォルダへ移動 でもOK)。<b>PDF箱 · 写真箱</b>(最初の画面 · ファイル ▾)は、PDFや楽譜の写真を一度読み込んでおき、次から一覧ですぐ開く場所です — フォルダ · 名前の変更 · 複製 · 結合 · ゴミ箱はマイ楽譜と同じです (この端末だけに保存)。MusicXMLに書き出すとMuseScore・Sibeliusで続きを作業できます。印刷・PDFは Ctrl+P。</p>
+  <h3>8. 保存 · マイ楽譜</h3><p><b>Ctrl+S</b> で.bflatファイルに保存、または <b>ファイル ▾ → マイ楽譜に保存</b> でアプリ内に保管します (圧縮して保存)。マイ楽譜の <b>📁 新しいフォルダ</b> で用途別に分け、フォルダを開いて <b>＋ 楽譜を入れる</b> でまとめて入れられます (楽譜の ⋯ → フォルダへ移動 でもOK)。フォルダを開いて<b>＋ このフォルダの中に新しいフォルダ</b>を押すと、フォルダの中にフォルダを作れます (例: ピアノ › 連弾 · ソロ)。<b>PDF箱 · 写真箱</b>(最初の画面 · ファイル ▾)は、PDFや楽譜の写真を一度読み込んでおき、次から一覧ですぐ開く場所です — フォルダ · 名前の変更 · 複製 · 結合 · ゴミ箱はマイ楽譜と同じです (この端末だけに保存)。MusicXMLに書き出すとMuseScore・Sibeliusで続きを作業できます。印刷・PDFは Ctrl+P。</p>
   <h3>9. 設定 ⚙</h3><p>画面(ダーク・ライト) · 紙 · 言語(한국어 · English · 日本語) · 音 · フォント。</p></div>`,
 };
 function helpDialog() {
@@ -4709,6 +4709,8 @@ const Lib = {
 };
 /* ---------- 내 악보함 폴더 ----------
  * 용도별로 나눠 담기 (예: 주일 찬양 · 연주회 · 연습곡) · 악보 하나는 폴더 하나에만 · 폴더를 지워도 악보는 그대로
+ * 폴더 안에 또 폴더 (예: 피아노 › 듀엣 · 솔로): 어느 폴더 안에 있는지도 items 에 폴더 id 로 적어요 (items[듀엣].f = 피아노)
+ *   → folders 에 새 칸을 만들면 아직 업데이트하지 않은 기기가 계정에 올리면서 그 칸을 지워 버려요
  * 악보 파일은 건드리지 않고 "어느 악보가 어느 폴더에"만 따로 적어 둬요
  *   st = { folders: { 폴더 id: { name, u: 바꾼 시각, del, o: 계정 } }, items: { 악보 id: { f: 폴더 id ('' = 폴더 없음), u } }, rev }
  * 바탕화면 프로그램: library\folders.json · 브라우저·휴대폰: localStorage
@@ -4750,16 +4752,38 @@ const Folders = {
   list() { return this.st ? Object.keys(this.st.folders).filter(k => this.alive(k)).map(id => ({ id, name: this.st.folders[id].name })).sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true })) : []; },
   /** 악보가 든 폴더 id ('' = 폴더 없음 · 지워진 폴더도 '') */
   of(sid) { const x = this.st && this.st.items[sid]; return x && this.alive(x.f) ? x.f : ''; },
-  taken(name, but) { const n = name.trim().toLowerCase(); return this.list().some(f => f.id !== but && f.name.trim().toLowerCase() === n); },
-  async make(name) {
+  /** 이 폴더가 든 바깥 폴더 ('' = 맨 바깥) · 두 기기에서 서로의 안으로 옮겨 빙글 돌게 되면 그중 하나를 맨 바깥으로 */
+  parent(id) {
+    const p = this.of(id), ring = [id]; let x = p;
+    while (x && !ring.includes(x)) { ring.push(x); x = this.of(x); }
+    return x === id && ring.every(k => id <= k) ? '' : p;
+  },
+  /** 맨 바깥부터 이 폴더까지 [id …] */
+  trail(id) { const a = []; while (id && this.alive(id) && !a.includes(id)) { a.unshift(id); id = this.parent(id); } return a; },
+  path(id) { return this.trail(id).map(k => this.alive(k).name).join(' › '); },
+  kids(id) { return this.list().filter(f => this.parent(f.id) === (id || '')); },
+  /** 모든 폴더를 안에 든 차례로 [{ id, name, d: 몇 겹 안 }] */
+  tree(id, d) { return this.kids(id).flatMap(f => [Object.assign(f, { d: d || 0 }), ...this.tree(f.id, (d || 0) + 1)]); },
+  /** 이 폴더와 그 안의 모든 폴더 */
+  under(id) { return new Set([id, ...this.tree(id).map(f => f.id)]); },
+  /** 같은 자리(바깥 폴더 p 안)에 같은 이름이 있는지 · 피아노 › 듀엣 과 바이올린 › 듀엣 은 괜찮아요 */
+  taken(name, but, p) { const n = name.trim().toLowerCase(); return this.kids(p).some(f => f.id !== but && f.name.trim().toLowerCase() === n); },
+  async make(name, p) {
     await this.load();
     const id = 'f' + Math.random().toString(16).slice(2, 14);
     this.st.folders[id] = { name, u: Date.now(), o: (typeof Cloud !== 'undefined' && Cloud.uid()) || '' };
+    if (this.alive(p)) this.st.items[id] = { f: p, u: Date.now() };
     return await this.commit() ? id : null;
   },
   async rename(id, name) { await this.load(); const f = this.alive(id); if (!f) return false; f.name = name; f.u = this.now(f); return await this.commit(); },
-  /** 폴더만 지워요 (안의 악보는 "폴더 없음"으로) */
-  async remove(id) { await this.load(); const f = this.alive(id); if (!f) return false; f.del = true; f.u = this.now(f); return await this.commit(); },
+  /** 폴더를 다른 폴더 안으로 ('' = 맨 바깥) */
+  async move(id, p) { await this.load(); if (!this.alive(id) || (p && (!this.alive(p) || this.under(id).has(p)))) return false; return await this.put([id], p); },
+  /** 폴더만 지워요 · 안의 악보와 폴더는 한 겹 바깥으로 (맨 바깥 폴더였으면 악보는 "폴더 없음") */
+  async remove(id) {
+    await this.load(); const f = this.alive(id); if (!f) return false;
+    const p = this.parent(id); if (p) Object.keys(this.st.items).forEach(k => { const x = this.st.items[k]; if (x.f === id) this.st.items[k] = { f: p, u: this.now(x) }; });
+    f.del = true; f.u = this.now(f); return await this.commit();
+  },
   async put(sids, fid) {
     await this.load();
     let n = 0;
@@ -4785,7 +4809,7 @@ const Folders = {
       if (!b || a.u > b.u) { out.folders[k] = { name: a.name, u: a.u }; if (a.del) out.folders[k].del = true; ch = true; }
     });
     Object.keys(out.folders).forEach(k => delete out.folders[k].o);
-    Object.keys(this.st.items).forEach(k => { const a = this.st.items[k], b = out.items[k]; if (others.has(k) || !mine(a.f)) return; if (!b || a.u > b.u) { out.items[k] = { f: a.f, u: a.u }; ch = true; } });
+    Object.keys(this.st.items).forEach(k => { const a = this.st.items[k], b = out.items[k]; if (others.has(k) || !mine(a.f) || (this.st.folders[k] && !mine(k))) return; if (!b || a.u > b.u) { out.items[k] = { f: a.f, u: a.u }; ch = true; } });
     return ch ? out : null;
   },
 };
@@ -4952,28 +4976,34 @@ const LibBx = {
 function shelfUi(bx, items, o) {
   const { F, st, T } = bx;
   const folders = F.list(), fOf = Object.fromEntries(items.map(it => [it.id, F.of(it.id)]));
-  const fN = id => items.filter(it => fOf[it.id] === id).length;
+  const inOf = Object.fromEntries(folders.map(f => [f.id, F.under(f.id)]));      // 폴더 → 그 안의 폴더까지
+  const fN = id => items.filter(it => id ? inOf[id].has(fOf[it.id]) : !fOf[it.id]).length;      // 안쪽 폴더에 든 것까지
   // 고른 폴더는 창을 닫았다 열어도 그대로 · 지워진 폴더면 전체로
   if (st.fo === '-' ? !folders.length : !F.alive(st.fo)) st.fo = '';
-  const inFo = it => !st.fo || fOf[it.id] === (st.fo === '-' ? '' : st.fo);
+  // 폴더를 열면 바로 그 폴더에 든 것만 (안쪽 폴더는 맨 위에 따로) · 검색은 안쪽 폴더까지
+  const inFo = it => !st.fo || (st.fo === '-' ? !fOf[it.id] : st.q ? inOf[st.fo].has(fOf[it.id]) : fOf[it.id] === st.fo);
   const addTx = LG(`${T.n} 넣기`, `Add ${T.n}`, `${T.n}を入れる`);
-  const tag = it => !st.fo && fOf[it.id] ? `<span class="fd" data-notr data-fo="${esc(fOf[it.id])}" title="${LG('이 폴더 열기', 'Open this folder', 'このフォルダを開く')}">📁 ${esc(F.alive(fOf[it.id]).name)}</span>` : '';
+  const tag = it => fOf[it.id] && fOf[it.id] !== st.fo ? `<span class="fd" data-notr data-fo="${esc(fOf[it.id])}" title="${LG('이 폴더 열기', 'Open this folder', 'このフォルダを開く')}">📁 ${esc(F.path(fOf[it.id]))}</span>` : '';
+  const subHtml = () => !F.alive(st.fo) || st.q ? '' : F.kids(st.fo).map(f => `<button class="lf-sub" data-fo="${esc(f.id)}"><span data-notr>📁 <b>${esc(f.name)}</b></span><i data-notr>${T.unit === '곡' ? LG(`${fN(f.id)}곡`, `${fN(f.id)}`, `${fN(f.id)}曲`) : LG(`${fN(f.id)}개`, `${fN(f.id)}`, `${fN(f.id)}件`)}</i><em aria-hidden="true">›</em></button>`).join('')
+    + `<button class="lf-sub new" data-fnew>＋ ${LG('이 폴더 안에 새 폴더', 'New folder inside this one', 'このフォルダの中に新しいフォルダ')}</button>`;
   const listHtml = () => {
-    const fo = st.fo, q = st.q, vis = items.filter(it => inFo(it) && libMatch(it, q));
-    if (!items.length) return o.none();
-    if (!q && !vis.length) return fo === '-' ? `<p class="muted lc-empty">${LG(`모든 ${T.ga} 폴더에 들어 있어요`, `Every ${T.one} is in a folder`, `すべての${T.n}がフォルダに入っています`)}</p>`
-      : `<div class="muted lc-empty"><p>${LG(`빈 폴더예요. 이 폴더에 넣을 ${T.reul} 골라 주세요.`, `This folder is empty. Pick ${T.n} to put in it.`, `空のフォルダです。入れる${T.n}を選んでください。`)}</p><button class="btn primary" data-fadd>＋ ${addTx}</button></div>`;
+    const fo = st.fo, q = st.q, vis = items.filter(it => inFo(it) && libMatch(it, q)), sub = subHtml();
+    if (!items.length) return sub + o.none();
+    if (!q && !vis.length && F.alive(fo) && F.kids(fo).length) return sub + `<p class="muted small lf-none">${LG(`이 폴더에 바로 넣은 ${T.neun} 없어요 · 위의 폴더를 눌러 보세요`, `No ${T.n} directly in this folder · open a folder above`, `このフォルダに直接入れた${T.n}はありません · 上のフォルダを開いてください`)}</p>`;
+    if (!q && !vis.length) return sub + (fo === '-' ? `<p class="muted lc-empty">${LG(`모든 ${T.ga} 폴더에 들어 있어요`, `Every ${T.one} is in a folder`, `すべての${T.n}がフォルダに入っています`)}</p>`
+      : `<div class="muted lc-empty"><p>${LG(`빈 폴더예요. 이 폴더에 넣을 ${T.reul} 골라 주세요.`, `This folder is empty. Pick ${T.n} to put in it.`, `空のフォルダです。入れる${T.n}を選んでください。`)}</p><button class="btn primary" data-fadd>＋ ${addTx}</button></div>`);
     if (!vis.length && fo) return `<div class="muted lc-empty"><p>${LG(`이 폴더에는 "${esc(q)}"에 맞는 ${T.ga} 없어요`, `No ${T.n} match "${esc(q)}" in this folder`, `このフォルダに「${esc(q)}」に合う${T.n}はありません`)}</p><button class="btn" data-fo="">${LG('전체에서 찾기', `Search all ${T.n}`, 'すべてから探す')}</button></div>`;
     if (!vis.length) return `<p class="muted lc-empty">${LG(`"${esc(q)}"에 맞는 ${T.ga} 없어요`, `No ${T.n} match "${esc(q)}"`, `「${esc(q)}」に合う${T.n}はありません`)}</p>`;
-    return LIB_INDEX.map(g => {
+    return sub + LIB_INDEX.map(g => {
       const its = vis.filter(it => libGroupOf(it.name) === g);
       return its.length ? `<div class="lc-h" data-g="${g}">${g}</div>${its.map(it => o.row(it, tag(it))).join('')}` : '';
     }).join('');
   };
-  // 폴더 줄: 전체 · 폴더마다 · 폴더 없음 (줄을 끌어다 놓아도 들어가요)
-  const chip = (id, ic, name, n) => `<button class="lf-chip${st.fo === id ? ' on' : ''}" data-fo="${esc(id)}"><span data-notr>${ic}<b>${esc(name)}</b></span><i data-notr>${n}</i></button>`;
-  const foldersHtml = () => !folders.length ? '' : chip('', '', LG('전체', 'All', 'すべて'), items.length) + folders.map(f => chip(f.id, st.fo === f.id ? '📂 ' : '📁 ', f.name, fN(f.id))).join('') + chip('-', '', LG('폴더 없음', 'No folder', 'フォルダなし'), fN(''));
-  const barHtml = () => { const f = F.alive(st.fo); return f ? `<b data-notr>📂 ${esc(f.name)}</b><span class="grow"></span><button class="btn" data-fadd>＋ ${addTx}</button><button class="btn" data-fren>✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button class="btn" data-fdel>🗑 ${LG('폴더 지우기', 'Delete folder', 'フォルダを削除')}</button>` : ''; };
+  // 폴더 줄: 전체 · 맨 바깥 폴더마다 · 폴더 없음 (줄을 끌어다 놓아도 들어가요) · 안쪽 폴더를 열면 그 바깥 폴더가 파랗게
+  const top = () => F.trail(st.fo)[0] || st.fo;
+  const chip = (id, ic, name, n) => `<button class="lf-chip${top() === id ? ' on' : ''}" data-fo="${esc(id)}"><span data-notr>${ic}<b>${esc(name)}</b></span><i data-notr>${n}</i></button>`;
+  const foldersHtml = () => !folders.length ? '' : chip('', '', LG('전체', 'All', 'すべて'), items.length) + F.kids('').map(f => chip(f.id, top() === f.id ? '📂 ' : '📁 ', f.name, fN(f.id))).join('') + chip('-', '', LG('폴더 없음', 'No folder', 'フォルダなし'), fN(''));
+  const barHtml = () => { const f = F.alive(st.fo); const tr = F.trail(st.fo); return f ? `<div class="lf-path${tr.length > 1 ? ' deep' : ''}" data-notr>📂 ${tr.map(k => k === st.fo ? `<b>${esc(f.name)}</b>` : `<button class="lf-cr" data-fo="${esc(k)}">${esc(F.alive(k).name)}</button><span>›</span>`).join('')}</div><span class="grow"></span><button class="btn" data-fadd>＋ ${addTx}</button><button class="btn" data-fren>✎ ${LG('이름 바꾸기', 'Rename', '名前の変更')}</button><button class="btn" data-fmove>📁 ${LG('옮기기', 'Move', '移動')}</button><button class="btn" data-fdel>🗑 ${LG('폴더 지우기', 'Delete folder', 'フォルダを削除')}</button>` : ''; };
   const head = `<div class="lf-head"><h2>${T.box}</h2><button class="btn" data-fnew title="${LG(`용도별로 폴더를 만들어 ${T.reul} 나눠 담아요`, `Sort your ${T.n} into folders`, `用途別のフォルダに${T.n}を分けます`)}">📁 ${LG('새 폴더', 'New folder', '新しいフォルダ')}</button></div>`;
   const search = `<label class="lc-search">🔍<input id="lQ" placeholder="${T.ph}" value="${esc(st.q)}" spellcheck="false"></label>`;
   const body = `<div class="lf-row" id="lFolders"></div><div class="lf-bar" id="lFoBar" hidden></div>
@@ -5011,24 +5041,35 @@ function shelfUi(bx, items, o) {
     $('#lQ', md).addEventListener('input', e => { st.q = e.target.value; draw(); });
     // 폴더 고르기 · 새 폴더 · 넣기 · 이름 바꾸기 · 지우기
     const folderClick = e => {
-      const b = e.target.closest('[data-fo], [data-fnew], [data-fadd], [data-fren], [data-fdel]'); if (!b) return false;
+      const b = e.target.closest('[data-fo], [data-fnew], [data-fadd], [data-fren], [data-fmove], [data-fdel]'); if (!b) return false;
       if (b.dataset.fo !== undefined) { st.fo = b.dataset.fo; list.scrollTop = 0; draw(); const on = $('.lf-chip.on', fRow); if (on) on.scrollIntoView({ block: 'nearest' }); return true; }
       const fo = st.fo, f = F.alive(fo);
-      if (b.dataset.fnew !== undefined) folderNameDialog(null, id => { st.fo = id; st.q = ''; bx.open(true); }, null, bx);
+      if (b.dataset.fnew !== undefined) folderNameDialog(null, id => {
+        // 맨 바깥에 만들면 그 폴더를 열고 · 폴더 안에 만들면 바깥 폴더에 그대로 (듀엣 · 솔로를 이어서 만들 수 있게)
+        const p = F.parent(id); st.fo = p || id; st.q = ''; bx.open(true);
+        if (p) toast(LG(`폴더를 만들었어요 — ${F.path(id)}`, `Folder created — ${F.path(id)}`, `フォルダを作りました — ${F.path(id)}`));
+      }, null, bx, f ? fo : '');
       else if (b.dataset.fadd !== undefined) folderPickDialog(fo, items, bx);
       else if (b.dataset.fren !== undefined) folderNameDialog(fo, () => bx.open(true), null, bx);
-      else if (confirm(LG(`"${f.name}" 폴더를 지울까요? 안에 든 ${T.n} ${fN(fo)}개는 지워지지 않고 "폴더 없음"으로 가요.`, `Delete the folder "${f.name}"? Its ${fN(fo)} ${T.n} are not deleted; they move to "No folder".`, `フォルダ「${f.name}」を削除しますか? 中の${T.n}${fN(fo)}件は削除されず「フォルダなし」に移ります。`))) F.remove(fo).then(ok => { if (ok) toast(LG(`폴더를 지웠어요 — ${f.name} (${T.neun} 그대로 있어요)`, `Folder deleted — ${f.name} (${T.n} kept)`, `フォルダを削除しました — ${f.name} (${T.n}はそのまま)`)); st.fo = ''; bx.open(true); });
+      else if (b.dataset.fmove !== undefined) folderMoveFolder(fo, bx);
+      else {
+        const k = F.kids(fo).length, p = F.parent(fo), n = fN(fo), up = p && F.alive(p).name;
+        const ask = up || k ? LG(`"${f.name}" 폴더를 지울까요? 안에 든 ${k ? `폴더 ${k}개와 ` : ''}${T.n} ${n}개는 지워지지 않고 ${up ? `"${up}" 폴더로` : '바깥으로'} 나와요.`, `Delete the folder "${f.name}"? ${k ? `Its ${k} folders and ` : 'Its '}${n} ${T.n} are not deleted; they move ${up ? `to "${up}"` : 'out of it'}.`, `フォルダ「${f.name}」を削除しますか? 中の${k ? `フォルダ${k}件と` : ''}${T.n}${n}件は削除されず${up ? `「${up}」` : '外'}に移ります。`)
+          : LG(`"${f.name}" 폴더를 지울까요? 안에 든 ${T.n} ${n}개는 지워지지 않고 "폴더 없음"으로 가요.`, `Delete the folder "${f.name}"? Its ${n} ${T.n} are not deleted; they move to "No folder".`, `フォルダ「${f.name}」を削除しますか? 中の${T.n}${n}件は削除されず「フォルダなし」に移ります。`);
+        if (confirm(ask)) F.remove(fo).then(ok => { if (ok) toast(LG(`폴더를 지웠어요 — ${f.name} (${T.neun} 그대로 있어요)`, `Folder deleted — ${f.name} (${T.n} kept)`, `フォルダを削除しました — ${f.name} (${T.n}はそのまま)`)); st.fo = p; bx.open(true); });
+      }
       return true;
     };
     $('.lf-head', md).addEventListener('click', folderClick); fRow.addEventListener('click', folderClick); fBar.addEventListener('click', folderClick);
     // PC: 줄을 폴더에 끌어다 놓기
     let drag = null;
-    const dropOf = e => { const c = e.target.closest('.lf-chip[data-fo]'); return c && c.dataset.fo && drag ? c : null; };
+    const dropOf = e => { const c = e.target.closest('.lf-chip[data-fo], .lf-sub[data-fo], .lf-cr[data-fo]'); return c && c.dataset.fo && drag ? c : null; };
     list.addEventListener('dragstart', e => { const r = e.target.closest && e.target.closest('.lc-row'); if (!r) return; drag = r.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); md.classList.add('dragging'); });
-    list.addEventListener('dragend', () => { drag = null; md.classList.remove('dragging'); $$('.lf-chip.over', md).forEach(c => c.classList.remove('over')); });
-    fRow.addEventListener('dragover', e => { const c = dropOf(e); $$('.lf-chip.over', fRow).forEach(x => x !== c && x.classList.remove('over')); if (c) { e.preventDefault(); c.classList.add('over'); } });
-    fRow.addEventListener('dragleave', e => { const c = e.target.closest('.lf-chip'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
-    fRow.addEventListener('drop', async e => {
+    list.addEventListener('dragend', () => { drag = null; md.classList.remove('dragging'); $$('.over', md).forEach(c => c.classList.remove('over')); });
+    const zones = [fRow, fBar, list], on = (n, fn) => zones.forEach(z => z.addEventListener(n, fn));
+    on('dragover', e => { const c = dropOf(e); $$('.over', md).forEach(x => x !== c && x.classList.remove('over')); if (c) { e.preventDefault(); c.classList.add('over'); } });
+    on('dragleave', e => { const c = e.target.closest('.over'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
+    on('drop', async e => {
       const c = dropOf(e); if (!c) return; e.preventDefault(); e.stopPropagation();
       const it = items.find(x => x.id === drag); if (it) await folderMove(it, c.dataset.fo === '-' ? '' : c.dataset.fo, bx);
       const y = list.scrollTop; await bx.open(true); const l = $('#lList'); if (l) l.scrollTop = y;
@@ -5148,24 +5189,29 @@ async function libraryDialog(fromSync) {
   // 열 때마다 계정의 다른 기기와 맞춰요 (바뀐 게 있으면 목록을 다시 그려요)
   if (!fromSync && typeof Cloud !== 'undefined') Cloud.sync();
 }
-/** 폴더 이름 정하기 (id = null 이면 새 폴더) → 만들거나 바꾼 뒤 done(폴더 id) · 취소하면 그 함으로 */
-function folderNameDialog(id, done, back, bx) {
+/** 고르는 칸에 쓸 폴더 이름 (안쪽 폴더는 들여서) */
+const folderPad = f => '\u3000'.repeat(f.d) + (f.d ? '└ ' : '');
+/** 폴더 이름 정하기 (id = null 이면 새 폴더 · parent = 어느 폴더 안에 만들지, 창에서 바꿀 수 있어요) → 만들거나 바꾼 뒤 done(폴더 id) · 취소하면 그 함으로 */
+function folderNameDialog(id, done, back, bx, parent) {
   bx = bx || LibBx;
-  const F = bx.F, cur = id && F.alive(id);
+  const F = bx.F, cur = id && F.alive(id), all = cur ? [] : F.tree();
   back = back || (() => bx.open(true));
   modal(`<h2>${cur ? LG('폴더 이름 바꾸기', 'Rename folder', 'フォルダ名の変更') : `📁 ${LG('새 폴더', 'New folder', '新しいフォルダ')}`}</h2>
     <p class="muted">${LG('용도를 알아보기 쉬운 이름으로 적어 주세요 (예: 주일 찬양 · 연주회 · 연습곡)', 'Use a name that tells what it is for (e.g. Sunday worship · Concert · Practice)', '用途がわかる名前にしてください (例: 礼拝 · 演奏会 · 練習曲)')}</p>
-    <input class="inp wide" id="fnInp" maxlength="${F.NAME_MAX}" value="${cur ? esc(cur.name) : ''}" spellcheck="false"><p class="lf-err small" id="fnErr"></p>
+    <input class="inp wide" id="fnInp" maxlength="${F.NAME_MAX}" value="${cur ? esc(cur.name) : ''}" placeholder="${LG('폴더 이름', 'Folder name', 'フォルダ名')}" spellcheck="false"><p class="lf-err small" id="fnErr"></p>
+    ${all.length ? `<label class="fld">${LG('만들 곳', 'Where', '作る場所')}<select class="inp wide" id="fnAt"><option value="">${LG('맨 바깥 (다른 폴더 밖)', 'Top level (not inside a folder)', '一番外 (フォルダの外)')}</option>${all.map(f => `<option data-notr value="${esc(f.id)}"${f.id === parent ? ' selected' : ''}>${folderPad(f)}📁 ${LG(`${esc(f.name)} 안에`, `inside ${esc(f.name)}`, `${esc(f.name)} の中`)}</option>`).join('')}</select></label>` : ''}
     <div class="modal-btns"><button class="btn" id="fnBack">${LG('취소', 'Cancel', 'キャンセル')}</button><button class="btn primary" data-ok>${cur ? LG('바꾸기', 'Rename', '変更') : LG('만들기', 'Create', '作成')}</button></div>`, md => {
-    const inp = $('#fnInp', md), err = $('#fnErr', md); let busy = false;
+    const inp = $('#fnInp', md), err = $('#fnErr', md), at = $('#fnAt', md); let busy = false;
+    const where = () => cur ? F.parent(id) : at ? at.value : '';
+    if (at) at.addEventListener('change', () => { err.textContent = ''; });
     $('#fnBack', md).addEventListener('click', () => back());
     inp.addEventListener('input', () => { err.textContent = ''; });
     $('[data-ok]', md).addEventListener('click', async () => {
       const v = inp.value.replace(/\s+/g, ' ').trim(); if (busy) return;
       if (!v) { err.textContent = LG('폴더 이름을 적어 주세요', 'Enter a folder name', 'フォルダ名を入力してください'); inp.focus(); return; }
-      if (F.taken(v, id)) { err.textContent = LG(`"${v}" 폴더가 이미 있어요`, `There is already a folder "${v}"`, `「${v}」フォルダはすでにあります`); inp.focus(); return; }
+      if (F.taken(v, id, where())) { err.textContent = LG(`"${v}" 폴더가 이미 있어요`, `There is already a folder "${v}"`, `「${v}」フォルダはすでにあります`); inp.focus(); return; }
       busy = true;
-      const r = cur ? (cur.name === v || await F.rename(id, v)) && id : await F.make(v);
+      const r = cur ? (cur.name === v || await F.rename(id, v)) && id : await F.make(v, where());
       busy = false; if (!r) return;
       done(r);
     });
@@ -5183,16 +5229,39 @@ async function folderMove(it, fid, bx) {
 /** ⋯ → 폴더로 옮기기 */
 function folderMoveDialog(it, bx) {
   bx = bx || LibBx;
-  const F = bx.F, cur = F.of(it.id), fs = F.list();
+  const F = bx.F, cur = F.of(it.id), fs = F.tree();
   const go = async fid => { await folderMove(it, fid, bx); bx.open(true); };
   modal(`<h2>${LG('폴더로 옮기기', 'Move to folder', 'フォルダへ移動')}</h2><p class="muted" data-notr>${esc(it.name)}</p>
-    <div class="lf-pick">${fs.map(f => `<button class="lf-opt${f.id === cur ? ' on' : ''}" data-to="${esc(f.id)}"><span data-notr>${f.id === cur ? '📂' : '📁'} ${esc(f.name)}</span>${f.id === cur ? `<i>${LG('지금 폴더', 'current', '現在')}</i>` : ''}</button>`).join('')}
+    <div class="lf-pick">${fs.map(f => `<button class="lf-opt${f.id === cur ? ' on' : ''}" data-to="${esc(f.id)}"${folderIn(f)}><span data-notr>${f.id === cur ? '📂' : '📁'} ${esc(f.name)}</span>${f.id === cur ? `<i>${LG('지금 폴더', 'current', '現在')}</i>` : ''}</button>`).join('')}
       <button class="lf-opt new" data-new>＋ ${LG('새 폴더 만들어서 넣기', 'Put in a new folder', '新しいフォルダに入れる')}</button></div>
     <div class="modal-btns">${cur ? `<button class="btn" data-out>${LG('폴더에서 빼기', 'Take out of folder', 'フォルダから出す')}</button><span class="grow"></span>` : ''}<button class="btn" id="fmBack">← ${bx.T.box}</button></div>`, md => {
     $('#fmBack', md).addEventListener('click', () => bx.open(true));
     $$('[data-to]', md).forEach(b => b.addEventListener('click', () => go(b.dataset.to)));
-    $('[data-new]', md).addEventListener('click', () => folderNameDialog(null, go, () => folderMoveDialog(it, bx), bx));
+    $('[data-new]', md).addEventListener('click', () => folderNameDialog(null, go, () => folderMoveDialog(it, bx), bx, cur));
     const o = $('[data-out]', md); if (o) o.addEventListener('click', () => go(''));
+  }, 'lf-modal');
+}
+const folderIn = f => f.d ? ` style="margin-left:${Math.min(f.d, 5) * 18}px"` : '';
+/** 폴더 → 다른 폴더 안으로 (자기 자신과 그 안의 폴더로는 못 가요) */
+function folderMoveFolder(id, bx) {
+  const F = bx.F, f = F.alive(id); if (!f) return bx.open(true);
+  const cur = F.parent(id), no = F.under(id), fs = F.tree().filter(x => !no.has(x.id)), now = `<i>${LG('지금 자리', 'current', '現在')}</i>`;
+  modal(`<h2>${LG('폴더 옮기기', 'Move folder', 'フォルダを移動')}</h2><p class="muted" data-notr>📁 ${esc(F.path(id))}</p>
+    <p class="muted small">${LG('어느 폴더 안에 넣을지 골라 주세요 · 안에 든 것도 같이 옮겨요', 'Pick the folder to put it in · everything inside moves with it', '入れるフォルダを選んでください · 中のものも一緒に移ります')}</p>
+    <div class="lf-pick"><button class="lf-opt${cur ? '' : ' on'}" data-to=""><span>${LG('맨 바깥 (다른 폴더 밖)', 'Top level (not inside a folder)', '一番外 (フォルダの外)')}</span>${cur ? '' : now}</button>
+      ${fs.map(x => `<button class="lf-opt${x.id === cur ? ' on' : ''}" data-to="${esc(x.id)}"${folderIn(x)}><span data-notr>📁 ${esc(x.name)}</span>${x.id === cur ? now : ''}</button>`).join('')}</div>
+    <p class="lf-err small" id="fnErr"></p>
+    <div class="modal-btns"><button class="btn" id="fmBack">← ${bx.T.box}</button></div>`, md => {
+    $('#fmBack', md).addEventListener('click', () => bx.open(true));
+    $$('[data-to]', md).forEach(b => b.addEventListener('click', async () => {
+      const p = b.dataset.to;
+      if (p !== cur) {
+        if (F.taken(f.name, id, p)) { $('#fnErr', md).textContent = LG(`그 자리에 "${f.name}" 폴더가 이미 있어요 · 이름을 먼저 바꿔 주세요`, `There is already a folder "${f.name}" there · rename it first`, `そこに「${f.name}」フォルダがすでにあります · 先に名前を変えてください`); return; }
+        if (!await F.move(id, p)) return;
+        toast(LG(`폴더를 옮겼어요 — ${F.path(id)}`, `Folder moved — ${F.path(id)}`, `フォルダを移動しました — ${F.path(id)}`));
+      }
+      bx.open(true);
+    }));
   }, 'lf-modal');
 }
 /** 폴더에 넣기: 여러 개를 한꺼번에 골라요 (체크를 풀면 폴더에서 빠져요) */
@@ -5202,7 +5271,7 @@ function folderPickDialog(fid, items, bx) {
   const was = new Set(items.filter(it => F.of(it.id) === fid).map(it => it.id)), sel = new Set(was);
   let q = '';
   const vis = () => items.filter(it => libMatch(it, q));
-  modal(`<h2 data-notr>📂 ${esc(f.name)}</h2><p class="muted small">${LG(`이 폴더에 넣을 ${T.reul} 모두 눌러 주세요 · 다시 누르면 빠져요 (${T.neun} 지워지지 않아요)`, `Tap every ${T.one} that belongs here · tap again to take it out (${T.n} are never deleted)`, `このフォルダに入れる${T.n}を押してください · もう一度押すと外れます (${T.n}は消えません)`)}</p>
+  modal(`<h2 data-notr>📂 ${esc(F.path(fid))}</h2><p class="muted small">${LG(`이 폴더에 넣을 ${T.reul} 모두 눌러 주세요 · 다시 누르면 빠져요 (${T.neun} 지워지지 않아요)`, `Tap every ${T.one} that belongs here · tap again to take it out (${T.n} are never deleted)`, `このフォルダに入れる${T.n}を押してください · もう一度押すと外れます (${T.n}は消えません)`)}</p>
     <div class="lc-top"><label class="lc-search">🔍<input id="fpQ" placeholder="${T.ph}" spellcheck="false"></label><button class="btn" id="fpAll"></button></div>
     <div class="lf-list" id="fpList"></div>
     <div class="modal-btns"><span class="muted small" id="fpN"></span><span class="grow"></span><button class="btn" id="fpBack">${LG('취소', 'Cancel', 'キャンセル')}</button><button class="btn primary" id="fpOk">${LG('저장', 'Save', '保存')}</button></div>`, md => {
@@ -5213,7 +5282,7 @@ function folderPickDialog(fid, items, bx) {
       $('#fpN', md).textContent = LG(`${sel.size}${T.unit} 고름`, `${sel.size} selected`, `${sel.size}件を選択`);
     };
     const draw = () => {
-      list.innerHTML = vis().map(it => { const o = F.of(it.id), c = it.composer || ''; return `<label class="lf-it"><input type="checkbox" data-id="${esc(it.id)}"${sel.has(it.id) ? ' checked' : ''}><b data-notr>${esc(it.name)}</b>${o && o !== fid ? `<span class="fd" data-notr>📁 ${esc(F.alive(o).name)}</span>` : c ? `<span class="muted small" data-notr>${esc(c)}</span>` : ''}</label>`; }).join('')
+      list.innerHTML = vis().map(it => { const o = F.of(it.id), c = it.composer || ''; return `<label class="lf-it"><input type="checkbox" data-id="${esc(it.id)}"${sel.has(it.id) ? ' checked' : ''}><b data-notr>${esc(it.name)}</b>${o && o !== fid ? `<span class="fd" data-notr>📁 ${esc(F.path(o))}</span>` : c ? `<span class="muted small" data-notr>${esc(c)}</span>` : ''}</label>`; }).join('')
         || `<p class="muted lc-empty">${items.length ? LG(`"${esc(q)}"에 맞는 ${T.ga} 없어요`, `No ${T.n} match "${esc(q)}"`, `「${esc(q)}」に合う${T.n}はありません`) : LG(`아직 저장한 ${T.ga} 없어요`, `No saved ${T.n} yet`, `まだ保存した${T.n}がありません`)}</p>`;
       count();
     };
