@@ -223,6 +223,8 @@ const I18N_DICT = {
   '음표 패드 보이기': ['Show the note pad', '音符パッドを表示'],
   '내 악보함…': ['My scores…', 'マイ楽譜…'],
   '내 악보함에 저장': ['Save to My scores', 'マイ楽譜に保存'],
+  'PDF함…': ['My PDFs…', 'PDF箱…'],
+  '사진함…': ['My photos…', '写真箱…'],
   '내보내기': ['Export', '書き出し'],
   '내보내기…': ['Export…', '書き出し…'],
   '노래': ['Voice', '歌'],
