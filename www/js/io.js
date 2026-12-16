@@ -62,8 +62,18 @@ function dynXml(d, staffTag) {
 function wedgeXml(type, offset, staffTag) {
   return `<direction placement="below"><direction-type><wedge type="${type}"/></direction-type>${offset ? `<offset>${offset}</offset>` : ''}${staffTag}</direction>`;
 }
+function clefXml(cl, num) {
+  const nb = num ? ` number="${num}"` : '';
+  return cl === 'bass' ? `<clef${nb}><sign>F</sign><line>4</line></clef>` : isCClef(cl) ? `<clef${nb}><sign>C</sign><line>${cLineOf(cl)}</line></clef>` : `<clef${nb}><sign>G</sign><line>2</line></clef>`;
+}
+/** 8va = <octave-shift type="down"> (적힌 음이 소리보다 아래) · 8vb = "up" */
+function ottXml(k, stop, offset, staffTag) {
+  const size = Math.abs(k) === 2 ? 15 : 8;
+  return `<direction placement="${k > 0 ? 'above' : 'below'}"><direction-type><octave-shift type="${stop ? 'stop' : k > 0 ? 'down' : 'up'}" size="${size}"/></direction-type>${offset ? `<offset>${offset}</offset>` : ''}${staffTag}</direction>`;
+}
 function exportMusicXML(s) {
   const ctxs = computeContexts(s);
+  const otts = ottSpans(s), ottAt = ottShiftFn(s);
   // 크레셴도·데크레셴도: 마디 id → 그 마디에서 시작/끝나는 것
   const hpAt = new Map();
   (s.hairpins || []).forEach(hp => {
@@ -103,9 +113,7 @@ function exportMusicXML(s) {
         if (i === 0) {
           if (nStaff > 1) x += `<staves>${nStaff}</staves>`;
           for (let si = gp.a; si <= gp.b; si++) {
-            const nb = nStaff > 1 ? ` number="${si - gp.a + 1}"` : '';
-            const cl = staffClef(s, si);
-            x += cl === 'bass' ? `<clef${nb}><sign>F</sign><line>4</line></clef>` : isCClef(cl) ? `<clef${nb}><sign>C</sign><line>${cLineOf(cl)}</line></clef>` : `<clef${nb}><sign>G</sign><line>2</line></clef>`;
+            x += clefXml(c.clefs[si], nStaff > 1 ? si - gp.a + 1 : 0);
           }
           // 조옮김 악기 (B♭ 클라리넷 = 2도 아래로 소리): 적힌 음 → 소리
           const tr = staffTr(s, gp.a);
@@ -113,6 +121,8 @@ function exportMusicXML(s) {
         }
         x += '</attributes>';
       }
+      // 이 마디부터 바뀌는 음자리표
+      if (i > 0) { let cx = ''; for (let si = gp.a; si <= gp.b; si++) if (ctxs[i - 1].clefTail && ctxs[i - 1].clefTail[si]) cx += clefXml(c.clefs[si], nStaff > 1 ? si - gp.a + 1 : 0); if (cx) x += `<attributes>${cx}</attributes>`; }
       if (gi === 0 && i === 0 && (s.tempo || s.tempoText)) {
         x += '<direction placement="above">';
         if (s.tempoText) x += `<direction-type><words font-weight="bold">${esc(s.tempoText)}</words></direction-type>`;
@@ -149,10 +159,19 @@ function exportMusicXML(s) {
         const wedges = (hpAt.get(m.id) || []).filter(w => (w.hp.si || 0) === si).sort((a, b) => a.t - b.t || (a.k === 'stop' ? -1 : 1));
         let wi = 0;
         const flushWedges = (upTo, tNow) => { while (wi < wedges.length && wedges[wi].t < upTo) { const w = wedges[wi++]; x += wedgeXml(w.k === 'stop' ? 'stop' : w.hp.type === 'dim' ? 'diminuendo' : 'crescendo', Math.max(0, w.t - tNow), staffTag); } };
-        if (!notes.length) { flushWedges(c.cap, 0); x += `<note><rest measure="yes"/><duration>${c.cap}</duration><voice>${voice}</voice>${staffTag}</note>`; t = c.cap; }
+        // 마디 중간 음자리표 · 8va 시작/끝 (음 앞 · 끝나는 음 바로 뒤)
+        const clefEvs = ((c.clefEv && c.clefEv[si]) || []).slice(); let ce = 0;
+        const flushClefs = upTo => { while (ce < clefEvs.length && clefEvs[ce].t <= upTo) x += `<attributes>${clefXml(clefEvs[ce++].clef, nStaff > 1 ? k + 1 : 0)}</attributes>`; };
+        const oS = otts.filter(r => r.si === si && r.ia === i).sort((a, b) => a.ta - b.ta), oE = otts.filter(r => r.si === si && r.ib === i).sort((a, b) => a.tb - b.tb);
+        const ottStart = (upTo, tNow) => { while (oS.length && oS[0].ta < upTo) { const r = oS.shift(); x += ottXml(r.k, false, Math.max(0, r.ta - tNow), staffTag); } };
+        const ottStop = upTo => { while (oE.length && oE[0].tb < upTo) { const r = oE.shift(); x += ottXml(r.k, true, 0, staffTag); } };
+        const up8 = (p, at) => { const a = ottAt(i, si, at); return a ? { d: p.d + a * 7 / 12, a: p.a } : p; };   // 적힌 음 → 소리 (MusicXML 은 소리를 적어요)
+        if (!notes.length) { flushClefs(0); ottStart(Infinity, 0); flushWedges(c.cap, 0); x += `<note><rest measure="yes"/><duration>${c.cap}</duration><voice>${voice}</voice>${staffTag}</note>`; t = c.cap; }
         notes.forEach(n => {
           const d = noteTicks(n, c.cap);
           while (ci < chords.length && chords[ci].t < t + d) { x += chordXml(chords[ci].name, Math.max(0, chords[ci].t - t)); ci++; }
+          flushClefs(t);
+          ottStart(t + d, t);
           flushWedges(t + d, t);
           if (n.dyn) x += dynXml(n.dyn, staffTag);
           if (n.text) x += `<direction placement="above"><direction-type><words>${esc(n.text)}</words></direction-type>${staffTag}</direction>`;
@@ -170,11 +189,11 @@ function exportMusicXML(s) {
           };
           // 꾸밈음: 원래 음표 앞에 <grace/> (길이 없음)
           if (!n.rest && n.p && n.gr) n.gr.forEach(p => {
-            x += `<note><grace${n.gr.length === 1 ? ' slash="yes"' : ''}/>${pitchXml(p)}<voice>${voice}</voice><type>${n.gr.length === 1 ? 'eighth' : '16th'}</type>${p.a ? `<accidental>${p.a > 0 ? 'sharp' : 'flat'}</accidental>` : ''}${staffTag}</note>`;
+            x += `<note><grace${n.gr.length === 1 ? ' slash="yes"' : ''}/>${pitchXml(up8(p, t))}<voice>${voice}</voice><type>${n.gr.length === 1 ? 'eighth' : '16th'}</type>${p.a ? `<accidental>${p.a > 0 ? 'sharp' : 'flat'}</accidental>` : ''}${staffTag}</note>`;
           });
           x += '<note>';
           if (n.rest || !n.p) x += (n.full ? '<rest measure="yes"/>' : '<rest/>') + common(null);
-          else x += pitchXml(n.p) + common(n.p);
+          else x += pitchXml(up8(n.p, t)) + common(n.p);
           const nots = [];
           if (tied.into.has(n.id)) nots.push('<tied type="stop"/>');
           if (tied.from.has(n.id)) nots.push('<tied type="start"/>');
@@ -203,11 +222,13 @@ function exportMusicXML(s) {
           }
           x += '</note>';
           // 화음: 같은 때 함께 울리는 음 (<chord/>)
-          if (!n.rest && n.p) (n.ps || []).forEach(p => { x += '<note><chord/>' + pitchXml(p) + common(p) + '</note>'; });
+          if (!n.rest && n.p) (n.ps || []).forEach(p => { x += '<note><chord/>' + pitchXml(up8(p, t)) + common(p) + '</note>'; });
           t += d;
+          ottStop(t);
         });
         while (ci < chords.length) { x += chordXml(chords[ci].name, 0); ci++; }
         flushWedges(Infinity, t);   // 마디 끝에서 끝나는 크레셴도
+        flushClefs(Infinity); ottStart(Infinity, t); ottStop(Infinity);
         // 둘째 성부 (길이가 다른 화음 음) → voice+1
         const ovs = OVr(m, si).slice().sort((a, b) => (a.t || 0) - (b.t || 0));
         // 겹치는 음은 성부를 하나씩 더 나눠서 (voice+1, voice+2 …)
@@ -222,8 +243,8 @@ function exportMusicXML(s) {
             if (nt > cur) x += `<forward><duration>${nt - cur}</duration><voice>${vv}</voice>${staffTag}</forward>`;
             const tail = p => `<duration>${d}</duration><voice>${vv}</voice><type>${XML_TYPE[n.dur]}</type>${n.dots ? '<dot/>' : ''}${p && p.a ? `<accidental>${p.a > 0 ? 'sharp' : 'flat'}</accidental>` : ''}${staffTag}`;
             if (n.rest || !n.p) { x += '<note><rest/>' + tail(null) + '</note>'; cur = nt + d; return; }
-            x += '<note>' + pitchXml(n.p) + tail(n.p) + '</note>';
-            (n.ps || []).forEach(p => { x += '<note><chord/>' + pitchXml(p) + tail(p) + '</note>'; });
+            x += '<note>' + pitchXml(up8(n.p, nt)) + tail(n.p) + '</note>';
+            (n.ps || []).forEach(p => { x += '<note><chord/>' + pitchXml(up8(p, nt)) + tail(p) + '</note>'; });
             cur = nt + d;
           });
           t = cur;
@@ -280,14 +301,15 @@ function importMusicXML(text) {
   const partNames = {};
   doc.querySelectorAll('score-part').forEach(sp => partNames[sp.getAttribute('id')] = txt(sp, 'part-name', ''));
   const staves = [], base = [];
+  const clefOf = c => { const sign = txt(c, 'sign', 'G'); return sign === 'F' ? 'bass' : sign === 'C' ? 'c' + Math.max(1, Math.min(5, +txt(c, 'line', 3) || 3)) : sign === 'G' ? 'treble' : null; };
+  const bassLater = {};   // 높은음자리표로 시작하지만 곡 중간에 낮은음자리표가 되는 줄 (피아노 왼손)
   parts.forEach((pt, pi) => {
     base.push(staves.length);
     const n = Math.max(1, ...[...pt.querySelectorAll('attributes > staves')].map(e => +e.textContent || 1));
     const clefs = {};
     pt.querySelectorAll('attributes > clef').forEach(c => {
-      const num = +(c.getAttribute('number') || 1); if (clefs[num]) return;
-      const sign = txt(c, 'sign', 'G');
-      clefs[num] = sign === 'F' ? 'bass' : sign === 'C' ? 'c' + Math.max(1, Math.min(5, +txt(c, 'line', 3) || 3)) : 'treble';
+      const num = +(c.getAttribute('number') || 1); if (clefs[num]) { if (clefOf(c) === 'bass') bassLater[base[pi] + num - 1] = true; return; }
+      clefs[num] = clefOf(c) || 'treble';
     });
     // 조옮김 악기 (<transpose>: B♭ 클라리넷 chromatic -2 …) → 줄의 tr
     const tp = pt.querySelector('attributes > transpose');
@@ -309,8 +331,10 @@ function importMusicXML(text) {
     staves[1].grp = staves[2].grp = 'piano'; staves[2].name = '';
     if (!staves[1].name || staves[1].name === staves[0].name || /^voice/i.test(staves[1].name)) staves[1].name = 'Piano';
   }
+  // 한 파트 두 줄 = 피아노인데 왼손이 높은음자리표로 시작하는 곡 (뒤에서 낮은음자리표로 바뀜) → 큰보표
+  if (staves.length === 2 && parts.length === 1 && staves[1].clef !== 'bass' && bassLater[1]) staves.forEach(st => { st.grp = 'piano'; });
   s.staves = staves; s.clef = staves[0].clef;
-  s.type = staves.length === 1 ? 'single' : (staves.length === 2 && staves[1].clef === 'bass' && staves[1].grp === 'piano') ? 'grand' : (staves.length === 3 && staves[2].clef === 'bass' && staves[2].grp === 'piano') ? (/voice|vocal|노래|보컬|sing/i.test(staves[0].name) ? 'voicePiano' : 'instPiano') : 'custom';
+  s.type = (staves.length === 2 && staves[1].grp === 'piano' && bassLater[1]) ? 'grand' : staves.length === 1 ? 'single' : (staves.length === 2 && staves[1].clef === 'bass' && staves[1].grp === 'piano') ? 'grand' : (staves.length === 3 && staves[2].clef === 'bass' && staves[2].grp === 'piano') ? (/voice|vocal|노래|보컬|sing/i.test(staves[0].name) ? 'voicePiano' : 'instPiano') : 'custom';
   // 악기마다 한 줄씩인 여러 파트(피아노 묶음 없음) = 앙상블 (2중주 · 3중주 …)
   if (s.type === 'custom' && staves.every(st => !st.grp)) {
     s.type = 'ensemble';
@@ -343,6 +367,7 @@ function importMusicXML(text) {
     const isChord = !!q(el, 'chord');
     const durT = Math.round(+txt(el, 'duration', 0) * TPQ / div);
     const p = q(el, 'pitch');
+    if (!isChord && !q(el, 'grace') && p) startsOf[si].push([st.mi, Math.max(0, Math.round(tNow || 0))]);
     const pitch = p ? { d: +txt(p, 'octave', 4) * 7 + STEPS.indexOf(txt(p, 'step', 'C')), a: Math.round(+txt(p, 'alter', 0)) } : null;
     // 꾸밈음: 길이 없음 → 모아 뒀다가 같은 줄·같은 성부의 다음 음표에 붙여요 (꾸밈음 화음은 맨 아래 음 하나만)
     if (q(el, 'grace')) {
@@ -439,6 +464,25 @@ function importMusicXML(text) {
       (s.hairpins = s.hairpins || []).push({ id: uid(), type: o.type, si: o.si, a: o.a, b: { m: m.id, t: bt } });
     }
   });
+  // 곡 중간 음자리표: 지금 자리(박)에 적어요 · 마디 맨 끝에 적힌 것은 다음 마디부터 (많은 프로그램이 마디선 앞에 적어요)
+  const curClef = staves.map(() => null), clefNext = [];
+  const readClefs = (el, m, pi, t) => [...el.children].filter(c => c.tagName === 'clef').forEach(c => {
+    const si = base[pi] + (+(c.getAttribute('number') || 1)) - 1, cl = clefOf(c);
+    if (!cl || si >= staves.length) return;
+    if (curClef[si] === null) { curClef[si] = cl; if (t <= 0 || !s.measures.length) return; }
+    // 마디 처음으로 되돌아간(backup) 뒤 맨 끝에 적힌 것: 그 오선 음표가 다 앞에 있으면 마디 끝이에요 (Audiveris)
+    if (t <= 0) { const sib = [...el.parentNode.children], q = sib.indexOf(el), mine = n => n.tagName === 'note' && txt(n, 'staff', '1') === (c.getAttribute('number') || '1'); if (sib.slice(0, q).some(mine) && !sib.slice(q + 1).some(mine)) t = 1e9; }
+    (m.clefs = m.clefs || {})[si] = (m.clefs[si] || []).filter(e => e.t !== Math.max(0, t)).concat({ t: Math.max(0, t), clef: cl });
+    curClef[si] = cl;
+  });
+  const closeClefs = (m, maxT) => { if (m.clefs) Object.keys(m.clefs).forEach(si => { m.clefs[si] = m.clefs[si].filter(e => { if (e.t > 0 && e.t >= maxT) { clefNext.push({ m, si: +si, clef: e.clef }); return false; } return true; }); }); };
+  // 8va · 8vb (<octave-shift>): 파일의 음은 "소리"라서, 다 읽은 뒤 적힌 음으로 되돌려요
+  const ottOpen = new Map(), ottRaw = [], startsOf = staves.map(() => []);
+  const readOtt = (el, si, mi, t) => el.querySelectorAll('octave-shift').forEach(o => {
+    const ty = o.getAttribute('type'), key = si + ':' + (o.getAttribute('number') || '1'), big = +(o.getAttribute('size') || 8) >= 15 ? 2 : 1;
+    if (ty === 'down' || ty === 'up') ottOpen.set(key, { si, k: ty === 'down' ? big : -big, mi, t: Math.max(0, t) });
+    else if (ty === 'stop' && ottOpen.has(key)) { ottRaw.push(Object.assign(ottOpen.get(key), { mb: mi, te: Math.max(0, t) })); ottOpen.delete(key); }
+  });
   const dirStaff = (el, pi) => base[pi] + Math.max(0, (+txt(el, 'staff', '1') || 1) - 1);
   const dirOffset = (el, dv) => Math.round(+txt(el, 'offset', 0) * TPQ / dv);
   // 1) 첫 파트: 마디 정보 + 음표
@@ -449,12 +493,14 @@ function importMusicXML(text) {
     if (idx > 0 && pr && (pr.getAttribute('new-system') === 'yes' || pr.getAttribute('new-page') === 'yes')) { s.lines.push(lineCount); lineCount = 0; }
     lineCount++;
     if (me.getAttribute('implicit') === 'yes' && idx === 0) m.pickup = true;
-    const st = { voice: mainVoices(me, 0), last: {}, sylls: {}, grace: {} };
-    let t = 0;
+    const st = { voice: mainVoices(me, 0), last: {}, sylls: {}, grace: {}, mi: idx };
+    let t = 0, maxT = 0;
     [...me.children].forEach(el => {
       const tag = el.tagName;
+      maxT = Math.max(maxT, t);
       if (tag === 'attributes') {
         div = +txt(el, 'divisions', div);
+        readClefs(el, m, 0, t);
         const f = txt(el, 'key > fifths', null);
         // 첫 파트가 조옮김 악기면 적힌 조표 → 곡(소리) 조로 바꿔 둬요 (다른 줄 조표는 곡 조 + 악기 차이로 그려요)
         const fk = f === null ? null : (staves[0] && staves[0].tr ? writtenKey(+f, -staves[0].tr) : +f);
@@ -477,6 +523,7 @@ function importMusicXML(text) {
         else if (w) m._pendingText = w;
         const dyn = q(el, 'dynamics > *'); if (dyn) m._pendingDyn = dynTag(dyn);
         readWedges(el, m, dirStaff(el, 0), t + dirOffset(el, div));
+        readOtt(el, dirStaff(el, 0), idx, t + dirOffset(el, div));
       } else if (tag === 'harmony') {
         const rs = txt(el, 'root-step', 'C'), ra = +txt(el, 'root-alter', 0);
         const kindEl = q(el, 'kind');
@@ -530,6 +577,7 @@ function importMusicXML(text) {
       m.lyrics[v] = str.trimEnd();    // 앞 띄어쓰기 = 맨 앞 쉼표 자리라서 남겨요
     });
     delete m._pendingText; delete m._pendingDyn;
+    closeClefs(m, Math.max(maxT, t));
     s.measures.push(m);
   });
   // 2) 나머지 파트: 음표만 (마디 정보는 첫 파트 기준)
@@ -538,22 +586,51 @@ function importMusicXML(text) {
     let pdiv = 1;
     [...pt.querySelectorAll(':scope > measure')].forEach((me, idx) => {
       const m = s.measures[idx]; if (!m) return;
-      const st = { voice: mainVoices(me, pi), last: {}, sylls: {}, grace: {} };
-      let pt2 = 0;
+      const st = { voice: mainVoices(me, pi), last: {}, sylls: {}, grace: {}, mi: idx };
+      let pt2 = 0, maxT = 0;
       [...me.children].forEach(el => {
-        if (el.tagName === 'attributes') pdiv = +txt(el, 'divisions', pdiv);
+        maxT = Math.max(maxT, pt2);
+        if (el.tagName === 'attributes') { pdiv = +txt(el, 'divisions', pdiv); readClefs(el, m, pi, pt2); }
         else if (el.tagName === 'direction') {
           const dyn = q(el, 'dynamics > *'); if (dyn) m._pendingDyn = dynTag(dyn);
           else { const dw = dynFromWords(txt(el, 'words', '')); if (dw) m._pendingDyn = dw; }
           readWedges(el, m, dirStaff(el, pi), pt2 + dirOffset(el, pdiv));
+          readOtt(el, dirStaff(el, pi), idx, pt2 + dirOffset(el, pdiv));
         }
         else if (el.tagName === 'backup') { pt2 -= Math.round(+txt(el, 'duration', 0) * TPQ / pdiv); st.fwd = false; }
         else if (el.tagName === 'forward') { pt2 += Math.round(+txt(el, 'duration', 0) * TPQ / pdiv); st.fwd = true; }
         else if (el.tagName === 'note') { pt2 += handleNote(el, m, base[pi] + Math.max(0, (+txt(el, 'staff', '1') || 1) - 1), pdiv, st, pt2); st.fwd = false; }
       });
       delete m._pendingDyn;
+      closeClefs(m, Math.max(maxT, pt2));
     });
   });
+  // 마디 끝에 적힌 음자리표 → 다음 마디 첫 박 (다음 마디 첫머리에 또 적혀 있으면 그것)
+  clefNext.forEach(x => {
+    const nx = s.measures[s.measures.indexOf(x.m) + 1]; if (!nx) return;
+    const L = (nx.clefs && nx.clefs[x.si]) || []; if (L.some(e => e.t === 0)) return;
+    (nx.clefs = nx.clefs || {})[x.si] = [{ t: 0, clef: x.clef }].concat(L);
+  });
+  if (s.measures.some(m => m.clefs)) tidyClefs(s, true);
+  // 8va: 끝 = 멈춤 표시보다 앞에서 시작한 마지막 음 · 파일의 소리 → 적힌 음
+  ottRaw.forEach(o => {
+    const before = (a, mi, t) => a[0] < mi || (a[0] === mi && a[1] < t);
+    const L = startsOf[o.si].filter(a => !before(a, o.mi, o.t) && before(a, o.mb, o.te)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    if (!L.length) return;
+    const b = L[L.length - 1], a = L[0];
+    (s.ottavas = s.ottavas || []).push({ id: uid(), si: o.si, k: o.k, a: { m: s.measures[a[0]].id, t: a[1] }, b: { m: s.measures[b[0]].id, t: b[1] } });
+  });
+  if (s.ottavas) {
+    const sh = ottShiftFn(s);
+    s.measures.forEach((m, mi) => {
+      for (let si = 0; si < staves.length; si++) {
+        const fix = (n, t) => { const k = sh(mi, si, t) / 12; if (!k) return; notePitches(n).concat(n.gr || []).forEach(p => { p.d -= 7 * k; }); };
+        let t = 0; const cap = Infinity;
+        SNr(m, si).forEach(n => { if (n.full) return; fix(n, t); t += noteTicks(n, cap); });
+        OVr(m, si).forEach(n => fix(n, n.t || 0));
+      }
+    });
+  }
   if (lineCount) s.lines.push(lineCount);
   if (s.lines.length === 1 && s.lines[0] > 6) { const n = s.lines[0]; s.lines = []; for (let k = 0; k < n; k += 4) s.lines.push(Math.min(4, n - k)); }
   s.lyricLines = Math.min(10, maxVerse);
@@ -598,6 +675,12 @@ function omrLayout(text) {
   const keys = Array(total).fill(0);
   // 음자리표 · 조표가 바뀐 자리 (줄 번호 + 줄 안 x) — 인식이 빠뜨린 음(온음표 등)을 PDF에서 직접 읽을 때 써요
   const clefEv = [], keyEv = [];
+  const ottK = Array(total).fill(0);   // 8va 안이면 1 (파일의 음은 소리 → 오선 위 자리는 한 옥타브 아래)
+  const ottOk = new Set();             // 끝이 있는 8va 만 (예전 인식 결과는 시작만 있고 음은 적힌 그대로예요)
+  parts.forEach(pt => { const open = {}; pt.querySelectorAll('octave-shift').forEach(o => {
+    const key = ((q(o.closest('direction'), 'staff') || {}).textContent || '1') + ':' + (o.getAttribute('number') || '1');
+    if (o.getAttribute('type') !== 'stop') open[key] = o; else if (open[key]) { ottOk.add(open[key]); delete open[key]; }
+  }); });
   const items = [], systems = [];
   const rm = num(doc, 'defaults page-layout page-margins right-margin', lm);
   let page = 0, sysTop = null, sysBottom = 0, sysLeftMargin = 0, sysRightMargin = 0, x0 = lm, staffTops = [], sys = null;
@@ -657,6 +740,11 @@ function omrLayout(text) {
             const k = kk.getAttribute('number');
             for (let st = 1; st <= nStaff[pi]; st++) if (!k || +k === st) { keys[base[pi] + st - 1] = f; const ev = { sys: systems.length - 1, g: base[pi] + st - 1, fifths: f }; evX(ev, ev.g); keyEv.push(ev); }
           });
+        } else if (el.tagName === 'direction') {
+          el.querySelectorAll('octave-shift').forEach(o => {
+            const g = base[pi] + Math.max(0, (+((q(el, 'staff') || {}).textContent) || 1) - 1), ty = o.getAttribute('type'), big = +(o.getAttribute('size') || 8) >= 15 ? 2 : 1;
+            ottK[g] = !ottOk.has(o) ? 0 : ty === 'down' ? big : ty === 'up' ? -big : 0;
+          });
         } else if (el.tagName === 'note') {
           const isChord = !!el.querySelector(':scope > chord'), grace = !!el.querySelector(':scope > grace');
           seen = true;
@@ -672,7 +760,7 @@ function omrLayout(text) {
           if (imgMode && !ip && !hasLayout) return;
           if (ip) {
             const g = base[pi] + Math.max(0, (+((q(el, 'staff') || {}).textContent) || 1) - 1);
-            const pitch = { d: +((q(p, 'octave') || {}).textContent || 4) * 7 + STEPS.indexOf((q(p, 'step') || {}).textContent || 'C'), a: Math.round(+((q(p, 'alter') || {}).textContent || 0)) };
+            const pitch = { d: (+((q(p, 'octave') || {}).textContent || 4) - ottK[g]) * 7 + STEPS.indexOf((q(p, 'step') || {}).textContent || 'C'), a: Math.round(+((q(p, 'alter') || {}).textContent || 0)) };
             let gp = imgItems.find(z => z.page === page && z.staff === g && z.ats === `${i}:${at}` && Math.abs(z.ix - ip[0]) < 40);
             if (!gp) { gp = { page, staff: g, ats: `${i}:${at}`, ix: ip[0], iy: ip[1], pitches: [], clef: clefs[g], whole: ((q(el, 'type') || {}).textContent || '') === 'whole' }; imgItems.push(gp); }
             gp.pitches.push(Object.assign(pitch, { iy: ip[1] }));
@@ -680,7 +768,7 @@ function omrLayout(text) {
           }
           const dx = parseFloat(el.getAttribute('default-x')); if (isNaN(dx)) return;
           const g = base[pi] + Math.max(0, (+((q(el, 'staff') || {}).textContent) || 1) - 1);
-          const pitch = { d: +((q(p, 'octave') || {}).textContent || 4) * 7 + STEPS.indexOf((q(p, 'step') || {}).textContent || 'C'), a: Math.round(+((q(p, 'alter') || {}).textContent || 0)) };
+          const pitch = { d: (+((q(p, 'octave') || {}).textContent || 4) - ottK[g]) * 7 + STEPS.indexOf((q(p, 'step') || {}).textContent || 'C'), a: Math.round(+((q(p, 'alter') || {}).textContent || 0)) };
           const type = (q(el, 'type') || {}).textContent || '';
           // 같은 오선에서 같은 x, 또는 같은 박에 가까이 있는 음(2도 화음으로 옆으로 비킨 머리·다른 성부)은 한 덩어리
           // → 계이름을 한 줄로 위에서 아래로 쌓아요 (따로 적으면 서로 겹쳐요)
@@ -836,7 +924,7 @@ function fixOmrXml(text) {
             const t = el.tagName;
             if (t === 'print') return;
             if (t === 'barline') { if (k === 0 && !kids(orig, 'barline').length) (el.getAttribute('location') === 'left' ? left : right).push(el.cloneNode(true)); return; }
-            if (t === 'attributes') { kids(el, 'clef').forEach(c => { const cc = c.cloneNode(true); if (multi) cc.setAttribute('number', k + 1); else cc.removeAttribute('number'); clefs.push(cc); }); return; }
+            if (t === 'attributes') { kids(el, 'clef').forEach(c => { const cc = c.cloneNode(true); if (multi) cc.setAttribute('number', k + 1); else cc.removeAttribute('number'); if (pos > 0) { const ma = doc.createElement('attributes'); ma.appendChild(cc); out.push(ma); } else clefs.push(cc); }); return; }
             const e = el.cloneNode(true);
             const du = kids(e, 'duration')[0];
             if (du) du.textContent = Math.round(+du.textContent * sc);
@@ -994,7 +1082,9 @@ function omrSplitSongs(text) {
     kids(r2, 'part').forEach(p => {
       const ms = kids(p, 'measure');
       const state = {};                       // divisions · key · time · staves · clef(번호마다)
-      ms.slice(0, sg.a + 1).forEach(me => kids(me, 'attributes').forEach(at => [...at.children].forEach(ch => {
+      // (첫 마디에서는 첫 음표 앞에 적힌 것만 — 마디 중간에 바뀌는 음자리표는 제자리에 그대로)
+      const headAt = (me, i) => { const n0 = i === sg.a ? kids(me, 'note')[0] : null; return kids(me, 'attributes').filter(a => !n0 || (a.compareDocumentPosition(n0) & 4)); };
+      ms.slice(0, sg.a + 1).forEach((me, i) => headAt(me, i).forEach(at => [...at.children].forEach(ch => {
         const k = ch.tagName === 'clef' ? 'clef' + (ch.getAttribute('number') || '1') : ch.tagName;
         state[k] = ch;
       })));
