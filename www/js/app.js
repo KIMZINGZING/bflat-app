@@ -96,7 +96,7 @@ function bookSwitch(k, quiet) {
   H[b.cur] = { stack: History.stack, redo: History.redoStack };
   b.cur = k; App.s = b.songs[k];
   History.clear(); if (H[k]) { History.stack = H[k].stack; History.redoStack = H[k].redo; }
-  App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.staff = 0; App.head = null; App.hc = null; App.selSlur = null; App.selHp = null; App.selBar = null; App.chordEdit = null;
+  App.sel = []; App.selMeasures = []; App.playStart = { m: 0, t: 0 }; App.verse = 0; App.staff = 0; App.head = null; App.hc = null; App.selSlur = null; App.selHp = null; App.selOtt = null; App.selClef = null; App.selBar = null; App.chordEdit = null;
   buildSubbar(); changed();
   const hd2 = $(`#pages .bhead[data-bsong="${k}"]`);
   if (hd2 && y0 !== null) $('#scroller').scrollTop += hd2.getBoundingClientRect().top - y0;
@@ -217,23 +217,28 @@ function voiceNotes(si, ov) {
 }
 function lineOf(mi) { let acc = 0; const L = S().lines; for (let li = 0; li < L.length; li++) { if (mi < acc + L[li]) return { li, start: acc, count: L[li] }; acc += L[li]; } return { li: L.length - 1, start: acc - L[L.length - 1], count: L[L.length - 1] }; }
 function curStaff() { return Math.min(App.staff || 0, nStaves() - 1); }
-function defaultPitch(si) { return { d: clefMidD(staffClef(S(), si === undefined ? curStaff() : si)), a: 0 }; }
+/** 그 자리의 음자리표 (곡 중간에 바뀐 것까지) · mi 가 없으면 줄의 첫 음자리표 */
+function clefHere(si, mi, t) { const c = mi === undefined || mi === null ? null : App.ctxs[mi]; return c && c.clefs ? clefAt(c, si, t || 0) : staffClef(S(), si); }
+function defaultPitch(si, mi, t) { return { d: clefMidD(clefHere(si === undefined ? curStaff() : si, mi, t)), a: 0 }; }
 /** 개수만 정한 자리표 음: 높은음자리표 = 솔(G4) · 낮은음자리표 = 레(D3) · 가온음자리표 = 가운데 줄 */
-function placeholderPitch(si) { const cl = staffClef(S(), si); return cl === 'bass' ? { d: 22, a: 0 } : isCClef(cl) ? { d: clefMidD(cl), a: 0 } : { d: 32, a: 0 }; }
+function placeholderPitch(si, mi) { const cl = clefHere(si, mi); return cl === 'bass' ? { d: 22, a: 0 } : isCClef(cl) ? { d: clefMidD(cl), a: 0 } : { d: 32, a: 0 }; }
 /** 그 마디·그 줄의 조표 (조옮김 악기 줄은 곡 조와 달라요) */
 function keyAt(mi, si) {
   if (si === undefined || si === null) si = curStaff();
   const c = App.ctxs[mi];
   return c ? ctxKey(c, si) : writtenKey(S().key, staffTr(S(), si));
 }
-function pitchAtPos(mi, pos, si) {
+function pitchAtPos(mi, pos, si, x) {
   if (si === undefined) si = curStaff();
-  const d = bottomD(staffClef(S(), si)) + Math.max(-10, Math.min(18, pos));
+  // 마디 중간에 바뀌는 음자리표: 누른 자리가 작은 음자리표 오른쪽이면 바뀐 것으로
+  let cl = clefHere(si, mi);
+  if (x !== undefined && App.lay.clefHits) App.lay.clefHits.filter(c => c.mi === mi && c.si === si && c.t > 0 && x > c.x0).sort((a, b) => a.t - b.t).forEach(c => { cl = c.clef; });
+  const d = bottomD(cl) + Math.max(-10, Math.min(18, pos));
   // 같은 마디 앞쪽 임시표 이어받기
   return { d, a: keyAlter(keyAt(mi, si), mod(d, 7)) };
 }
 /** 고른 음 미리 듣기·재생: 조옮김 악기 줄은 실제 소리로 */
-function soundMidi(p, si) { return pitchMidi(p) + staffTr(S(), si || 0); }
+function soundMidi(p, si, mi, t) { return pitchMidi(p) + staffTr(S(), si || 0) + (S().ottavas && mi !== undefined ? ottShiftFn(S())(mi, si || 0, t || 0) : 0); }
 function setPlayStart(mi, t) { App.playStart = { m: mi, t: t || 0 }; }
 function removeSlursFor(ids) { const set = new Set(ids); S().slurs = S().slurs.filter(x => !set.has(x.a) && !set.has(x.b)); }
 
@@ -252,7 +257,7 @@ function render() {
     delete s.vspace.ppLost;
     try { s.vspace = vsEvenPlan(s, true).v; App.lay = layoutScore(s, App.ctxs, lopt, !lopt.noMr && !lopt.lyrAll, true); } catch (e) { console.error(e); }
   }
-  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, lyrStaff: App.lyrStaff, lyrSel: App.lyrSel, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selDyn: App.selDyn, selTxt: App.selTxt, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / UZ()) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
+  const st = { sel: App.sel, selMeasures: App.selMeasures, mode: App.mode, write: App.write, verse: App.verse, lyrStaff: App.lyrStaff, lyrSel: App.lyrSel, playStart: App.playStart, selSlur: App.selSlur, selHp: App.selHp, selOtt: App.selOtt, selClef: App.selClef, selDyn: App.selDyn, selTxt: App.selTxt, selVolta: App.selVolta, slurHandleR: isTouchUI() ? Math.max(6, 8 / UZ()) : 4, selBar: App.selBar, widthEdit: App.widthEdit, chordEdit: App.chordEdit, hoverMeasure: App.hoverMeasure, scoreFont: App.settings.scoreFont, staff: curStaff(), head: App.head, hc: App.hc };
   const pages = App.blank ? [] : renderScore(s, App.ctxs, App.lay, st);
   // 마디 폭: 끌기 손잡이 · 넘침 표시 (편집 화면만)
   pages.forEach(p => { const o = vsOverlaySvg(App.lay, p.index); if (o) p.parts.push(o); });
@@ -289,7 +294,7 @@ function render() {
   if (!App.blank) drawCountButtons();
   document.body.dataset.mode = App.mode;
   document.body.classList.toggle('writing', App.write);
-  document.body.classList.toggle('dyn-picking', !!(App.dynPick || App.tmpPick) && App.mode === 'slur');
+  document.body.classList.toggle('dyn-picking', !!(App.dynPick || App.tmpPick || App.clefPick) && App.mode === 'slur');
   updateStatus();
   updateSlurBar();
   updateLyrStyBar();
@@ -329,7 +334,7 @@ function updateStatus() {
   const dynS = $('#selDyn'); if (dynS) { dynS.disabled = !has; dynS.value = has && ns[0] && ns[0].n.dyn ? ns[0].n.dyn : ''; }
   const wb = $('#bWrite'); if (wb) { wb.classList.toggle('on', !!App.ink); wb.innerHTML = inkBtnLabel(); }
   const tb = $('#bTieToggle'); if (tb) { const sl = S().slurs.find(x => x.id === App.selSlur); tb.disabled = !sl; tb.textContent = sl && sl.type === 'tie' ? '이음줄로 바꾸기' : '붙임줄로 바꾸기'; }
-  const td = $('#bSlurDel'); if (td) td.disabled = !App.selSlur && !App.selHp && !(App.selDyn && App.sel.includes(App.selDyn)) && !(App.selTxt && App.sel.includes(App.selTxt));
+  const td = $('#bSlurDel'); if (td) td.disabled = !App.selSlur && !App.selHp && !App.selOtt && !App.selClef && !(App.selDyn && App.sel.includes(App.selDyn)) && !(App.selTxt && App.sel.includes(App.selTxt));
   $$('[data-verse]').forEach(b => b.classList.toggle('on', +b.dataset.verse === App.verse && !App.lyrStaff));
   $$('[data-lyrstaff]').forEach(b => b.classList.toggle('on', +b.dataset.lyrstaff === App.lyrStaff));
   $$('[data-lyrunit]').forEach(b => b.classList.toggle('on', b.dataset.lyrunit === App.lyrUnit));
@@ -346,8 +351,8 @@ function setMode(m) {
   closeEditors(); closePop();
   const from = App.mode;
   App.mode = m;
-  App.selSlur = null; App.selHp = null; App.chordEdit = null;
-  App.head = null; App.lastTone = null; App.lyrPick = false; App.lyrPickFrom = null; App.dynPick = null; App.tmpPick = null; App.lyrSel = [];
+  App.selSlur = null; App.selHp = null; App.selOtt = null; App.selClef = null; App.chordEdit = null;
+  App.head = null; App.lastTone = null; App.lyrPick = false; App.lyrPickFrom = null; App.dynPick = null; App.tmpPick = null; App.clefPick = null; App.lyrSel = [];
   if (m === 'harm') {
     App.write = false;
     // 화음 탭: 고른 음표의 박에서 화음 넣을 자리(커서) 시작
@@ -401,6 +406,7 @@ function buildSubbar() {
     <div class="seg"><button class="btn${App.tmpPick ? ' on' : ''}" id="bTmp" data-act="tmpPal" title="${T('빠르기 (rit. · accel. · a tempo …) — 고른 뒤 악보에서 넣을 자리를 눌러요 (여러 곳 계속 · Esc = 끝)', 'Tempo (rit. · accel. · a tempo …) — pick one, then click where it goes (keep clicking · Esc = done)', '速度 (rit. · accel. · a tempo …) — 選んでから楽譜で入れる場所を押す (続けて · Esc = 終了)')}">${App.tmpPick ? (App.tmpPick === '-' ? `🗑 ${T('지우개', 'Eraser', '消しゴム')}` : `${T('빠르기', 'Tempo', '速度')}: <b class="dyn-g tmp-g">${esc(App.tmpPick)}</b>`) : T('빠르기', 'Tempo', '速度')} ▾</button>${App.tmpPick ? `<button class="btn" data-act="tmpOff" title="${T('넣기 끝 (Esc)', 'Stop (Esc)', '終了 (Esc)')}">✕</button>` : ''}</div>
     <div class="seg"><button class="btn need-sel art hp" data-act="hp" data-hp="cresc" title="${T('크레셴도 (점점 세게) — 고른 음표 처음~끝 · 끝 ○ 을 끌어 길이를 바꿔요', 'Crescendo (gradually louder) — over the selected notes · drag an end ○ to change the length', 'クレシェンド — 選んだ音符の最初〜最後 · 端の○をドラッグで長さ')}">${HP_ICON.cresc}</button><button class="btn need-sel art hp" data-act="hp" data-hp="dim" title="${T('데크레셴도 (점점 여리게) — 고른 음표 처음~끝 · 끝 ○ 을 끌어 길이를 바꿔요', 'Decrescendo (gradually softer) — over the selected notes · drag an end ○ to change the length', 'デクレシェンド — 選んだ音符の最初〜最後 · 端の○をドラッグで長さ')}">${HP_ICON.dim}</button></div>
     <button class="btn need-sel" data-act="text" title="템포·표현 글자 (rit., Swing, ♩=100 …)">글자…</button>
+    <div class="seg"><button class="btn${App.clefPick ? ' on' : ''}" id="bClef" data-act="clefPal" title="${T('음자리표 — 고른 음표부터 바꾸기 · 안 골랐으면 종류를 고른 뒤 악보에서 바꿀 자리를 눌러요 (음 높이는 그대로)', 'Clef — change it from the selected note · or pick one, then click where it changes (pitches stay the same)', '音部記号 — 選んだ音符から変更 · 選んでいなければ種類を選んで楽譜の場所を押す (音の高さはそのまま)')}"><span class="mus">𝄞</span><span class="mus" style="margin-left:3px">𝄢</span> ${T('음자리표', 'Clef', '音部記号')} ▾</button><button class="btn" id="bOtt" data-act="ottPal" title="${T('8va · 8vb — 고른 음표 처음부터 끝까지 한 옥타브 위·아래로 소리나요 · 끝 ○ 을 끌어 길이를 바꿔요', '8va · 8vb — the selected notes sound an octave higher/lower · drag an end ○ to change the length', '8va · 8vb — 選んだ音符を1オクターブ上・下で · 端の○をドラッグで長さ')}"><b class="dyn-g">8va</b> ▾</button></div>
     <span class="sep"></span>
     <button class="btn" id="bTieToggle" data-act="toggleTie" disabled>붙임줄로 바꾸기</button><button class="btn" id="bSlurDel" data-act="delSlur" disabled>지우기</button>
     ${statusButtons()}</div></div>`;
@@ -484,7 +490,7 @@ function setDur(d, asNote) {
   }
   if (!App.sel.length) { App.curDur = d; updateStatus(); toast(`${DUR_KO[d]}로 쓰기`); return; }
   App.curDur = d;
-  editNotes((n, x) => { n.dur = d; n.full = false; n.ph = false; if (asNote && n.rest && !x.ov) { n.rest = false; if (!n.p) n.p = defaultPitch(x.si); } });
+  editNotes((n, x) => { n.dur = d; n.full = false; n.ph = false; if (asNote && n.rest && !x.ov) { n.rest = false; if (!n.p) n.p = defaultPitch(x.si, x.mi, noteStartT(x)); } });
 }
 /** . = 고른 음표에 바로 점 붙이기/떼기 (화음 탭에서는 방금 얹은 화음 음에) */
 function toggleDot() {
@@ -495,7 +501,7 @@ function toggleDot() {
 }
 function toggleTri() { if (!App.sel.length) return; const all = selNotes().every(x => x.n.tri); editNotes(n => { n.tri = !all; n.ph = false; }); }
 function toggleRest() {
-  editNotes((n, x) => { n.rest = !n.rest; n.full = false; n.ph = false; if (!n.rest && !n.p) n.p = defaultPitch(x.si); if (n.rest) n.ps = []; });
+  editNotes((n, x) => { n.rest = !n.rest; n.full = false; n.ph = false; if (!n.rest && !n.p) n.p = defaultPitch(x.si, x.mi, noteStartT(x)); if (n.rest) n.ps = []; });
   App.head = null;
 }
 function previewSel() {
@@ -503,8 +509,8 @@ function previewSel() {
   // 화음 재생이 켜져 있으면 ←→ 이동·높이 바꾸기에도 그 박의 화음 전체를 들려줘요
   if (x && App.chordListen && playChordAt(x.mi, noteStartT(x))) return;
   if (!x || !x.n.p || x.n.rest) return;
-  if (App.head && App.head.id === x.n.id) { const p = headPitch(x.n, App.head.k); if (p) Player.preview(soundMidi(p, x.si), App.settings); return; }
-  notePitches(x.n).forEach(p => Player.preview(soundMidi(p, x.si), App.settings));
+  if (App.head && App.head.id === x.n.id) { const p = headPitch(x.n, App.head.k); if (p) Player.preview(soundMidi(p, x.si, x.mi, noteStartT(x)), App.settings); return; }
+  notePitches(x.n).forEach(p => Player.preview(soundMidi(p, x.si, x.mi, noteStartT(x)), App.settings));
 }
 /* ----- 화음 ----- */
 /** k = -1 이면 원래 음, 0.. 이면 얹은 음, -2 이하면 꾸밈음 (-2 = 첫 꾸밈음, -3 = 둘째 …) */
@@ -605,7 +611,7 @@ function harmPlace(d) {
 function harmDefaultPitch(mi, si, t) {
   const mel = melodyAt(mi, si, t), key = keyAt(mi, si);
   if (mel && !mel.rest && mel.p) { const low = notePitches(mel).reduce((a, q) => q.d < a.d ? q : a); const nd = Math.max(7, low.d - 2); return { d: nd, a: keyAlter(key, mod(nd, 7)) }; }
-  return defaultPitch(si);
+  return defaultPitch(si, mi, t);
 }
 /* ----- 화음 쌓기 설정: 방향(아래·위) · 간격(3도~옥타브) · 한 번에 쌓을 음(1~3) ----- */
 const HARM_IVS = [[2, '3도', '3rd', '3度'], [3, '4도', '4th', '4度'], [4, '5도', '5th', '5度'], [5, '6도', '6th', '6度'], [7, '옥타브', 'Octave', 'オクターブ']];
@@ -634,7 +640,7 @@ function harmNewPitches(mi, si, t) {
     const base = notePitches(mel).reduce((a, q) => (c.dir < 0 ? q.d < a.d : q.d > a.d) ? q : a);
     const r = harmStack(base, key, c, c.cnt); if (r.length) return r;
   }
-  const d0 = defaultPitch(si);
+  const d0 = defaultPitch(si, mi, t);
   return [d0].concat(harmStack(d0, key, c, c.cnt - 1));
 }
 /** 멜로디 따라 한꺼번에 쌓기: 범위의 멜로디 음마다 같은 리듬으로 화음 음 (쉼표·셋잇단은 건너뛰어요) */
@@ -774,7 +780,7 @@ function harmPitch(dir, kind, letter) {
     else { ex.p = shift(ex.p); ex.ps = (ex.ps || []).map(shift); }
   });
   setHC(hc.mi, hc.si, hc.t, { keepHead: true });
-  if (lastOne && ex.p) Player.preview(soundMidi(ex.p, hc.si), App.settings);
+  if (lastOne && ex.p) Player.preview(soundMidi(ex.p, hc.si, hc.mi, hc.t), App.settings);
 }
 /** 방금 A~G 로 넣고 커서가 다음 자리로 넘어갔다면 그 음 (↑↓ 로 바로 고치게) */
 function harmLastAt(hc) {
@@ -799,7 +805,7 @@ function harmEnterLetter(letter) {
   const nx = end < App.ctxs[mi].cap ? { mi, t: end } : (mi + 1 < S().measures.length ? { mi: mi + 1, t: 0 } : { mi, t });
   App.hcLast = { id: n2.id, mi, si, at: { mi: nx.mi, si, t: nx.t } };
   setHC(nx.mi, si, nx.t);
-  Player.preview(soundMidi(n2.p, si), App.settings);
+  Player.preview(soundMidi(n2.p, si, mi, t), App.settings);
 }
 /** 화음 음 하나에 쌓을 수 있는 음 수 (머리) */
 const HARM_TONES_MAX = 6;
@@ -852,8 +858,8 @@ function harmDelete() {
 function moveStep(dir, kind) {
   const hd = App.head;
   const ok = editNotes((n, x) => {
-    if (n.rest) { n.rest = false; if (!n.p) n.p = defaultPitch(x.si); return; }
-    if (!n.p) n.p = defaultPitch(x.si);
+    if (n.rest) { n.rest = false; if (!n.p) n.p = defaultPitch(x.si, x.mi, noteStartT(x)); return; }
+    if (!n.p) n.p = defaultPitch(x.si, x.mi, noteStartT(x));
     const key = keyAt(x.mi, x.si);
     // 화음의 한 음만 고른 상태면 그 음만, 아니면 화음 전체를 함께
     // (음표 전체를 옮기면 꾸밈음도 같이)
@@ -1005,7 +1011,179 @@ function moveHpDrag(p) {
   hp.a = a; hp.b = b;
   render();
 }
-/* ----- 여러 마디 쉼표: 쉬는 마디 N개 → 다른 탭·인쇄에서 한 마디에 온쉼표 + 숫자 ----- */
+/* ----- 곡 중간 음자리표 (악상기호 탭 [음자리표 ▾] · 저장 모양과 계산은 model.js) ----- */
+const CLEF_PICKS = [['treble', '𝄞', '높은음자리표', 'Treble clef', 'ト音記号'], ['bass', '𝄢', '낮은음자리표', 'Bass clef', 'ヘ音記号'],
+  ['c3', '𝄡', '가온음자리표 (알토)', 'Alto clef', 'ハ音記号 (アルト)'], ['c4', '𝄡', '가온음자리표 (테너)', 'Tenor clef', 'ハ音記号 (テノール)']];
+function clefName(cl) { const c = CLEF_PICKS.find(x => x[0] === cl); return c ? LG(c[2], c[3], c[4]) : LG('가온음자리표', 'C clef', 'ハ音記号'); }
+function clefItems(cur) { return CLEF_PICKS.map(([v, g, ko, en, ja]) => ({ v, html: `<span class="mus">${g}</span> ${esc(LG(ko, en, ja))}`, on: v === cur })); }
+function clefPalette(btn) {
+  const r = btn.getBoundingClientRect(), items = clefItems(App.clefPick);
+  if (App.clefPick) items.unshift({ v: 'off', html: `✕ ${esc(LG('넣기 끝', 'Stop placing', '入力を終了'))} <kbd>Esc</kbd>` }, '-');
+  popMenu(r.left, r.bottom + 4, items, v => clefPickSet(v === 'off' ? null : v), LG('음자리표 — 고른 자리부터 바뀌어요 (음 높이는 그대로)', 'Clef — changes from here on (pitches stay the same)', '音部記号 — ここから変わります (音の高さはそのまま)'));
+}
+function clefPickSet(v) {
+  const was = App.clefPick || App.dynPick || App.tmpPick;
+  App.clefPick = v || null;
+  if (v) { App.dynPick = null; App.tmpPick = null; }
+  const ns = v && !was ? selNotes() : [];
+  if (ns.length) {   // 고른 음표가 있으면 그 자리부터 바로 바꾸고 끝
+    const x = ns.map(f => ({ f, t: noteStartT(f) })).sort((a, b) => a.f.mi - b.f.mi || a.t - b.t)[0];
+    App.clefPick = null;
+    clefPut(x.f.mi, x.f.si, x.t, v);
+  } else if (v) toast(LG(`${clefName(v)} — 악보에서 바꿀 자리(음표)를 누르세요 · Esc = 끝`, `${clefName(v)} — click the note where it should change · Esc = done`, `${clefName(v)} — 変える場所(音符)を押す · Esc = 終了`), 3600);
+  buildSubbar(); render();
+}
+/** 여기부터 음자리표 바꾸기 */
+function clefPut(mi, si, t, cl) {
+  if (clefAt(App.ctxs[mi], si, t) === cl) { toast(LG(`여기는 이미 ${clefName(cl)}예요`, `Already ${clefName(cl)} here`, `ここはもう${clefName(cl)}です`)); return; }
+  commit(() => setClefAt(S(), mi, si, t, cl));
+  toast(LG(`${mi + 1}마디부터 ${clefName(cl)}로 바꿨어요 (음 높이는 그대로) · 작은 음자리표를 누르면 바꾸기·지우기`, `${clefName(cl)} from m. ${mi + 1} (pitches unchanged) · click the small clef to change or remove it`, `${mi + 1}小節から${clefName(cl)} (音の高さはそのまま) · 小さい音部記号を押すと変更・削除`), 3600);
+}
+/** 넣기 상태에서 악보를 눌렀을 때: 누른 음표(빈 곳이면 그 줄에서 가장 가까운 음표 · 빈 마디면 마디 처음)부터 */
+function clefPickAt(h, p) {
+  if (!h.sys) return;
+  let g = h.note;
+  if (!g && h.g) { let bd = 1e9; (h.g.notesGeo || []).forEach(n => { if (n.si !== h.si || n.ov) return; const d = Math.abs(n.x - p.x); if (d < bd) { bd = d; g = n; } }); }
+  const f = g && findNote(g.id), mi = f ? f.mi : h.mi; if (mi === null || mi === undefined) return;
+  const v = App.clefPick; App.clefPick = null; App.sel = []; buildSubbar();
+  clefPut(mi, f ? f.si : h.si || 0, f && !(f.n.full) ? noteStartT(f) : 0, v);
+  render();
+}
+/** 악보의 작은 음자리표를 눌렀을 때: 바꾸기 · 지우기 */
+function midClefMenu(c, x, y) {
+  App.selClef = { mi: c.mi, si: c.si, t: c.t }; App.sel = []; App.selSlur = null; App.selHp = null; App.selOtt = null; render();
+  popMenu(x, y, [{ v: '-', html: `🗑 ${esc(LG('음자리표 지우기 (앞 음자리표 그대로)', 'Remove clef change', '音部記号の変更を削除'))} <kbd>Delete</kbd>` }, '-'].concat(clefItems(c.clef)), v => {
+    if (v === '-') return deleteMidClef();
+    commit(() => setClefAt(S(), c.mi, c.si, c.t, v)); App.selClef = null; render();
+  }, `${c.mi + 1}${LG('마디부터', ' · from this m', '小節から')} · ${LG('음자리표', 'Clef', '音部記号')}`);
+}
+function deleteMidClef() {
+  const c = App.selClef; if (!c) return;
+  App.selClef = null;
+  commit(() => removeClefAt(S(), c.mi, c.si, c.t));
+  toast(LG('음자리표 바꿈을 지웠어요 (음 높이는 그대로)', 'Clef change removed (pitches unchanged)', '音部記号の変更を削除しました (音の高さはそのまま)'));
+}
+/** 마디를 지우고·옮기고·끼워 넣어도 나머지 마디는 보던 음자리표 그대로 · more = () => [[마디 id, [줄마다 음자리표]]] 새로 들어온 마디 것 */
+function keepClefs(fn, more) {
+  const s = S();
+  const was = more || s.measures.some(m => m.clefs) ? new Map(computeContexts(s).map((c, i) => [s.measures[i].id, c.clefs.slice()])) : null;
+  fn();
+  if (!was) return;
+  if (more) more().forEach(([id, cl]) => was.set(id, cl));
+  const cur = Array.from({ length: staffCount(s) }, (_, si) => staffClef(s, si));
+  s.measures.forEach(m => {
+    const w = was.get(m.id);
+    cur.forEach((_, si) => {
+      let Lc = clefList(m, si);
+      if (w && clefOk(w[si])) {
+        Lc = Lc.filter(e => e.t > 0);
+        if (w[si] !== cur[si]) Lc = [{ t: 0, clef: w[si] }].concat(Lc);
+        if (Lc.length) { m.clefs = m.clefs || {}; m.clefs[si] = Lc; } else if (m.clefs) delete m.clefs[si];
+      }
+      if (Lc.length) cur[si] = Lc[Lc.length - 1].clef;
+    });
+  });
+  tidyClefs(s);
+}
+/* ----- 8va · 8vb (옥타브 기호): s.ottavas (model.js) ----- */
+const OTT_PICKS = [[1, '한 옥타브 위로 소리나요', 'sounds an octave higher', '1オクターブ上で鳴る'], [-1, '한 옥타브 아래로 소리나요', 'sounds an octave lower', '1オクターブ下で鳴る'],
+  [2, '두 옥타브 위로 소리나요', 'sounds two octaves higher', '2オクターブ上で鳴る'], [-2, '두 옥타브 아래로 소리나요', 'sounds two octaves lower', '2オクターブ下で鳴る']];
+const ottG = k => `<b class="dyn-g">${OTT_NAME[k]}</b>`;
+function ottPalette(btn) {
+  if (!selNotes().length) { toast(LG('8va를 걸 음표를 먼저 고르세요 (여러 개 = 처음~끝 · 빈 곳 끌기 = 한꺼번에)', 'Select the notes for the 8va first (several = first to last)', '先に音符を選んでください (複数 = 最初〜最後)'), 3200); return; }
+  const r = btn.getBoundingClientRect();
+  popMenu(r.left, r.bottom + 4, OTT_PICKS.map(([k, ko, en, ja]) => ({ v: 's' + k, html: `${ottG(k)}<span class="muted">${esc(LG(ko, en, ja))}</span>` })).concat('-',
+    [1, -1].map(k => ({ v: 'w' + k, html: `${ottG(k)}<span class="muted">${esc(k > 0 ? LG('소리는 그대로 · 음표를 한 옥타브 내려 적기 (덧줄 줄이기)', 'same sound · write the notes an octave lower (fewer ledger lines)', '音はそのまま · 音符を1オクターブ下げて書く (加線を減らす)')
+      : LG('소리는 그대로 · 음표를 한 옥타브 올려 적기 (덧줄 줄이기)', 'same sound · write the notes an octave higher (fewer ledger lines)', '音はそのまま · 音符を1オクターブ上げて書く (加線を減らす)'))}</span>` }))),
+    v => addOttava(+v.slice(1), v[0] === 'w'), LG('8va — 고른 음표 처음부터 끝까지', '8va — over the selected notes', '8va — 選んだ音符の最初から最後まで'));
+}
+/** 구간 안의 음표(꾸밈음·화음·둘째 성부까지)를 d 칸 옮겨 적기 */
+function ottRewrite(o, dSteps) {
+  const s = S(), r = ottSpans(s).find(x => x.o === o || x.o.id === o.id); if (!r) return;
+  for (let i = r.ia; i <= r.ib; i++) {
+    const m = s.measures[i], inR = t => (i > r.ia || t >= r.ta) && (i < r.ib || t <= r.tb);
+    const mv = n => notePitches(n).concat(n.gr || []).forEach(p => { p.d += dSteps; });
+    let t = 0; SNr(m, r.si).forEach(n => { if (!n.rest && n.p && inR(t)) mv(n); t += noteTicks(n, App.ctxs[i].cap); });
+    OVr(m, r.si).forEach(n => { if (!n.rest && n.p && inR(n.t || 0)) mv(n); });
+  }
+}
+function addOttava(k, keepSound) {
+  const all = selNotes().map(f => ({ f, t: noteStartT(f) })).sort((a, b) => a.f.mi - b.f.mi || a.t - b.t); if (!all.length) return;
+  const si = all[0].f.si, ns = all.filter(x => x.f.si === si), a = ns[0], b = ns[ns.length - 1], ms = S().measures;
+  const o = { id: uid(), si, k, a: { m: ms[a.f.mi].id, t: a.t }, b: { m: ms[b.f.mi].id, t: b.t } };
+  const key = (i, t) => i * 1e6 + t, lo = key(a.f.mi, a.t), hi = key(b.f.mi, b.t);
+  commit(() => {
+    // 겹치는 옥타브 기호는 새 것으로 바꿔요
+    const over = new Set(ottSpans(S()).filter(r => r.si === si && key(r.ia, r.ta) <= hi && key(r.ib, r.tb) >= lo).map(r => r.o));
+    S().ottavas = (S().ottavas || []).filter(x => !over.has(x)).concat(o);
+    if (keepSound) ottRewrite(o, -7 * k);
+  });
+  App.selOtt = o.id; App.selSlur = null; App.selHp = null; App.sel = []; render();
+  toast(LG('양 끝 ○ 을 끌어 길이를 바꿔요 · 기호를 누르면 바꾸기·지우기 · Delete = 지우기', 'Drag an end ○ to change the length · click the sign to change or remove it · Delete = remove', '端の○をドラッグで長さ · 記号を押すと変更・削除 · Delete = 削除'), 3400);
+}
+function deleteOttava(keepSound) {
+  const o = (S().ottavas || []).find(x => x.id === App.selOtt); App.selOtt = null; if (!o) return;
+  commit(() => { if (keepSound) ottRewrite(o, 7 * o.k); S().ottavas = S().ottavas.filter(x => x !== o); if (!S().ottavas.length) delete S().ottavas; });
+  toast(LG(`${OTT_NAME[o.k]} 를 지웠어요`, `${OTT_NAME[o.k]} removed`, `${OTT_NAME[o.k]} を削除しました`));
+}
+function ottMenu(id, x, y) {
+  const o = (S().ottavas || []).find(q => q.id === id); if (!o) return;
+  const down = o.k > 0;
+  const grow = [['a-', '처음을 한 음 앞으로', 'Start one note earlier', '始めを1音前へ'], ['a+', '처음을 한 음 뒤로', 'Start one note later', '始めを1音後へ'], ['b-', '끝을 한 음 앞으로', 'End one note earlier', '終わりを1音前へ'], ['b+', '끝을 한 음 뒤로', 'End one note later', '終わりを1音後へ']];
+  popMenu(x, y, [{ v: '-', html: `🗑 ${esc(LG('지우기 (음표는 그대로)', 'Remove (notes stay)', '削除 (音符はそのまま)'))} <kbd>Delete</kbd>` },
+    { v: '=', html: `🗑 ${esc(down ? LG('지우고 소리 그대로 (음표를 올려 적기)', 'Remove, keep the sound (write notes higher)', '削除して音はそのまま (音符を上げて書く)') : LG('지우고 소리 그대로 (음표를 내려 적기)', 'Remove, keep the sound (write notes lower)', '削除して音はそのまま (音符を下げて書く)'))}` }, '-']
+    .concat(OTT_PICKS.map(([k, ko, en, ja]) => ({ v: 'k' + k, html: `${ottG(k)}<span class="muted">${esc(LG(ko, en, ja))}</span>`, on: k === o.k }))).concat('-', grow.map(([v, ko, en, ja]) => ({ v: 'g' + v, html: `${v[1] === '-' ? '◀' : '▶'} ${esc(LG(ko, en, ja))}` }))), v => {
+    if (v[0] === 'g') { ottStep(o, v[1], v[2] === '-' ? -1 : 1); return ottMenu(id, x, y); }
+    if (v === '-' || v === '=') { App.selOtt = id; return deleteOttava(v === '='); }
+    commit(() => { o.k = +v.slice(1); });
+  }, `${LG('옥타브 기호', 'Octave sign', 'オクターブ記号')} <b>${OTT_NAME[o.k]}</b>`);
+}
+/** 8va 의 처음(a)·끝(b)을 한 음씩 옮기기 (손가락으로 끌기 어려울 때) */
+function ottStep(o, end, dir) {
+  const s = S(), si = o.si || 0, all = [], idx = hpIndex();
+  s.measures.forEach((m, i) => { let t = 0; SNr(m, si).forEach(n => { all.push({ m: m.id, t }); t += noteTicks(n, App.ctxs[i].cap); }); });
+  const cur = hpOrder(o[end], idx), pos = dir > 0 ? all.find(q => hpOrder(q, idx) > cur) : all.filter(q => hpOrder(q, idx) < cur).pop();
+  if (!pos || (end === 'a' ? hpOrder(pos, idx) > hpOrder(o.b, idx) : hpOrder(pos, idx) < hpOrder(o.a, idx))) return;
+  commit(() => { o[end] = pos; }); App.selOtt = o.id; render();
+}
+/** 누른 곳의 8va: 고른 것의 끝 ○ 먼저 · 그다음 글자·점선 */
+function ottGrab(p) {
+  const lay = App.lay; if (!lay || !lay.otts) return null;
+  const tol = isTouchUI() ? Math.max(8, 20 / UZ()) : 6, ends = App.selOtt && lay.ottEnds && lay.ottEnds[App.selOtt];
+  if (ends) for (const k of ['a', 'b']) { const e = ends[k]; if (e && e.page === p.page && Math.hypot(e.x - p.x, e.y - p.y) < tol + 2) return { id: App.selOtt, end: k }; }
+  const o = lay.otts.find(q => q.page === p.page && p.x >= q.x1 - 3 && p.x <= q.x2 + 3 && p.y >= q.y0 - tol / 3 && p.y <= q.y1 + tol / 3);
+  return o ? { id: o.id, end: 'both' } : null;
+}
+function startOttDrag(gr, p, e) {
+  App.selOtt = gr.id; App.selSlur = null; App.selHp = null; App.sel = [];
+  App.drag = { type: 'ott', id: gr.id, end: gr.end, p0: p, client: { x: e.clientX, y: e.clientY }, pushed: false, moved: false };
+  render();
+}
+/** 끝을 끌면 그 오선에서 가장 가까운 음표에 붙어요 */
+function moveOttDrag(p) {
+  const d = App.drag, o = (S().ottavas || []).find(x => x.id === d.id); if (!o || !p || d.end === 'both') return;
+  if (!d.moved && Math.hypot(p.x - d.p0.x, p.y - d.p0.y) < 3) return;
+  const h = hit(p); if (!h || !h.g) return;
+  let best = null, bd = 1e9; (h.g.notesGeo || []).forEach(n => { if (n.si !== (o.si || 0) || n.ov) return; const q = Math.abs(n.x - p.x); if (q < bd) { bd = q; best = n; } });
+  if (!best) return;
+  const pos = { m: S().measures[best.mi].id, t: best.t || 0 }, idx = hpIndex();
+  if (d.end === 'a' ? hpOrder(pos, idx) > hpOrder(o.b, idx) : hpOrder(pos, idx) < hpOrder(o.a, idx)) return;
+  if (pos.m === o[d.end].m && pos.t === o[d.end].t) return;
+  if (!d.pushed) { History.push(S()); d.pushed = true; }
+  d.moved = true; o[d.end] = pos; render();
+}
+/** 지울 마디(del)에 걸친 8va 는 남는 마디까지로 줄여요 (다 지워지면 같이 지워요) */
+function ottBeforeDelete(s, del) {
+  ottSpans(s).forEach(({ o, si, ia, ib }) => {
+    let a = ia, b = ib;
+    while (a <= ib && del.has(a)) a++;
+    while (b >= a && del.has(b)) b--;
+    if (a > b) { s.ottavas = s.ottavas.filter(x => x !== o); return; }
+    if (a !== ia) o.a = { m: s.measures[a].id, t: 0 };
+    if (b !== ib) { let t = 0, last = 0; SNr(s.measures[b], si).forEach(n => { last = t; t += noteTicks(n, App.ctxs[b] ? App.ctxs[b].cap : 192); }); o.b = { m: s.measures[b].id, t: last }; }
+  });
+  if (s.ottavas && !s.ottavas.length) delete s.ottavas;
+}/* ----- 여러 마디 쉼표: 쉬는 마디 N개 → 다른 탭·인쇄에서 한 마디에 온쉼표 + 숫자 ----- */
 function multiRestDialog() {
   if (!App.selMeasures.length) { toast(LG('쉬는 마디로 만들 마디를 먼저 고르세요', 'Select a measure first', '先に小節を選んでください')); return; }
   const mi0 = Math.min(...App.selMeasures), mi1 = Math.max(...App.selMeasures);
@@ -1063,7 +1241,7 @@ function setLetter(L) {
     const key = keyAt(x.mi, x.si);
     const k = (hd && hd.id === n.id) ? hd.k : -1;
     const cur = headPitch(n, k);
-    let ref = cur ? cur.d : defaultPitch(x.si).d;
+    let ref = cur ? cur.d : defaultPitch(x.si, x.mi, noteStartT(x)).d;
     if (!cur) { const prev = prevNote(x.n.id); if (prev && prev.n.p) ref = prev.n.p.d; }
     let best = null;
     for (let o = 1; o <= 7; o++) { const d = o * 7 + step; if (best === null || Math.abs(d - ref) < Math.abs(best - ref)) best = d; }
@@ -1173,11 +1351,11 @@ function addToEmptyMeasure(mi, kind, letter) {
   let n;
   if (kind === 'rest') n = newNote(App.curDur, null, true);
   else {
-    let p = defaultPitch(si);
+    let p = defaultPitch(si, mi);
     if (letter) {
       const step = STEPS.indexOf(letter), key = keyAt(mi, si);
       const prevN = [...S().measures.slice(0, mi)].reverse().flatMap(x => [...SNr(x, si)].reverse()).find(x => x.p && !x.rest);
-      const ref = prevN ? prevN.p.d : defaultPitch(si).d;
+      const ref = prevN ? prevN.p.d : defaultPitch(si, mi).d;
       let best = null;
       for (let o = 1; o <= 7; o++) { const d = o * 7 + step; if (best === null || Math.abs(d - ref) < Math.abs(best - ref)) best = d; }
       p = { d: best, a: keyAlter(key, step) };
@@ -1294,7 +1472,7 @@ function dynPalette(btn) {
 function dynPickSet(v) {
   const was = App.dynPick || App.tmpPick;   // 이미 넣는 중이었으면 고른 음표 = 방금 넣은 자리 → 덮어쓰지 않아요
   App.dynPick = v || null;
-  if (v) App.tmpPick = null;   // 빠르기 넣기와 동시에는 안 돼요
+  if (v) { App.tmpPick = null; App.clefPick = null; }   // 빠르기·음자리표 넣기와 동시에는 안 돼요
   if (v && v !== '-' && App.sel.length && !was) {
     setDyn(v);
     toast(LG(`고른 음표에 ${v} 넣었어요 · 다른 자리를 누르면 거기에도 넣어요 · Esc = 끝`, `${v} added to the selected notes · click elsewhere to add more · Esc = done`, `選んだ音符に ${v} · 他の場所を押すとそこにも · Esc = 終了`), 3600);
@@ -1360,7 +1538,7 @@ function tmpPalette(btn) {
 }
 function tmpPickSet(v) {
   const was = App.tmpPick || App.dynPick;   // 이미 넣는 중이었으면 고른 음표 = 방금 넣은 자리 → 덮어쓰지 않아요
-  App.tmpPick = v || null;
+  App.tmpPick = v || null; if (v) App.clefPick = null;
   if (v) App.dynPick = null;   // 셈여림 넣기와 동시에는 안 돼요
   if (v && v !== '-' && App.sel.length && !was) {
     setTmp(v);
@@ -1427,7 +1605,7 @@ function setMeasureCount(mi, count, asRest, si) {
   if (parts.length < need) { toast('그만큼 나눌 수 없어요'); return; }
   // 새로 채우는 음표는 "솔" 자리에 기둥 없는 머리만 (길이는 숫자키로 정하면 기둥이 생겨요)
   // 높은음자리표 = 솔(G4) · 낮은음자리표 = 레(D3, 가운데 줄)
-  const pp = placeholderPitch(si);
+  const pp = placeholderPitch(si, mi);
   commit(() => {
     const removed = arr.slice(keep.length).map(n => n.id);
     removeSlursFor(removed);
@@ -1462,11 +1640,12 @@ function deleteMeasures(idxs) {
     cKey = cTime = false;
   });
   const lineCounts = idxs.map(i => lineOf(i).li);
-  idxs.forEach((i, k) => {
+  ottBeforeDelete(s, del);
+  keepClefs(() => idxs.forEach((i, k) => {
     removeSlursFor(measureAllNotes(s.measures[i]).map(n => n.id));
     s.measures.splice(i, 1);
     s.lines[lineCounts[k]]--;
-  });
+  }));
   s.lines = s.lines.filter(c => c > 0);
   if (!s.measures.length) { s.measures.push(newMeasure()); s.lines = [1]; }
 }
@@ -1504,6 +1683,8 @@ function copyMeasures(cut, idx) {
     measures: clone(ms), ns: nStaves(),
     slurs: clone(S().slurs.filter(x => ids.has(x.a) && ids.has(x.b))),
     hairpins: clone((S().hairpins || []).filter(x => x.a && x.b && mids.has(x.a.m) && mids.has(x.b.m))),
+    ottavas: clone((S().ottavas || []).filter(x => mids.has(x.a.m) && mids.has(x.b.m))),
+    clefs: S().measures.some(m => m.clefs) ? idx.map(i => App.ctxs[i].clefs.slice()) : null,   // 곡 중간 음자리표가 있는 악보: 마디마다 보던 음자리표
   };
   const lab = mRangeLabel(idx);
   if (cut) { commit(() => deleteMeasures(idx)); App.selMeasures = []; App.sel = []; render(); toast(LG(`${lab} 잘라냈어요 · 붙여넣기 Ctrl+V`, `Cut ${lab} · paste with Ctrl+V`, `${lab}を切り取りました`)); }
@@ -1531,7 +1712,10 @@ function pasteMeasures(how, at) {
   const trimSt = m => { ['sn', 'ov'].forEach(f => { if (m[f]) Object.keys(m[f]).forEach(si => { if (+si >= ns) delete m[f][si]; }); }); };
   out.forEach(trimSt);
   let first;
-  commit(() => {
+  // 붙인 마디는 복사할 때 보던 음자리표로 · 그 뒤 마디는 원래대로
+  const put = out.map(m => m.id), keepN = Math.min(ns, cb.ns || 1);
+  const more = cb.clefs || s.measures.some(m => m.clefs) ? () => (cb.clefs || []).map((cl, k) => [put[k], cl.slice(0, keepN)]) : null;
+  commit(() => keepClefs(() => {
     if (how === 'over') {
       first = at;
       out.forEach((src, k) => {
@@ -1541,18 +1725,21 @@ function pasteMeasures(how, at) {
           const nm = newMeasure(); insertMeasures(s.measures.length, [nm], ln.li);
         }
         const t = s.measures[i];
-        midMap[cb.measures[k].id] = t.id;
+        midMap[cb.measures[k].id] = t.id; put[k] = t.id;
         for (let si = 0; si < ns; si++) {
           if (si >= (cb.ns || 1)) continue;   // 원래 악보에 없던 줄은 그대로 둬요
           removeSlursFor(SNr(t, si).concat(OVr(t, si)).map(n => n.id));
           setSN(t, si, SNr(src, si).slice());
           if (OVr(src, si).length) { t.ov = t.ov || {}; t.ov[si] = src.ov[si]; } else if (t.ov) delete t.ov[si];
+          const mid = clefList(src, si).filter(e => e.t > 0), t0 = clefList(t, si).filter(e => e.t === 0);   // 마디 중간 음자리표도 같이
+          if (mid.length || t0.length) { t.clefs = t.clefs || {}; t.clefs[si] = t0.concat(clone(mid)); } else if (t.clefs) delete t.clefs[si];
         }
         t.chords = clone(src.chords || []);
         const hasLyr = Object.values(t.lyrics || {}).some(v => (v || '').trim());
         if (!hasLyr) { t.lyrics = clone(src.lyrics || {}); if (src.lyrSty) t.lyrSty = clone(src.lyrSty); else delete t.lyrSty; }   // 가사가 이미 있으면 그대로
         if (src.slyr && !t.slyr) Object.keys(src.slyr).forEach(k => { if (+k < Math.min(ns, cb.ns || 1)) slyrSet(t, +k, src.slyr[k]); });   // 아래 성부 가사도
         if (s.hairpins) s.hairpins = s.hairpins.filter(x => !(x.a && x.a.m === t.id) && !(x.b && x.b.m === t.id));
+        if (s.ottavas) s.ottavas = s.ottavas.filter(x => x.a.m !== t.id && x.b.m !== t.id);
       });
     } else {
       first = at + 1;
@@ -1560,7 +1747,8 @@ function pasteMeasures(how, at) {
     }
     cb.slurs.forEach(x => { if (idMap[x.a] && idMap[x.b]) s.slurs.push({ id: uid(), a: idMap[x.a], b: idMap[x.b], type: x.type }); });
     (cb.hairpins || []).forEach(x => { if (x.si !== undefined && x.si >= ns) return; const hp = clone(x); hp.id = uid(); hp.a.m = midMap[x.a.m]; hp.b.m = midMap[x.b.m]; s.hairpins = (s.hairpins || []).concat(hp); });
-  });
+    (cb.ottavas || []).forEach(x => { if ((x.si || 0) >= ns) return; const o = clone(x); o.id = uid(); o.a.m = midMap[x.a.m]; o.b.m = midMap[x.b.m]; s.ottavas = (s.ottavas || []).concat(o); });
+  }, more));
   App.sel = []; App.head = null;
   App.selMeasures = out.map((_, k) => first + k); App.mAnchor = first; render();
   const lab = mRangeLabel(App.selMeasures);
@@ -1697,7 +1885,7 @@ function deleteLine() {
 function moveMeasures(target) {
   const idx = [...App.selMeasures].sort((a, b) => a - b);
   if (idx.includes(target)) return;
-  commit(() => {
+  commit(() => keepClefs(() => {
     const s = S();
     const tId = s.measures[target].id;
     const moving = idx.map(i => s.measures[i]);
@@ -1713,7 +1901,7 @@ function moveMeasures(target) {
     s.lines[Math.min(li, s.lines.length - 1)] += moving.length;
     s.lines = s.lines.filter(c => c > 0);
     App.selMeasures = moving.map((_, k) => t + k);
-  });
+  }));
 }
 function freezeLineWidths(li) {
   const lay = App.lay;
@@ -1861,7 +2049,7 @@ function playChordAtGeo(geo) {
 /** 그 마디 그 박의 화음 울리기 · 울린 음표를 잠깐 초록으로 — 울린 게 없으면 false */
 function playChordAt(mi, t) {
   const hits = notesSoundingAt(mi, t || 0);
-  const midis = [...new Set(hits.flatMap(x => notePitches(x.n).map(p => soundMidi(p, x.si))))].filter(Number.isFinite).sort((a, b) => a - b);
+  const midis = [...new Set(hits.flatMap(x => notePitches(x.n).map(p => soundMidi(p, x.si, x.mi === undefined ? mi : x.mi, t))))].filter(Number.isFinite).sort((a, b) => a - b);
   if (!midis.length) return false;
   Player.chord(midis, App.settings);
   if (_chordFlash) { clearTimeout(_chordFlash.timer); _chordFlash.els.forEach(el => el.classList.remove('playing')); }
@@ -1943,6 +2131,8 @@ function hit(p) {
     const tb = n.txtBox;   // 빠르기·표현 글자 (rit., a tempo …)
     if (tb && p.x >= tb.x0 && p.x <= tb.x1 && p.y >= tb.y0 && p.y <= tb.y1) out.txt = n;
   });
+  // 곡 중간의 작은 음자리표
+  out.midClef = (lay.clefHits || []).find(c => c.page === p.page && p.x >= c.x0 - 2 && p.x <= c.x1 + 2 && p.y >= c.y0 && p.y <= c.y1) || null;
   const top = tops[si], bot = top + 4 * SP;
   // 마디선 (마디선 끌기를 켜면 더 넓게 잡혀요 + 오선 위 파란 손잡이)
   const bTol = App.widthEdit ? 11 : 6, bTop = App.widthEdit ? 22 : 8;
@@ -2268,13 +2458,13 @@ function noteNear(p, px) {
  *  그냥 톡 누르면 그 음표 고르기 · 음표가 아닌 곳에서 시작하면 화면이 그대로 밀려요
  *  (마우스와 달리 손가락은 끌면 화면이 밀려서, 음표 위에서 시작한 끌기는 화면 밀기를 막고 받아요) */
 function onSlurMakeTouchStart(e) {
-  if (e.defaultPrevented || App.mode !== 'slur' || App.blank || App.ink || App.dynPick || App.tmpPick || App.chordListen || e.touches.length !== 1) return;
+  if (e.defaultPrevented || App.mode !== 'slur' || App.blank || App.ink || App.dynPick || App.tmpPick || App.clefPick || App.chordListen || e.touches.length !== 1) return;
   const t = e.touches[0];
   const pg = t.target && t.target.closest && t.target.closest('.page[data-page]'); if (!pg) return;
   if (t.target.closest('[data-vh]')) return;
   const p = pagePointAt(+pg.dataset.page, t.clientX, t.clientY);
   const h = hit(p);
-  if (!h.note && slurGrab(p)) return;   // 이음줄 위 = 그 이음줄 고르기 (아래 마우스 흉내 처리로)
+  if (!h.note && (slurGrab(p) || ottGrab(p))) return;   // 이음줄 위 = 그 이음줄 고르기 (아래 마우스 흉내 처리로)
   const from = noteNear(p, 16); if (!from) return;
   e.preventDefault();   // 화면 밀기 막기 (마우스 흉내 클릭도 안 와요)
   closePop();
@@ -2349,6 +2539,10 @@ function onMouseDown(e) {
   if (App.dynPick && App.mode === 'slur' && (h.dyn || h.sys)) { dynAt(h, p); return; }
   // 빠르기 넣기 중 (악상기호 탭에서 빠르기말을 고른 뒤): 누른 자리 음표에 넣기 · 지우개면 지우기
   if (App.tmpPick && App.mode === 'slur' && (h.txt || h.dyn || h.sys)) { tmpAt(h, p); return; }
+  if (App.clefPick && App.mode === 'slur') { if (h.sys) clefPickAt(h, p); return; }
+  if (App.selClef || App.selOtt) { App.selClef = null; if (App.mode !== 'slur') App.selOtt = null; }
+  // 곡 중간의 작은 음자리표 누르기 = 바꾸기 · 지우기
+  if (h.midClef && !h.note && (App.mode === 'note' || App.mode === 'slur' || App.mode === 'bar' || App.mode === 'measure')) { midClefMenu(h.midClef, e.clientX, e.clientY); return; }
   // 빠르기·표현 글자(rit., a tempo …) 누르기 = 그 음표 고르기 + 바꾸기·지우기 메뉴 (Delete = 지우기)
   if (h.txt && !h.dyn && (App.mode === 'note' || App.mode === 'slur') && !(App.mode === 'note' && App.write && h.note)) { tmpMenu(h.txt, e.clientX, e.clientY); return; }
   // 셈여림 글자(f, mp, cresc. …) 누르기 = 그 음표 고르기 + 바꾸기·지우기 메뉴 (Delete = 지우기)
@@ -2356,9 +2550,10 @@ function onMouseDown(e) {
   if (App.selDyn) App.selDyn = null;
   if (App.selTxt) App.selTxt = null;
   // 줄 맨 앞 음자리표를 누르면 음자리표 바꾸기 (가온음자리표는 줄 위치 옮기기)
-  if (h.sys && h.header && p.x < h.sys.x0 + 36 && h.zone === 'staff') { clefMenu(h.si || 0, e.clientX, e.clientY); return; }
+  if (h.sys && h.header && p.x < h.sys.x0 + 36 && h.zone === 'staff') { clefMenu(h.si || 0, e.clientX, e.clientY, h.sys.idxs[0]); return; }
   // 악상기호 탭: 크레셴도·데크레셴도 잡기 (끝 ○ = 길이 · 가운데 = 통째로 옮기기)
-  if (App.mode === 'slur') { const hg = hpGrab(p); if (hg) { startHpDrag(hg, p); return; } }
+  if (App.mode === 'slur') { const hg = hpGrab(p); if (hg) { App.selOtt = null; startHpDrag(hg, p); return; } const og = ottGrab(p); if (og) { startOttDrag(og, p, e); return; } }
+  if (App.selOtt) { App.selOtt = null; render(); }
   if (App.selHp) { App.selHp = null; updateStatus(); }
   // 이음줄·붙임줄 잡기 (이음줄 모드 · 음표 모드 쓰기 끔): 누른 채 끌면 다른 음표·다른 마디로 옮겨요
   //  (터치 화면은 쓰기 모드에서도 이음줄을 누르면 골라요 · 음표 넣기와 헷갈리지 않게 줄 가까이만)
@@ -2477,7 +2672,7 @@ function downNote(e, p, h) {
       const arr = SN(S().measures[h.mi], si);
       const geos = (h.g.geoSt && h.g.geoSt[si]) || [];
       const near = geos.find(n => Math.abs(n.x - p.x) < 7);
-      const pitch = pitchAtPos(h.mi, h.pos, si);
+      const pitch = pitchAtPos(h.mi, h.pos, si, near ? near.x : p.x);
       let id;
       if (near && e.shiftKey && !near.rest) {
         // Shift+클릭 = 그 음표에 화음 얹기
@@ -2540,6 +2735,8 @@ function onMouseMove(e) {
     if (d.moved) showRubber(d.p0, p);
   } else if (d.type === 'slurMove') {
     if (!d.touch) moveSlurDrag(e.clientX, e.clientY);
+  } else if (d.type === 'ott') {
+    moveOttDrag(p);
   } else if (d.type === 'hp') {
     moveHpDrag(p);
   } else if (d.type === 'slur') {
@@ -2621,6 +2818,7 @@ function onMouseUp(e) {
     return;
   }
   if (d.type === 'hp') { if (d.moved) changed(); else render(); return; }
+  if (d.type === 'ott') { if (d.moved) changed(); else { render(); if (d.end === 'both') ottMenu(d.id, d.client.x, d.client.y + 6); } return; }
   if (d.type === 'msel' && d.lyrPick) {
     // 끌어서 골랐으면 바로 · 한 번 누른 것이면 처음 마디로 기억해 두고 끝 마디를 기다려요 (두 번째로 누르면 그 사이 전부)
     if (d.moved || (App.lyrPickFrom !== null && App.lyrPickFrom !== undefined)) return refrainUnifyDialog(App.selMeasures.slice());
@@ -2913,12 +3111,19 @@ function countMenuForCurrent() {
 }
 const C_CLEF_NAMES = { 1: '소프라노', 2: '메조소프라노', 3: '알토 (가운데)', 4: '테너', 5: '바리톤' };
 /** 음자리표 바꾸기 메뉴 (악보에서 음자리표 클릭) — 음 높이는 그대로, 그리는 자리만 바뀌어요 */
-function clefMenu(si, x, y) {
-  const cur = staffClef(S(), si);
+function clefMenu(si, x, y, mi) {
+  // 둘째 줄부터는 그 줄에 쓰이는 음자리표가 바뀐 자리(곡 중간)를 찾아 그것을 바꿔요 · 없으면 줄의 첫 음자리표
+  let ev = null;
+  for (let i = mi || 0; i >= 0 && !ev; i--) {
+    const c = App.ctxs[i], me = i < (mi || 0) && c.clefEv && c.clefEv[si];
+    if (me && me.length) ev = { mi: i, t: me[me.length - 1].t };
+    else if (i > 0 && App.ctxs[i - 1].clefTail && App.ctxs[i - 1].clefTail[si]) ev = { mi: i, t: 0 };
+  }
+  const cur = ev ? App.ctxs[mi].clefs[si] : staffClef(S(), si);
   const items = [{ v: 'treble', html: '<span class="mus">𝄞</span> 높은음자리표', on: cur === 'treble' }, { v: 'bass', html: '<span class="mus">𝄢</span> 낮은음자리표', on: cur === 'bass' }, '-'];
   for (let n = 1; n <= 5; n++) items.push({ v: 'c' + n, html: `<span class="mus">𝄡</span> 가온음자리표 · 아래에서 ${n}번째 줄 <span class="muted">${C_CLEF_NAMES[n]}</span>`, on: cur === 'c' + n });
   popMenu(x, y, items, v => {
-    commit(() => { S().staves[si].clef = v; if (si === 0) S().clef = v; });
+    commit(() => { if (ev) setClefAt(S(), ev.mi, si, ev.t, v); else { S().staves[si].clef = v; if (si === 0) S().clef = v; tidyClefs(S()); } });
     toast(isCClef(v) ? `가온음자리표를 ${v[1]}번째 줄로 옮겼어요 (음 높이는 그대로)` : '음자리표를 바꿨어요 (음 높이는 그대로)');
   }, `${nStaves() > 1 ? staffLabel(si) + ' · ' : ''}음자리표`);
 }
@@ -3908,7 +4113,10 @@ function convertType(s, newT, staves) {
     if (m.slyr) { const o = m.slyr; delete m.slyr; map.forEach((k, ni) => { if (ni > 0 && k > 0 && o[k]) slyrSet(m, ni, o[k]); }); }
   });
   removeSlursFor(lost.map(n => n.id));
-  s.type = newT; s.staves = staves; s.clef = staves[0].clef;
+  // 곡 중간 음자리표 · 8va 도 새 줄 차례로
+  s.measures.forEach(m => { if (!m.clefs) return; const o = m.clefs; m.clefs = {}; map.forEach((k, ni) => { if (k >= 0 && o[k]) m.clefs[ni] = clone(o[k]); }); });
+  if (s.ottavas) { const o = s.ottavas; s.ottavas = []; map.forEach((k, ni) => { if (k >= 0) o.filter(x => (x.si || 0) === k).forEach(x => s.ottavas.push(Object.assign(clone(x), { id: uid(), si: ni }))); }); if (!s.ottavas.length) delete s.ottavas; }
+  s.type = newT; s.staves = staves; s.clef = staves[0].clef; tidyClefs(s);
   // 줄마다 켠 계이름도 새 줄 차례로
   if (s.solfa && s.solfa.staves) { const old = s.solfa.staves; s.solfa.staves = map.map(k => k >= 0 ? !!old[k] : false); }
 }
@@ -7333,9 +7541,9 @@ function exportMenu(x, y) {
 function printScore(o) {
   if (!o) return printDialog('score');
   // 악보만 찍히게: 고른 음표·마디·이음줄·마디선·코드 칸·재생 시작점 같은 파란 표시도 잠깐 끄기
-  const keys = ['sel', 'selMeasures', 'hoverMeasure', 'selSlur', 'selHp', 'selBar', 'widthEdit', 'chordEdit', 'playStart', 'hc', 'mode'];
+  const keys = ['sel', 'selMeasures', 'hoverMeasure', 'selSlur', 'selHp', 'selOtt', 'selClef', 'selBar', 'widthEdit', 'chordEdit', 'playStart', 'hc', 'mode'];
   const prev = {}; keys.forEach(k => { prev[k] = App[k]; });
-  App.sel = []; App.selMeasures = []; App.hoverMeasure = null; App.selSlur = null; App.selHp = null; App.selBar = null; App.widthEdit = false; App.chordEdit = null; App.playStart = { m: 0, t: 0 }; App.hc = null;
+  App.sel = []; App.selMeasures = []; App.hoverMeasure = null; App.selSlur = null; App.selHp = null; App.selOtt = null; App.selClef = null; App.selBar = null; App.widthEdit = false; App.chordEdit = null; App.playStart = { m: 0, t: 0 }; App.hc = null;
   document.body.classList.add('printing');
   document.body.classList.remove('print-pdfsol');   // 악보 인쇄에는 PDF + 계이름이 안 찍히게
   App.mode = 'print'; render();
@@ -7429,11 +7637,14 @@ function onKey(e) {
   if (k === 'Escape') {
     if (App.mode === 'harm') { e.preventDefault(); return leaveHarm(); }
     if (App.lyrPick) { App.lyrPick = false; App.lyrPickFrom = null; buildSubbar(); }
-    if (App.dynPick || App.tmpPick) { App.dynPick = null; App.tmpPick = null; buildSubbar(); }
-    closePop(); closeEditors(); if (App.widthEdit) { App.widthEdit = false; App.selBar = null; } App.sel = []; App.selSlur = null; App.selDyn = null; App.selTxt = null; App.selVolta = null; App.selHp = null; App.slurEdit = false; App.selMeasures = []; render(); return;
+    if (App.dynPick || App.tmpPick || App.clefPick) { App.dynPick = null; App.tmpPick = null; App.clefPick = null; buildSubbar(); }
+    closePop(); closeEditors(); if (App.widthEdit) { App.widthEdit = false; App.selBar = null; } App.sel = []; App.selSlur = null; App.selDyn = null; App.selTxt = null; App.selVolta = null; App.selHp = null; App.selOtt = null; App.selClef = null; App.slurEdit = false; App.selMeasures = []; render(); return;
   }
   // 악보에서 누른 1·2번 괄호: Delete = 괄호 지우기
   if (App.selVolta && (k === 'Delete' || k === 'Backspace')) { e.preventDefault(); closePop(); return deleteVolta(App.selVolta.a); }
+  // 악보에서 누른 작은 음자리표 · 8va: Delete = 그것만 지우기
+  if (App.selClef && (k === 'Delete' || k === 'Backspace')) { e.preventDefault(); closePop(); return deleteMidClef(); }
+  if (App.selOtt && App.mode === 'slur' && (k === 'Delete' || k === 'Backspace')) { e.preventDefault(); closePop(); return deleteOttava(); }
   // 악보에서 누른 셈여림 글자: Delete = 그 셈여림만 지우기 (음표는 그대로)
   if (App.selDyn && (k === 'Delete' || k === 'Backspace') && App.sel.includes(App.selDyn)) { e.preventDefault(); closePop(); setDyn('-'); toast(LG('셈여림을 지웠어요', 'Dynamic removed', '強弱を削除しました')); return; }
   // 악보에서 누른 빠르기·표현 글자: Delete = 그 글자만 지우기
@@ -8229,12 +8440,15 @@ function onAction(act, btn, e) {
     case 'fillWorked': return fillRests(true);
     case 'toMeasure': return setMode('measure');
     case 'toggleTie': return toggleTieType();
+    case 'clefPal': return clefPalette(btn);
+    case 'ottPal': return ottPalette(btn);
     case 'dynPal': return dynPalette(btn);
     case 'dynOff': return dynPickSet(null);
     case 'tmpPal': return tmpPalette(btn);
     case 'tmpOff': return tmpPickSet(null);
     case 'delSlur': if (App.selDyn && App.sel.includes(App.selDyn)) { setDyn('-'); toast(LG('셈여림을 지웠어요', 'Dynamic removed', '強弱を削除しました')); return; }
       if (App.selTxt && App.sel.includes(App.selTxt)) { setTmp('-'); toast(LG('글자를 지웠어요', 'Text removed', '文字を削除しました')); return; }
+      if (App.selClef) return deleteMidClef(); if (App.selOtt) return deleteOttava();
       if (App.selHp) return deleteHairpin(); commit(() => S().slurs = S().slurs.filter(x => x.id !== App.selSlur)); App.selSlur = null; render(); return;
     case 'mAdd': return addMeasureAfter(Math.max(...App.selMeasures));
     case 'mDel': commit(() => deleteMeasures(App.selMeasures)); App.selMeasures = []; render(); return;
