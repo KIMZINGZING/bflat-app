@@ -35,6 +35,7 @@ function buildPerformance(s, ctxs, opt) {
     });
     return f;
   };
+  const ottAt = ottShiftFn(s);   // 8va · 8vb 구간: 적힌 음 → 한 옥타브 위·아래 소리
   const pending = new Map(); // 붙임줄: 다음 음표 id → [이어 갈 이벤트]
   for (let k = k0; k < order.length; k++) {
     const mi = order[k], m = s.measures[mi], c = ctxs[mi];
@@ -69,7 +70,7 @@ function buildPerformance(s, ctxs, opt) {
     for (let si = 0; si < nSt; si++) {
       let t = 0;
       const tr = staffTr(s, si);   // 조옮김 악기 (B♭ 클라리넷 …): 적힌 음 → 실제 소리
-      const pm = p => pitchMidi(p) + tr;
+      const pm = (p, at) => pitchMidi(p) + tr + ottAt(mi, si, at);
       SNr(m, si).forEach(n => {
         const d = noteTicks(n, c.cap);
         const t0 = t; t += d;
@@ -78,7 +79,7 @@ function buildPerformance(s, ctxs, opt) {
         const st = mStart + secW(Math.max(t0, skip));
         const dur = secW(t0 + d) - secW(Math.max(t0, skip));
         if (n.rest || !n.p) return;
-        const midis = notePitches(n).map(pm);
+        const midis = notePitches(n).map(p => pm(p, t0));
         let fresh = midis;
         const carry = [];
         if (pending.has(n.id)) {
@@ -96,7 +97,7 @@ function buildPerformance(s, ctxs, opt) {
         // 꾸밈음: 박 바로 앞에 짧게 (앞 음표 끝을 조금 빌려요)
         if (n.gr && n.gr.length && (k > k0 || t0 > skip)) {
           const gd = Math.min(.07, dur / 4);
-          n.gr.forEach((p, g) => ev.push({ time: st - gd * (n.gr.length - g), dur: gd, midi: pm(p), vel: Math.min(1, v * .85), id: n.id, mi }));
+          n.gr.forEach((p, g) => ev.push({ time: st - gd * (n.gr.length - g), dur: gd, midi: pm(p, t0), vel: Math.min(1, v * .85), id: n.id, mi }));
         }
         const made = fresh.map(md => ({ time: st, dur: dd, midi: md, vel: Math.min(1, v), id: n.id, mi }));
         made.forEach(e => ev.push(e));
@@ -109,7 +110,7 @@ function buildPerformance(s, ctxs, opt) {
         if (t0 + d <= skip) return;
         const st = mStart + secW(Math.max(t0, skip));
         const dur = secW(t0 + d) - secW(Math.max(t0, skip));
-        notePitches(n).forEach(p => ev.push({ time: st, dur, midi: pm(p), vel: Math.min(1, vel[si] * .85), id: n.id, mi }));
+        notePitches(n).forEach(p => ev.push({ time: st, dur, midi: pm(p, t0), vel: Math.min(1, vel[si] * .85), id: n.id, mi }));
       });
     }
     // 코드 이름 반주
