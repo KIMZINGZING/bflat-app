@@ -196,6 +196,79 @@ function shortInstName(name) {
 function isPianoStaff(st) { return !!(st && st.grp && st.grp !== 'ens'); }
 function staffCount(s) { return (s.staves && s.staves.length) || 1; }
 function staffClef(s, si) { return s.staves && s.staves[si] ? s.staves[si].clef : (s.clef || 'treble'); }
+/* ---------- 곡 중간 음자리표 바꾸기 ----------
+ * 줄의 첫 음자리표 = s.staves[si].clef · 그 뒤로 바뀌는 자리만 m.clefs = { 오선 번호: [{ t: 박(틱), clef }] }
+ *  · t = 0 은 "그 마디부터" (악보에서는 앞 마디 끝, 마디선 바로 앞에 작은 음자리표) · t > 0 은 마디 중간
+ *  · 없으면 예전 악보와 똑같아요 (음표의 음은 그대로고, 오선 어느 자리에 그릴지만 달라져요) */
+function clefOk(cl) { return cl === 'treble' || cl === 'bass' || /^c[1-5]$/.test(cl || ''); }
+function clefList(m, si) { return (m && m.clefs && m.clefs[si || 0]) || []; }
+/** 그 마디·그 줄·그 박의 음자리표 (c = computeContexts 의 마디 정보) */
+function clefAt(c, si, t) {
+  let k = c.clefs[si];
+  const ev = c.clefEv && c.clefEv[si];
+  if (ev) for (const e of ev) { if (e.t > t) break; k = e.clef; }
+  return k;
+}
+/** 그 자리 바로 앞까지의 음자리표 (이 자리에 적힌 바꿈은 빼고) */
+function clefBefore(s, ctxs, mi, si, t) {
+  if (t > 0) { const c = ctxs[mi]; let k = c.clefs[si]; ((c.clefEv && c.clefEv[si]) || []).forEach(e => { if (e.t < t) k = e.clef; }); return k; }
+  return mi > 0 ? clefAt(ctxs[mi - 1], si, Infinity) : staffClef(s, si);
+}
+/** 여기부터 음자리표 바꾸기 (다음 바꿈까지) */
+function setClefAt(s, mi, si, t, clef) {
+  const m = s.measures[mi]; if (!m || !clefOk(clef)) return;
+  if (mi === 0 && t === 0) { if (s.staves && s.staves[si]) s.staves[si].clef = clef; if (!si) s.clef = clef; tidyClefs(s); return; }
+  const L = clefList(m, si).filter(e => e.t !== t); L.push({ t, clef });
+  m.clefs = m.clefs || {}; m.clefs[si] = L;
+  tidyClefs(s);
+}
+function removeClefAt(s, mi, si, t) {
+  const m = s.measures[mi]; if (!m || !m.clefs) return;
+  m.clefs[si] = clefList(m, si).filter(e => e.t !== t);
+  tidyClefs(s);
+}
+/** 음자리표 바꿈 정리: 차례대로 · 이상한 것·없는 줄 것은 빼요 · 남은 게 없으면 m.clefs 도 지워요
+ *  (앞과 같아진 바꿈은 남겨 두고 그리지만 않아요 → 앞에 넣었던 것을 지우면 원래 바꿈이 다시 나와요) */
+function tidyClefs(s, dropSame) {
+  const n = staffCount(s), cur = []; for (let si = 0; si < n; si++) cur.push(staffClef(s, si));
+  s.measures.forEach((m, i) => {
+    if (!m.clefs) return;
+    const out = {};
+    for (let si = 0; si < n; si++) {
+      const L = [];
+      clefList(m, si).filter(e => e && clefOk(e.clef) && e.t >= 0).sort((a, b) => a.t - b.t).forEach(e => {
+        if (i === 0 && e.t === 0) { if (s.staves && s.staves[si]) s.staves[si].clef = e.clef; if (!si) s.clef = e.clef; cur[si] = e.clef; return; }
+        if (dropSame && e.clef === cur[si]) return;   // 불러온 파일: 줄마다 다시 적힌 같은 음자리표는 빼요
+        if (L.length && L[L.length - 1].t === e.t) L.pop();
+        L.push({ t: e.t, clef: e.clef }); cur[si] = e.clef;
+      });
+      if (L.length) out[si] = L;
+    }
+    if (Object.keys(out).length) m.clefs = out; else delete m.clefs;
+  });
+}
+/* ---------- 8va · 8vb (옥타브 기호) ----------
+ * s.ottavas = [{ id, si, k, a: { m: 마디 id, t }, b: { m, t } }]
+ *  k = 1 8va (한 옥타브 위로 소리) · -1 8vb (아래로) · 2 15ma · -2 15mb
+ *  a = 첫 음이 시작하는 박 · b = 마지막 음이 시작하는 박 (그 음까지 들어가요)
+ *  음표에는 "적힌 음"이 들어 있어요 → 소리(재생·MusicXML)에서만 12 × k 반음을 더해요 (조옮김 악기 tr 과 같은 생각) */
+const OTT_NAME = { 1: '8va', '-1': '8vb', 2: '15ma', '-2': '15mb' };
+/** 구간들을 마디 번호로 풀기 → [{ o, si, k, ia, ta, ib, tb }] (지워진 마디에 걸린 것은 빼요) */
+function ottSpans(s) {
+  if (!s.ottavas || !s.ottavas.length) return [];
+  const idx = new Map(); s.measures.forEach((m, i) => idx.set(m.id, i));
+  return s.ottavas.map(o => ({ o, si: o.si || 0, k: o.k, ia: idx.get(o.a.m), ta: o.a.t, ib: idx.get(o.b.m), tb: o.b.t }))
+    .filter(r => r.ia !== undefined && r.ib !== undefined && (r.ia < r.ib || (r.ia === r.ib && r.ta <= r.tb)));
+}
+/** (마디, 오선, 박) → 소리에 더할 반음 수 (8va 안이면 12) */
+function ottShiftFn(s) {
+  const L = ottSpans(s);
+  if (!L.length) return () => 0;
+  return (mi, si, t) => {
+    const r = L.find(x => x.si === si && (mi > x.ia || (mi === x.ia && t >= x.ta)) && (mi < x.ib || (mi === x.ib && t <= x.tb)));
+    return r ? 12 * r.k : 0;
+  };
+}
 /* ---------- 조옮김 악기 (B♭ 클라리넷 · E♭ 알토 색소폰 · F 호른 …) ----------
  * staff.tr = 악보에 적힌 음 → 실제 소리 반음 수 (B♭ 클라리넷 = -2 · 0/없음 = C 악기)
  * 곡 조표(s.key) = 실제 소리(콘서트) 조 · 그 줄 조표 = 곡 조표 + trKeyOff(tr) · 음표는 그 줄에 적힌 음 그대로 */
@@ -269,6 +342,7 @@ function fixIds(s) {
   s.measures.forEach(m => { max = Math.max(max, m.id || 0); measureAllNotes(m).forEach(n => max = Math.max(max, n.id || 0)); });
   (s.slurs || []).forEach(x => max = Math.max(max, x.id || 0));
   (s.hairpins || []).forEach(x => max = Math.max(max, x.id || 0));
+  (s.ottavas || []).forEach(x => max = Math.max(max, x.id || 0));
   _uid = Math.max(_uid, max + 1);
   s.measures.forEach(m => {
     if (!m.id) m.id = uid();
@@ -281,6 +355,13 @@ function fixIds(s) {
   const mids = new Set(s.measures.map(m => m.id));
   s.hairpins = (s.hairpins || []).filter(x => x && x.a && x.b && mids.has(x.a.m) && mids.has(x.b.m));
   s.hairpins.forEach(x => { if (!x.id) x.id = uid(); });
+  // 8va · 8vb 도 같아요 (없으면 칸을 만들지 않아요 → 예전 파일 그대로)
+  if (s.ottavas) {
+    s.ottavas = s.ottavas.filter(x => x && x.a && x.b && mids.has(x.a.m) && mids.has(x.b.m) && OTT_NAME[x.k] && (x.si || 0) < s.staves.length);
+    s.ottavas.forEach(x => { if (!x.id) x.id = uid(); });
+    if (!s.ottavas.length) delete s.ottavas;
+  }
+  if (s.measures.some(m => m.clefs)) tidyClefs(s);
   migrateLyricRests(s);
   migrateLyricSlurs(s, !!s._fromXml); delete s._fromXml;
   migrateLyricTies(s);
@@ -299,6 +380,7 @@ function fixIds(s) {
 function computeContexts(s) {
   const out = [];
   let num = s.time.num, den = s.time.den, key = s.key;
+  let curClef = []; for (let si = 0; si < staffCount(s); si++) curClef.push(staffClef(s, si));
   s.measures.forEach((m, i) => {
     let keyChanged = false, timeChanged = false, prevKey = key;
     if (m.time && (m.time.num !== num || m.time.den !== den || i === 0)) { num = m.time.num; den = m.time.den; timeChanged = i > 0; }
@@ -324,7 +406,18 @@ function computeContexts(s) {
     for (let si = 0; si < nSt; si++) { const tr = staffTr(s, si); keys.push(writtenKey(key, tr)); prevKeys.push(writtenKey(prevKey, tr)); }
     // 재생 길이: 박자 자유 마디는 기본으로 박자표 길이(full)에 맞춰 줄이거나 늘려요 · 'stretch' = 적힌 길이대로
     const playLen = free && m.freePlay !== 'stretch' ? full : Math.max(cap, sum);
-    out.push({ num, den, key, prevKey, keys, prevKeys, keyChanged, timeChanged, full, cap, sum, status, st, beat: 192 / den, free, playLen });
+    // 줄마다 음자리표: clefs = 마디가 시작할 때(마디 첫 박의 바꿈까지) · clefEv = 마디 중간에 바뀌는 것 · clefTail = 다음 마디부터 바뀌어서 이 마디 끝에 미리 적는 것
+    let clefEv = null, clefs = curClef;
+    if (m.clefs) {
+      clefs = curClef.slice(); let next = clefs;
+      for (let si = 0; si < nSt; si++) clefList(m, si).forEach(e => {
+        if (e.t === 0) { if (i > 0 && out[i - 1] && clefs[si] !== e.clef) { const p = out[i - 1]; (p.clefTail = p.clefTail || {})[si] = e.clef; } clefs[si] = e.clef; }
+        else { const pv = clefEv && clefEv[si] ? clefEv[si][clefEv[si].length - 1].clef : clefs[si]; if (pv === e.clef) return; clefEv = clefEv || {}; (clefEv[si] = clefEv[si] || []).push(e); if (next === clefs) next = clefs.slice(); next[si] = e.clef; }
+      });
+      if (next !== clefs) for (let si = 0; si < nSt; si++) if (!clefEv[si]) next[si] = clefs[si];
+      curClef = next;
+    }
+    out.push({ num, den, key, prevKey, keys, prevKeys, keyChanged, timeChanged, full, cap, sum, status, st, beat: 192 / den, free, playLen, clefs, clefEv, clefTail: null });
   });
   return out;
 }
