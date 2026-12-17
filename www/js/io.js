@@ -360,6 +360,7 @@ function importMusicXML(text) {
   const typeMap = { whole: 'w', half: 'h', quarter: 'q', eighth: 'e', '16th': 's', '32nd': 't' };
   const tieOpen = new Map(), slurOpen = new Map();
   const KR = /[가-힣]/;
+  const cjkLyr = [...parts[0].querySelectorAll('lyric > text')].some(e => CJK_LYR.test(e.textContent));   // 일본어·중국어 가사 → 아래 cjkLyrics 로
 
   /** <note> 하나 → 그 줄 음표 배열에 넣기 (화음은 앞 음표에 얹기) */
   const handleNote = (el, m, si, div, st, tNow) => {
@@ -555,6 +556,7 @@ function importMusicXML(text) {
     });
     // 가사 → 마디 글자
     // 가사가 붙은 음은 붙임줄로 이어진 음일 수 없어요 (인식이 붙임줄을 잘못 읽은 것) → 그 붙임줄은 빼요
+    if (cjkLyr) { m._sylls = st.sylls; st.sylls = {}; }
     Object.values(st.sylls).forEach(list => list.forEach(it => {
       const n = m.notes[it.idx]; if (!n) return;
       if ((it.tx || '').trim()) s.slurs = s.slurs.filter(x => !(x.type === 'tie' && x.b === n.id));
@@ -570,6 +572,7 @@ function importMusicXML(text) {
         while (pos < k) { str += m.notes[sylNoteIdx[pos]].rest ? (/\S$/.test(str) || !str ? '  ' : ' ') : '_ '; pos++; }
         let tok = it.tx;
         if (!(tok.length === 1 && KR.test(tok))) tok = (KR.test(tok) && tok.length > 1) ? `[${tok}]` : tok;
+        if (!KR.test(tok) && /\s/.test(tok.trim())) tok = `[${tok.trim()}]`;      // 음표 하나에 두 낱말 ("in the")
         if (!KR.test(tok) && !tok.startsWith('[')) tok = tok + ((it.syl === 'begin' || it.syl === 'middle') ? '-' : ' ');
         str += tok;
         pos = k + 1;
@@ -634,10 +637,38 @@ function importMusicXML(text) {
   if (lineCount) s.lines.push(lineCount);
   if (s.lines.length === 1 && s.lines[0] > 6) { const n = s.lines[0]; s.lines = []; for (let k = 0; k < n; k += 4) s.lines.push(Math.min(4, n - k)); }
   s.lyricLines = Math.min(10, maxVerse);
-  s.lyrSlur = false; s._fromXml = true;   // 이음줄 안 음의 빈 가사 자리 정리 (fixIds)
-  s.lyrTie = false;                       // 붙임줄·이음줄로 이어진 음 = 가사 '-' 한 자리 (fixIds → migrateLyricTies)
+  if (cjkLyr) cjkLyrics(s);
+  else { s.lyrSlur = false; s._fromXml = true; }   // 이음줄 안 음의 빈 가사 자리 정리 (fixIds)
+  if (!cjkLyr) s.lyrTie = false;          // 붙임줄·이음줄로 이어진 음 = 가사 '-' 한 자리 (fixIds → migrateLyricTies)
   if (!gotTempo) s.tempo = null;          // 파일에 빠르기가 없으면 "♩=90"을 지어내지 않아요 (재생은 90으로)
   return markEndPickup(fixIds(s));
+}
+/** 일본어·중국어 가사인가 (가나 · 한자) */
+const CJK_LYR = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/;
+/** 일본어·중국어 가사 넣기: 음표 머리·쉼표 하나 = 한 자리 (지금 규칙 그대로)
+ *  일본어 노래는 붙임줄로 이어진 음에도 글자가 있어요 (장음 "ー" · "じょ|う") → 붙임줄을 지우지 않고 그 음에 글자를 붙여요
+ *  · 글자 없는 음: 이어진 음 = '-' · 그 밖 = '_' · 쉼표 = 빈 자리 */
+function cjkLyrics(s) {
+  const real = x => x && (x.tx || '').trim();
+  const inner0 = slurInner(s);
+  s.measures.forEach(m => Object.values(m._sylls || {}).forEach(list => list.forEach(it => { const n = m.notes[it.idx], sl = n && inner0.get(n.id); if (sl && real(it)) sl.syl = true; })));
+  const into = new Set((s.slurs || []).filter(x => x.type === 'tie').map(x => x.b)), inner = slurInner(s);
+  s.measures.forEach(m => {
+    Object.keys(m._sylls || {}).forEach(v => {
+      const at = new Map(); m._sylls[v].forEach(it => { if (real(it)) at.set(it.idx, it.tx.trim()); });
+      if (!at.size) return;
+      const last = Math.max(...at.keys()), out = []; let cont = true;
+      m.notes.forEach((n, i) => {
+        if (!lyrSlot(n) || !cont) return;
+        const on = into.has(n.id) || inner.has(n.id);
+        if (at.has(i) && !n.rest) out.push(at.get(i));
+        else if (i > last && !(on && !n.rest)) cont = false;      // 마지막 글자 뒤에는 바로 이어진 음까지만 '-'
+        else out.push(n.rest ? '' : on ? '-' : '_');
+      });
+      m.lyrics[v] = lyrTokensText(out);
+    });
+    delete m._sylls;
+  });
 }
 /** 못갖춘마디로 시작한 곡의 끝 마디: 첫 마디와 합쳐 한 마디가 되면 끝 마디도 못갖춘마디로
  *  (「Happy Birthday」 3/4: 첫 마디 1박 + 끝 마디 2박 — 맞는 악보인데 끝 마디가 "박자 안 맞음"으로 분홍색이었어요) */
@@ -1252,7 +1283,8 @@ function omrTidyLyrics(doc, parts, kids) {
     Object.values(byStaff).forEach(lines => {
       const keys = Object.keys(lines).sort((a, b) => (parseInt(a) || 1) - (parseInt(b) || 1));
       const most = Math.max(...keys.map(k => lines[k].length));
-      const keep = keys.filter(k => !(lines[k].length <= 2 && most >= 6));
+      const cjk = k => lines[k].some(ly => CJK_LYR.test(ly.textContent));      // 일본어·중국어는 글자를 하나씩 확인한 것이라 짧은 줄도 진짜예요
+      const keep = keys.filter(k => !(lines[k].length <= 2 && most >= 6) || cjk(k));
       keys.filter(k => !keep.includes(k)).forEach(k => lines[k].forEach(ly => ly.remove()));
       keep.forEach((k, j) => lines[k].forEach(ly => ly.setAttribute('number', String(j + 1))));
     });
@@ -1262,7 +1294,7 @@ function omrTidyLyrics(doc, parts, kids) {
     const syl = (kids(ly, 'syllabic')[0] || {}).textContent || 'single';
     kids(ly, 'text').forEach(te => {
       let t = te.textContent;
-      if (!/[A-Za-z]/.test(t) || /[가-힣]/.test(t)) return;
+      if (!/[A-Za-z]/.test(t) || /[가-힣]/.test(t) || CJK_LYR.test(t)) return;
       t = t.replace(/\|(?=[A-Za-z])/g, 'l').replace(/\|/g, 'i');
       t = t.replace(/(?<=[a-z])0|0(?=[a-z])/g, 'o');
       t = t.replace(/^Ii(?![A-Z])/, 'li');
@@ -1412,6 +1444,7 @@ function omrSplitHangul(parts, kids) {
  */
 function omrFillLyricsFromRepeats(doc, parts, kids) {
   const p = parts[0]; if (!p) return 0;
+  if ([...p.querySelectorAll('lyric > text')].some(e => CJK_LYR.test(e.textContent))) return 0;      // 일본어·중국어: 빈 음은 정말 빈 음이에요
   const norm = s => String(s || '').toLowerCase().replace(/[’'`]/g, "'").replace(/[^a-z0-9'가-힣]/g, '');
   const meas = kids(p, 'measure').map(me => {
     const all = kids(me, 'note').filter(n => !kids(n, 'chord').length && !kids(n, 'rest').length && !kids(n, 'grace').length && ((kids(n, 'staff')[0] || {}).textContent || '1') === '1');
