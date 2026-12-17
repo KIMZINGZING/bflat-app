@@ -714,11 +714,12 @@ function chordTones(name) {
   if (/sus4|sus(?!2)/.test(q)) iv = [0, 5, 7];
   if (/sus2/.test(q)) iv = [0, 2, 7];
   if (/m7b5|m7♭5|ø/.test(q)) iv = [0, 3, 6, 10];
-  else if (/M7|Δ/.test(q)) iv = iv.concat(11);
+  else if (/M(7|9|11|13)|Δ/.test(q)) iv = iv.concat(11);
   else if (/dim7|°7/.test(q)) iv = [0, 3, 6, 9];
-  else if (/7|9|11|13/.test(q)) iv = iv.concat(10);
+  else if (/7|9|11|13/.test(q.replace(/add\d+|69/g, ''))) iv = iv.concat(10);   // add9 · 69 에는 7음이 없어요
   if (/6/.test(q) && !/7/.test(q)) iv = iv.concat(9);
-  if (/9/.test(q)) iv = iv.concat(14);
+  if (/9|add2/.test(q)) iv = iv.concat(14);
+  if (/11/.test(q)) iv = iv.concat(17);
   // 5음 바꾸기: -5 / b5 / ♭5 (예: G♯m-5 = G♯ B D) · +5 / #5 / ♯5
   if (/[-b♭]5/.test(q.replace(/m7b5|m7♭5/, ''))) iv = iv.map(x => x === 7 ? 6 : x);
   if (/[+#♯]5/.test(q)) iv = iv.map(x => x === 7 ? 8 : x);
