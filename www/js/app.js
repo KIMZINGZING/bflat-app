@@ -5934,11 +5934,13 @@ function omrFailText(res) {
   }[r];
   return where + (t || LG('이 PDF에서 악보를 읽지 못했어요 · 아래 "자세히"에 인식 프로그램이 남긴 이유가 있어요', 'Could not read music from this PDF · the recognizer\'s reason is under "details" below', 'このPDFから楽譜を読めませんでした · 下の「詳しく」に理由があります'));
 }
+/** 가사 언어: auto(알아서) · ko · ja · en · zh */
+const OMR_LANGS = ['auto', 'ko', 'ja', 'en', 'zh'];
 /** 인식 결과 (한 번 인식하면 다시 안 돌려요 · 가사까지 읽은 결과는 따로 남겨요)
- *  want.lyrics = 'ko' | 'en' (가사 언어 · true 는 'ko') → 가사까지 읽은 결과가 필요해요 / 없으면 아무 결과나 */
+ *  want.lyrics = 'auto' | 'ko' | 'ja' | 'en' | 'zh' (가사 언어 · true 는 'ko') → 가사까지 읽은 결과가 필요해요 / 없으면 아무 결과나 */
 async function getOmrXml(want) {
   want = want || {};
-  if (want.lyrics && want.lyrics !== 'en') want.lyrics = 'ko';
+  if (want.lyrics && !OMR_LANGS.includes(want.lyrics)) want.lyrics = 'ko';
   if (!Pdf.file) { toast('먼저 PDF 악보를 여세요'); return null; }
   // 꾸밈음·X 머리 찾기를 바꾸면 남겨 둔 결과는 못 써요 (다른 설정으로 읽은 것)
   if (!!Pdf.omrSmall !== !!want.small) { Pdf.omrSongs = null; Pdf.omrXml = null; Pdf.omrLyr = null; Pdf.omrSmall = !!want.small; }
@@ -6091,15 +6093,15 @@ async function ensureOcr() {
 /** PDF 자동 인식 → 고칠 수 있는 BFlat 악보로 열기 */
 async function pdfRecognize() {
   if (!Pdf.file) { toast('먼저 PDF 악보를 여세요'); return; }
-  let lyrics = false, lyrLang = (App.settings && App.settings.lang === 'en') ? 'en' : 'ko', small = false;
-  try { lyrics = localStorage.getItem('bflat.omrLyrics') === '1'; lyrLang = localStorage.getItem('bflat.omrLyrLang') || lyrLang; small = localStorage.getItem('bflat.omrSmall') === '1'; } catch (e) { }
+  let lyrics = false, lyrLang = 'auto', small = false;
+  try { lyrics = localStorage.getItem('bflat.omrLyrics') === '1'; lyrLang = localStorage.getItem('bflat.omrLyrLang2') || 'auto'; small = localStorage.getItem('bflat.omrSmall') === '1'; } catch (e) { }
   const ok = await new Promise(res => modal(`<h2>자동 인식 → 악보로</h2><p>PDF 속 음표를 읽어 <b>새 악보</b>로 열어요.${App.blank ? '' : ' 지금 악보는 되돌리기(Ctrl+Z)할 수 있지만, 따로 남기려면 먼저 저장하세요.'}</p>
     ${Pdf.space && Pdf.space < OMR_MIN_SPACE ? `<p class="small" style="color:var(--red);font-weight:600" data-notr>${esc(lowResText())}</p>` : ''}
     <label class="omr-lyr"><input type="checkbox" id="omrLyr"${lyrics ? ' checked' : ''}> <b>가사도 함께 가져올까요?</b></label>
     <p class="muted small" style="margin-top:4px">가사가 있는 악보면 체크하세요. 가사를 읽어 음표 하나하나에 맞춰 넣어요 (시간이 조금 더 걸려요).</p>
-    <div class="omr-lyr-lang" style="margin:2px 0 6px 22px">${LG('가사 언어', 'Lyrics language', '歌詞の言語')}:
-      <label style="margin-left:8px"><input type="radio" name="omrLyrLang" value="ko"${lyrLang !== 'en' ? ' checked' : ''}> ${LG('한글', 'Korean', '韓国語')}</label>
-      <label style="margin-left:8px"><input type="radio" name="omrLyrLang" value="en"${lyrLang === 'en' ? ' checked' : ''}> ${LG('영어', 'English', '英語')}</label></div>
+    <div class="omr-lyr-lang" style="margin:2px 0 6px 22px" data-notr>${LG('가사 언어', 'Lyrics language', '歌詞の言語')}:
+      ${[['auto', LG('알아서', 'Auto', '自動')], ['ko', LG('한국어', 'Korean', '韓国語')], ['ja', LG('일본어', 'Japanese', '日本語')], ['en', LG('영어', 'English', '英語')], ['zh', LG('중국어', 'Chinese', '中国語')]].map(([v, t]) => `<label style="margin-left:8px;white-space:nowrap;display:inline-block"><input type="radio" name="omrLyrLang" value="${v}"${lyrLang === v ? ' checked' : ''}> ${t}</label>`).join('')}
+      <div class="muted small" style="margin-top:3px">${LG('잘 모르겠으면 "알아서" · 언어를 잘못 알아보면 직접 골라 주세요', 'Not sure? Use Auto · pick one yourself if it guesses wrong', '迷ったら「自動」· 間違えたら自分で選んでください')}</div></div>
     <label class="omr-lyr"><input type="checkbox" id="omrSmall"${small ? ' checked' : ''}> <b>${LG('꾸밈음 · 박자치기(X 머리)도 찾기', 'Also find grace notes · X noteheads', '装飾音・X 符頭も探す')}</b></label>
     <p class="muted small" style="margin-top:4px">${LG('꾸밈음이나 X 머리가 있는 악보만 체크하세요. 작은 음표까지 찾느라 <b>다른 음표·박자를 더 많이 틀릴 수 있어요</b> (시험한 악보: 박자 틀린 마디 20% → 26%). 새 인식 엔진은 두 인식 결과 중 더 정확한 쪽을 골라서, 그 결과에 없는 꾸밈음은 빠질 수 있어요.못 찾은 꾸밈음은 음표 탭의 "꾸밈음" 버튼으로 넣을 수 있어요.', 'Tick only for scores with grace notes or X noteheads. Looking for small notes can <b>misread other notes and beats more often</b> (in a test: wrong-beat measures 20% → 26%). The new engine picks the more accurate of two results, so grace notes missing from that one may be left out. Add missed ones with the "Grace" button in the Notes tab.', '装飾音やX符頭がある楽譜だけチェックしてください。小さい音符まで探すため<b>他の音符・拍の誤りが増えることがあります</b> (テスト: 拍の誤り 20% → 26%)。新しいエンジンは2つの認識結果のうち正確な方を選ぶので、そちらにない装飾音は入らないことがあります。見つからない装飾音は音符タブの「装飾音」ボタンで入れられます。')}</p>
     <p class="muted small">인쇄된 깨끗한 악보일수록 잘 읽어요. 셈여림표(f, p …)는 넣지 않아요. 틀린 음·박자는 옆의 PDF를 보면서 고쳐 주세요.</p>
@@ -6114,11 +6116,11 @@ async function pdfRecognize() {
       App.onModalClose = () => res(false);
     }));
   if (!ok) return;
-  try { localStorage.setItem('bflat.omrLyrics', lyrics ? '1' : '0'); localStorage.setItem('bflat.omrLyrLang', lyrLang); localStorage.setItem('bflat.omrSmall', small ? '1' : '0'); } catch (e) { }
+  try { localStorage.setItem('bflat.omrLyrics', lyrics ? '1' : '0'); localStorage.setItem('bflat.omrLyrLang2', lyrLang); localStorage.setItem('bflat.omrSmall', small ? '1' : '0'); } catch (e) { }
   await omrLocalProbe();
   const api = OmrApi();
   if (lyrics && api && api.ocr_install) { const o = await ensureOcr(); if (o === null) return; if (!o) lyrics = false; }
-  if (lyrics) lyrics = lyrLang;          // 'ko' · 'en' → 글자 인식 주 언어 (omrcore.order_langs)
+  if (lyrics) lyrics = lyrLang;          // OMR_LANGS → 글자 인식 언어 (omr/lyrics.py)
   const engine = await ensureEngine(api); if (engine === null) return;
   const raw = await getOmrXml({ lyrics, engine, small }); if (!raw) return;
   // 여러 곡이 든 PDF(찬송가 책 등) → 안내하고 1곡씩 나눠서 변환 · 내 악보함에 곡 이름으로 저장
@@ -6984,6 +6986,7 @@ const CloudOmr = {
   },
   /** 회원: 중계 서버에 맡기기 → 결과 기다리기 */
   async relayOmr(base, b64, lyrics, onTick, engine, small) {
+    b64 = omrTagLang(b64, lyrics);
     const q = `?lyrics=${lyrics === 'en' ? 'en' : lyrics ? 'ko' : ''}${engine ? '&engine=1' : ''}${small ? '&small=1' : ''}`;
     const up = await this.rq(base, 'POST', '/omr' + q, b64);
     if (up.status !== 200 || !up.data || !up.data.id) return { error: this.relayErr(up), limit: up.data && up.data.limit };
@@ -7004,7 +7007,8 @@ const CloudOmr = {
     const c = this.get(); if (!c) return { error: 'cloudsetup' };
     if (c.relay) return this.relayOmr(c.relay, b64, lyrics, onTick, engine, small);
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    // 파일 이름 = 요청 내용: .lyrics(한글 가사) · .lyrics-en(영어 가사) · .x(새 인식 엔진) · .g(꾸밈음·X 머리도)
+    b64 = omrTagLang(b64, lyrics);
+    // 파일 이름 = 요청 내용: .lyrics(한글 가사 · 그 밖의 언어는 omrTagLang 이 PDF 끝에 적어요) · .lyrics-en(영어 가사) · .x(새 인식 엔진) · .g(꾸밈음·X 머리도)
     const up = await this.gh(c, 'PUT', `/contents/inbox/${id}${lyrics === 'en' ? '.lyrics-en' : lyrics ? '.lyrics' : ''}${engine ? '.x' : ''}${small ? '.g' : ''}.pdf`, { message: '인식 요청', content: b64 });
     if (up.status !== 201 && up.status !== 200) return { error: this.err(up.status) };
     const t0 = Date.now();
@@ -7025,6 +7029,16 @@ const CloudOmr = {
     return { error: 'cloudtimeout' };
   },
 };
+/** 클라우드에 보낼 PDF 맨 끝에 가사 언어 적기 ("%BFLAT-LYRICS:ja" = PDF 주석 한 줄이라 악보는 그대로예요)
+ *  중계 서버는 한글·영어 두 가지만 파일 이름에 적어 줘서, 일본어·중국어·알아서는 이렇게 알려요 (omr/omrjob.py lyric_lang) */
+function omrTagLang(b64, lyrics) {
+  if (!OMR_LANGS.includes(lyrics)) return b64;
+  try {
+    b64 = b64.replace(/\s+/g, '');
+    const k = Math.max(0, b64.length - 4 - (b64.length % 4));
+    return b64.slice(0, k) + btoa(atob(b64.slice(k)) + '\n%BFLAT-LYRICS:' + lyrics + '\n');
+  } catch (e) { console.error(e); return b64; }
+}
 /** 휴대폰의 자동 인식: 집 PC가 대답하면 PC(빠름) · 아니면 클라우드 · 둘 다 없으면 고르는 창
  *  PC 프로그램의 omr_status · omr_pdf · ocr_install 과 똑같이 생겨서 인식 다음 과정은 PC와 똑같이 돌아요 */
 const MobileOmr = {
