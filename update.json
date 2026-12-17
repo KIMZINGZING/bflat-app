@@ -1,6 +1,6 @@
 {
- "version": "62f85d3f6726",
- "built": "2026-12-16 12:25",
+ "version": "822049a76f73",
+ "built": "2026-12-17 23:34",
  "files": {
   "assets/apple-touch-icon.png": {
    "sha256": "e9aca0c2fe30a5f6300661decbd1d578c00c7c0cead84b40374e696224d6712f",
@@ -63,8 +63,8 @@
    "size": 7906
   },
   "js/app.js": {
-   "sha256": "0683e675f2369ea6c331cbe57276714e913d50cf49344a07d50afa9c3d1613f0",
-   "size": 722172
+   "sha256": "2c7cf6604e91fdd788c311de2aacaba86a79d26abae2722b43bb78cdad6abf22",
+   "size": 723430
   },
   "js/audio.js": {
    "sha256": "b43b0d5672f6659374565be37c82ffc50b29518d00789b4eaf4058f1046aa4e4",
@@ -99,16 +99,16 @@
    "size": 61323
   },
   "js/io.js": {
-   "sha256": "46f3444218f25844d0af2271c4c482ce57e9d8d9a38f4c95eeaad6758d0d1d74",
-   "size": 134803
+   "sha256": "4daa18b18aa0c116a48f281c9c27ef31253e64d4d976c8141779ae2f9805203e",
+   "size": 137198
   },
   "js/model.js": {
    "sha256": "e2fdae3bfa60eccf65448e99417d630fffd61430d437a4722e321b9caebdcfaf",
    "size": 46463
   },
   "js/render.js": {
-   "sha256": "9cc02b4ec663c2fceda05602fcdd85458d31dc162c2685499be9a8b77d57dd3e",
-   "size": 181510
+   "sha256": "1f80549c31727befe7d412072cb04c315da3f06dc3f15ad8a6f18d965445f470",
+   "size": 181804
   },
   "js/vendor/pdf.min.js": {
    "sha256": "5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946",
@@ -132,10 +132,10 @@
   }
  },
  "apk": {
-  "versionCode": 3,
-  "versionName": "1.2",
+  "versionCode": 7,
+  "versionName": "1.6",
   "path": "BFlatStudio.apk",
-  "sha256": "fb4f61a4d6e63a70deb151dd5d1d9b2c54665889a77d88d2b2832d73b4fc64fc",
-  "size": 1919133
+  "sha256": "4e70db96779b2b53eb25097a2c34b30c194c75a5224e2168fe423566b0637005",
+  "size": 6253473
  }
 }
