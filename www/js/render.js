@@ -77,6 +77,9 @@ function scoreFontFamily() {
 }
 const _tw = { cache: new Map(), ctx: null, gen: 0 };
 if (typeof document !== 'undefined' && document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { _tw.cache.clear(); _tw.gen++; });
+/** 가사 한 음절의 어림 폭 (14px 글자 기준): 한글이 있으면 글자마다 13 · 가나·한자도 13 · 로마자 7.5 */
+const WIDE_CH = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uff60]/;
+function sylWide(sy) { return HANGUL.test(sy) ? sy.length * 13 : [...sy].reduce((a, c) => a + (WIDE_CH.test(c) ? 13 : 7.5), 0); }
 function textW(str, size, bold, family) {
   str = String(str);
   family = family || scoreFontFamily();
@@ -89,7 +92,7 @@ function textW(str, size, bold, family) {
     w = _tw.ctx.measureText(str).width;
   } catch (e) { w = 0; }
   // 캔버스를 못 쓰거나 이상하면 어림값 (한글은 넓게)
-  const guess = [...str].reduce((a, ch) => a + (HANGUL.test(ch) ? 0.95 : /[A-Zmw♭♯#]/.test(ch) ? 0.68 : 0.55), 0) * size;
+  const guess = [...str].reduce((a, ch) => a + (HANGUL.test(ch) || WIDE_CH.test(ch) ? 0.95 : /[A-Zmw♭♯#]/.test(ch) ? 0.68 : 0.55), 0) * size;
   if (!(w > 0)) w = guess;
   // 악보 글꼴로 잰 글자면 글꼴별 폭 여유 (실제 그려지는 폭이 더 넓은 글꼴)
   if (family === scoreFontFamily()) w *= fontCal().wk || 1;
@@ -2111,7 +2114,7 @@ function drawMeasure(s, ctxs, lay, sys, i, k, out, o) {
       }
       if (!sy) { lastX = x; lastW = 0; return; }   // 띄어쓰기로 비운 음
       const ls = lyrStyleOf(s, m, v, kk), zf = ls.z / 14;
-      const w = sy.length * (HANGUL.test(sy) ? 13 : 7.5) * zf;
+      const w = sylWide(sy) * zf;
       const vno = verseNo(s, v);   // 후렴 줄은 번호를 안 붙여요
       const prefix = (vno && kk === 0 && (s.lyricLines > 1) && (i === 0 || !(s.measures[i - 1].lyrics[v] || '').trim())) ? `${vno}. ` : '';
       // 가사 모드에서 고른 음절 = 파란 점선 (인쇄 X)
@@ -2143,7 +2146,7 @@ function drawMeasure(s, ctxs, lay, sys, i, k, out, o) {
         lastX = x; lastW = 0; return;
       }
       if (!sy) { lastX = x; lastW = 0; return; }
-      const w = sy.length * (HANGUL.test(sy) ? 13 : 7.5) * zf;
+      const w = sylWide(sy) * zf;
       out.push(`<text x="${f1(x)}" y="${f1(yy)}" text-anchor="middle" font-family="${font}" font-size="${ls.z}"${ls.w !== 400 ? ` font-weight="${ls.w}"` : ''} fill="${red ? '#dc2626' : ls.c}">${esc(sy)}</text>`);
       if (st.mode === 'lyric' && sy.length > 1 && HANGUL.test(sy)) out.push(`<path d="M${f1(x - w / 2 + 1)} ${f1(yy + 4)} Q${f1(x)} ${f1(yy + 10)} ${f1(x + w / 2 - 1)} ${f1(yy + 4)}" fill="none" stroke="#2563eb" stroke-width="1.3" stroke-linecap="round"/>`);
       lastX = x; lastW = w;
